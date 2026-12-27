@@ -21,7 +21,7 @@ if [ "$FIX" = 1 ]; then
 fi
 
 step "php-cs-fixer" vendor/bin/php-cs-fixer fix --dry-run --diff
-step "phpstan" vendor/bin/phpstan analyse --no-progress
+step "phpstan" composer stan -- --no-progress  # memory limit: composer.json
 step "rector" vendor/bin/rector process --dry-run --no-progress-bar
 step "clang-format" bash -c "git ls-files -z 'ext/*.c' 'ext/*.h' | xargs -0 -r clang-format --dry-run --Werror"
 # Every tracked shell script: by extension, plus extensionless files with a shell shebang

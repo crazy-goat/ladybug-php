@@ -4,6 +4,9 @@ updates:
     directory: "/"
     schedule:
       interval: weekly
+    # The lint tools are pinned to exact versions in composer.json (no composer.lock is
+    # committed): move the pin to the new version instead of widening it.
+    versioning-strategy: increase
     labels:
       - dependencies
     commit-message:

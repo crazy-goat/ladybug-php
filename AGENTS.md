@@ -53,6 +53,11 @@ make docker-test           # the whole suite on Linux, from a macOS workstation
 Required tools for `bin/lint.sh`: `clang-format` 23 (CI pins `clang-format==23.1.2`),
 `shellcheck`, `hadolint`; a missing tool is a failure. The C style is `.clang-format`.
 
+PHP-CS-Fixer, PHPStan and Rector are pinned to exact versions in `composer.json`, so a new
+release reaches `main` only through a Dependabot pull request. The pinned PHP-CS-Fixer
+refuses to run on PHP 8.6: run lint with PHP 8.2 to 8.5. PHPStan's memory limit is set in
+the `stan` script in `composer.json`, which `bin/lint.sh` calls.
+
 ### A `ladybug` extension loaded on the analysing machine
 
 Installing the extension puts it into every `php` on that machine — either in `php.ini` or,

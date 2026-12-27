@@ -51,7 +51,7 @@ final class LibraryVersionParityTest extends TestCase
     {
         $script = $this->read('tools/fetch-liblbug.sh');
 
-        if (preg_match('/^VERSION="\$\{1:-([^}"]+)\}"/m', $script, $m) !== 1) {
+        if (preg_match('/^VERSION="\$\{VERSION:-([^}"]+)\}"/m', $script, $m) !== 1) {
             self::fail('Could not find the default version in tools/fetch-liblbug.sh.');
         }
 

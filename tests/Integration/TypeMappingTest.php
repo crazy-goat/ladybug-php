@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Ladybug\Tests\Integration;
 
+use Ladybug\Config;
 use Ladybug\Connector\Ffi\FfiConnector;
 use Ladybug\Connector\Ffi\ValueReader;
+use Ladybug\Exception\ConnectorException;
 use Ladybug\Type\DataType;
 use Ladybug\Type\Node;
 use Ladybug\Type\Path;
@@ -640,5 +642,37 @@ final class TypeMappingTest extends IntegrationTestCase
             [DataType::Int64, DataType::Double, DataType::String, DataType::Bool, DataType::Date],
             $result->columnTypes(),
         );
+    }
+
+    public function testFfiNamesTheCTypeWhenAScalarGetterFails(): void
+    {
+        $connector = self::connectorUnderTest();
+        if (!$connector instanceof FfiConnector) {
+            self::markTestSkipped('The extension reads values in C.');
+        }
+
+        // No query makes a getter fail: liblbug's column types always match the values.
+        // So hand the reader a STRING value and claim that it is an INT64.
+        $database = $connector->openDatabase(':memory:', new Config());
+        $connection = $connector->connect($database);
+        $result = $connector->query($connection, 'RETURN "text" AS v');
+        $ffi = (new \ReflectionProperty($connector, 'ffi'))->getValue($connector);
+        $data = (new \ReflectionMethod($result, 'data'))->invoke($result);
+        $tuple = $ffi->new('lbug_flat_tuple');
+        $value = $ffi->new('lbug_value');
+        $ffi->lbug_query_result_get_next(\FFI::addr($data), \FFI::addr($tuple));
+        $ffi->lbug_flat_tuple_get_value(\FFI::addr($tuple), 0, \FFI::addr($value));
+
+        try {
+            $this->expectException(ConnectorException::class);
+            $this->expectExceptionMessage('Could not read a int64_t value from the result.');
+            (new ValueReader($ffi))->read($value, DataType::Int64);
+        } finally {
+            $ffi->lbug_value_destroy(\FFI::addr($value));
+            $ffi->lbug_flat_tuple_destroy(\FFI::addr($tuple));
+            $connector->closeResult($result);
+            $connector->closeConnection($connection);
+            $connector->closeDatabase($database);
+        }
     }
 }

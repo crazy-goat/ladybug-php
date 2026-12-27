@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace Ladybug\Tests\Integration;
 
 use Ladybug\Config;
+use Ladybug\Connector\Ext\ExtConnector;
+use Ladybug\Connector\Ext\ExtHandle;
 use Ladybug\Database;
 use Ladybug\Exception\ConnectionException;
 use Ladybug\Exception\ConnectorException;
+use Ladybug\Ext\Result;
+use Ladybug\Tests\Fake\FakeHandle;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\TestWith;
 
@@ -234,5 +238,56 @@ final class LifecycleTest extends IntegrationTestCase
 
         $this->expectException(ConnectionException::class);
         $connector->execute($other, $statement);
+    }
+
+    public function testAResultIsUnusableOnceItsDatabaseIsClosed(): void
+    {
+        $result = $this->connection->query('UNWIND [1, 2] AS a RETURN a');
+        self::assertSame(1, $result->fetchOne());
+        $this->database->close();
+
+        $this->expectException(ConnectionException::class);
+        $result->fetchOne();
+    }
+
+    public function testExtFetchRejectsClosedForeignAndWrongHandles(): void
+    {
+        $connector = $this->database->connector();
+        if (!$connector instanceof ExtConnector) {
+            self::markTestSkipped('These are the messages of the extension connector.');
+        }
+
+        $database = $connector->openDatabase('', new Config());
+        $connection = $connector->connect($database);
+        $result = $connector->query($connection, 'RETURN 1');
+        self::assertInstanceOf(ExtHandle::class, $result);
+        self::assertNotNull($result->result);
+        $connector->closeResult($result);
+        self::assertNull($result->result);
+
+        $cases = [
+            [$result, 'This result handle is already closed.'],
+            [$connection, 'Expected a result handle, got a connection handle.'],
+            [new FakeHandle('result'), \sprintf(
+                'Handle mismatch: the native connector received a %s. Handles cannot be shared between connectors.',
+                FakeHandle::class,
+            )],
+            [new ExtHandle('result', new \stdClass()), \sprintf(
+                'ext-ladybug returned a stdClass where a %s was expected; the extension does not match ABI version %d.',
+                Result::class,
+                ExtConnector::ABI_VERSION,
+            )],
+        ];
+        foreach ($cases as [$handle, $message]) {
+            try {
+                $connector->fetch($handle);
+                self::fail("Expected: {$message}");
+            } catch (ConnectorException $e) {
+                self::assertSame(ConnectorException::class, $e::class);
+                self::assertSame($message, $e->getMessage());
+            }
+        }
+
+        $connector->closeDatabase($database);
     }
 }

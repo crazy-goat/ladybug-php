@@ -94,6 +94,25 @@ Selection order:
 2. `LADYBUG_CONNECTOR=ffi` — deployment-time override, no code change
 3. highest-priority available backend
 
+A non-empty `Config::$libraryPath` changes step 3: it selects FFI, also when the extension is
+loaded, and nothing else is tried if FFI fails. Together with `connector: 'ext'` or
+`LADYBUG_CONNECTOR=ext` it is a `ConnectorException`. `''` is the same as no path.
+`LADYBUG_LIBRARY` does not change the selection: it only tells FFI which file to load.
+
+With the extension loaded, a `libraryPath` puts a second copy of liblbug in the process. Set it
+only if you want that (see [Which one](#which-one)).
+
+On Linux, two different liblbug files in one process segfault, for example on `INSTALL`. So the
+FFI connector refuses the second file with a `ConnectorException`. The file can come from
+`libraryPath`, from `LADYBUG_LIBRARY` or from the default search (`lib/`, the system directories).
+This happens with a dynamically linked extension that links another file, and with two FFI paths.
+Use the same file, or link the extension statically.
+
+The check sees a loaded liblbug if its file name is `liblbug*.so*` (read from `/proc/self/maps`,
+so not where `open_basedir` forbids that), or if this library opened it in the current request.
+It does not see a liblbug with another file name that something else loaded, or that an earlier
+request of the same PHP worker loaded.
+
 When nothing works, the exception lists every backend and the reason it was skipped —
 including every path searched for `liblbug`, which is the usual FFI complaint:
 
@@ -104,7 +123,11 @@ No LadybugDB connector is available.
 ```
 
 `ConnectorFactory::diagnostics()` returns the same information as an array, which is worth
-wiring into a health check.
+wiring into a health check. Pass it the `Config` that your application uses:
+`diagnostics($config)`. FFI is ready only if FFI is usable, the file is found and it is not refused
+as a second liblbug. With a `libraryPath`, `ext` says `not used: libraryPath is set`. For a path, the array checks only that the
+file exists. A file that is not a usable library shows as ready there; the exception from the
+selection shows `[skip]` and the load error.
 
 ## Building the native extension
 
@@ -164,7 +187,8 @@ To do it by hand, download the archive from the
 does not work, the connector fails and tries nothing else. Without either, the search order
 is `lib/` in this package → platform library directories → bare soname (if the dynamic
 loader can open it). On macOS the bare soname is not tried when the current directory has a
-file of that name, because the loader can load it from there.
+file of that name, because the loader can load it from there. It is also not tried when PHP
+cannot look into the current directory, for example because of `open_basedir`.
 
 **Trust model.** Loading a library runs its code. Whoever controls one of these controls the
 PHP process:
@@ -206,6 +230,10 @@ Every `Config` field defaults to `null`, meaning "leave liblbug's own default al
 only what you set is overwritten. A negative size or thread count throws an
 `InvalidArgumentException`.
 
+**A database file is trusted input.** liblbug reads the file, and the sizes stored in it drive
+how much memory a query uses. A damaged or hostile file can use all the memory of the process.
+Do not open a database file from a source that you do not trust.
+
 ### Connection
 
 ```php
@@ -229,6 +257,17 @@ The cache never hands out a dead statement. A statement you `close()` is prepare
 next `prepare()` or `query()` with the same text. When the 65th statement pushes the oldest out
 of the cache, that one is not closed: whoever still holds it (or a result from it) can keep
 using it, and it is freed when nothing refers to it any more, or when the connection closes.
+
+### NUL bytes
+
+liblbug takes text as a C string, which ends at the first NUL byte. So both connectors refuse a
+NUL byte before liblbug sees it:
+
+- in a bound string or `Stringable` value: `TypeException`;
+- in query text, a parameter name or a database path: `InvalidArgumentException`.
+
+The same limit applies to reading. liblbug can store a string with a NUL byte (for example one
+that a query builds), but both connectors return it cut at the NUL, without an error.
 
 ### Bulk loading
 
@@ -732,9 +771,10 @@ another extension carrying libstdc++ is loaded.
 | PIE | toolchain + liblbug on disk | fastest | with `--enable-ladybug-static` |
 | built from source | phpize, C toolchain, 80 MB archive | fastest | with `--enable-ladybug-static` |
 
-`ConnectorFactory` picks the extension when it is loaded and falls back to FFI otherwise, so
+Without a `libraryPath`, `ConnectorFactory` picks the extension when it is loaded and falls back
+to FFI otherwise, so
 adding the extension to an existing install changes nothing but the throughput. Do not force
-`connector: 'ffi'` in a process that has the extension loaded — that puts two copies of liblbug
+`connector: 'ffi'`, or set a `libraryPath`, in a process that has the extension loaded — that puts two copies of liblbug
 in one address space.
 
 ### PIE

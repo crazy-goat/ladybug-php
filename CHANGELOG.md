@@ -11,8 +11,21 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Security
+
+- On macOS, the FFI connector also skips the bare library name when PHP cannot look into the
+  current directory, for example because `open_basedir` does not include it. (#189)
+- Both connectors refuse a NUL byte that liblbug would have cut off without an error. A bound
+  string or `Stringable` value throws `TypeException`; query text, a parameter name and a database
+  path throw `InvalidArgumentException`. Strings that are read back are still cut at the first NUL;
+  the README says so. (#62)
+- The README says that a database file is trusted input. Do not open a file from an untrusted
+  source. (#63)
+
 ### Added
 
+- `ConnectorFactory::diagnostics()` accepts an optional `Config` and reports on its
+  `libraryPath`. (#189)
 - A release also carries prebuilt extension binaries for PHP 8.6 on `linux-x86_64`,
   `linux-aarch64` and `macos-arm64`, so it has 15 archives and `SHA256SUMS`. The binaries are for
   NTS PHP; the official `php:8.6-cli` image is ZTS and cannot load them. (#187)
@@ -23,6 +36,13 @@ requirement the package refuses to run without — see
   arm64): about 25 to 30% less time for maps of 10 entries, 10 to 15% less for 1 or 2 entries, and
   33% (integer keys) to 60% (string keys) less for 100000 entries. A map with `DOUBLE` keys takes
   the same time as before, within 3%. (#61)
+- A non-empty `Config::$libraryPath` now selects the FFI connector, also when the extension is
+  loaded or a registered custom connector has a higher priority. Before, they ignored the path.
+  If the path does not work, nothing else is tried.
+  A path together with `connector: 'ext'` or `LADYBUG_CONNECTOR=ext` is now a
+  `ConnectorException`. Remove the path if you want the extension. (#189)
+- In a selection failure message, a backend that was tried and failed now shows `[skip]` with its
+  error. (#189)
 - `copyInto()` stores an empty string (or an empty `Stringable`) in a `STRING` column. For a
   column of another type it still throws `TypeException`, now with the row and column, because
   liblbug would store `NULL`. (#170)
@@ -30,11 +50,19 @@ requirement the package refuses to run without — see
   `Stringable`. (#50)
 - The README, the `./configure --help` text and the `ladybug-ext` package description now give
   all default liblbug search directories. (#47)
+- The FFI connector builds the error message of a failed value getter only when the getter fails.
+  Reading rows is faster, most for lists and other composite values. (#59)
+- The extension connector does not validate the result handle again for each row. Reading integer
+  rows one at a time with `fetchRow()` took about 40 to 47 % less time in our measurement. (#60)
 - `copyInto()` with `columns: []` now means the same as no `columns:`, so keyed rows are stored
   by name. Before, they were stored by position, whatever the keys said. (#54)
 
 ### Fixed
 
+- On Linux, the FFI connector now refuses, with a `ConnectorException`, a second and different
+  liblbug file next to one that it sees as loaded, for example the one of a dynamically linked
+  extension. This holds for a path from `libraryPath`, `LADYBUG_LIBRARY` or the default search.
+  Before, such a process could segfault, for example on a query or on `INSTALL`. (#189)
 - `copyInto()` checks the shape of every row against the first one, also with `columns:`. A
   batch that mixed keyed and positional rows could store values in the wrong columns; it now
   throws `InvalidArgumentException` with the row number, as does a positional row with another
@@ -54,6 +82,10 @@ requirement the package refuses to run without — see
 - `FfiConnector::ffiIsUsable()` and `isAvailable()` now return false in a web SAPI where
   `ffi.enable=preload` forbids FFI because `opcache.preload` does not contain this library. Before,
   any non-empty `opcache.preload` made them return true, and opening the database then failed. (#154)
+- The native extension now throws `ConnectorException` when liblbug cannot read the label of a node
+  or a relationship, as the FFI connector does. Before, it returned an empty label. (#52)
+- The message of a failed database open now ends with ` Reason: ` and the error from liblbug, on
+  both connectors. (#53)
 
 ## [0.7.0] - 2026-12-27
 

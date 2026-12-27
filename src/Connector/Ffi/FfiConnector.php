@@ -116,13 +116,16 @@ final readonly class FfiConnector implements Connector
     public function connect(Handle $database): Handle
     {
         $handle = $this->handle($database, 'database');
-        $connection = $this->alloc('lbug_connection');
-        $state = $this->ffi->lbug_connection_init(\FFI::addr($handle->data()), \FFI::addr($connection));
-        if ($state !== self::OK) {
-            throw new DatabaseException('Could not open a connection to the database.');
-        }
 
-        return new FfiHandle('connection', $connection, $handle);
+        return $this->held($handle, function () use ($handle): Handle {
+            $connection = $this->alloc('lbug_connection');
+            $state = $this->ffi->lbug_connection_init(\FFI::addr($handle->data()), \FFI::addr($connection));
+            if ($state !== self::OK) {
+                throw new DatabaseException('Could not open a connection to the database.');
+            }
+
+            return new FfiHandle('connection', $connection, $handle);
+        });
     }
 
     public function closeConnection(Handle $connection): void
@@ -133,25 +136,34 @@ final readonly class FfiConnector implements Connector
     public function setMaxThreads(Handle $connection, int $threads): void
     {
         $handle = $this->handle($connection, 'connection');
-        $state = $this->ffi->lbug_connection_set_max_num_thread_for_exec(\FFI::addr($handle->data()), $threads);
-        if ($state !== self::OK) {
-            throw new ConnectorException("Could not set the thread count to {$threads}.");
-        }
+
+        $this->held($handle, function () use ($handle, $threads): void {
+            $state = $this->ffi->lbug_connection_set_max_num_thread_for_exec(\FFI::addr($handle->data()), $threads);
+            if ($state !== self::OK) {
+                throw new ConnectorException("Could not set the thread count to {$threads}.");
+            }
+        });
     }
 
     public function setQueryTimeout(Handle $connection, int $timeoutMs): void
     {
         $handle = $this->handle($connection, 'connection');
-        $state = $this->ffi->lbug_connection_set_query_timeout(\FFI::addr($handle->data()), $timeoutMs);
-        if ($state !== self::OK) {
-            throw new ConnectorException("Could not set the query timeout to {$timeoutMs} ms.");
-        }
+
+        $this->held($handle, function () use ($handle, $timeoutMs): void {
+            $state = $this->ffi->lbug_connection_set_query_timeout(\FFI::addr($handle->data()), $timeoutMs);
+            if ($state !== self::OK) {
+                throw new ConnectorException("Could not set the query timeout to {$timeoutMs} ms.");
+            }
+        });
     }
 
     public function interrupt(Handle $connection): void
     {
         $handle = $this->handle($connection, 'connection');
-        $this->ffi->lbug_connection_interrupt(\FFI::addr($handle->data()));
+
+        $this->held($handle, function () use ($handle): void {
+            $this->ffi->lbug_connection_interrupt(\FFI::addr($handle->data()));
+        });
     }
 
     // -- query ------------------------------------------------------------------------
@@ -159,27 +171,33 @@ final readonly class FfiConnector implements Connector
     public function query(Handle $connection, string $cypher): Handle
     {
         $handle = $this->handle($connection, 'connection');
-        $result = $this->alloc('lbug_query_result');
-        $this->ffi->lbug_connection_query(\FFI::addr($handle->data()), $cypher, \FFI::addr($result));
 
-        return $this->checkedResult($result, $handle, $cypher);
+        return $this->held($handle, function () use ($handle, $cypher): Handle {
+            $result = $this->alloc('lbug_query_result');
+            $this->ffi->lbug_connection_query(\FFI::addr($handle->data()), $cypher, \FFI::addr($result));
+
+            return $this->checkedResult($result, $handle, $cypher);
+        });
     }
 
     public function prepare(Handle $connection, string $cypher): Handle
     {
         $handle = $this->handle($connection, 'connection');
-        $statement = $this->alloc('lbug_prepared_statement');
-        $this->ffi->lbug_connection_prepare(\FFI::addr($handle->data()), $cypher, \FFI::addr($statement));
 
-        if (!$this->ffi->lbug_prepared_statement_is_success(\FFI::addr($statement))) {
-            $message = $this->takeString(
-                $this->ffi->lbug_prepared_statement_get_error_message(\FFI::addr($statement)),
-            );
-            $this->ffi->lbug_prepared_statement_destroy(\FFI::addr($statement));
-            throw new QueryException($message ?? 'Failed to prepare the statement.', $cypher);
-        }
+        return $this->held($handle, function () use ($handle, $cypher): Handle {
+            $statement = $this->alloc('lbug_prepared_statement');
+            $this->ffi->lbug_connection_prepare(\FFI::addr($handle->data()), $cypher, \FFI::addr($statement));
 
-        return new FfiHandle('statement', $statement, $handle);
+            if (!$this->ffi->lbug_prepared_statement_is_success(\FFI::addr($statement))) {
+                $message = $this->takeString(
+                    $this->ffi->lbug_prepared_statement_get_error_message(\FFI::addr($statement)),
+                );
+                $this->ffi->lbug_prepared_statement_destroy(\FFI::addr($statement));
+                throw new QueryException($message ?? 'Failed to prepare the statement.', $cypher);
+            }
+
+            return new FfiHandle('statement', $statement, $handle);
+        });
     }
 
     /** @param array<array-key, mixed> $parameters */
@@ -188,19 +206,22 @@ final readonly class FfiConnector implements Connector
         $connectionHandle = $this->handle($connection, 'connection');
         $statementHandle = $this->handle($statement, 'statement');
 
-        foreach ($parameters as $name => $value) {
-            // $0 and $1 are valid Cypher names, and PHP turns the key '1' into the integer 1.
-            $this->bind($statementHandle, (string) $name, $value);
-        }
+        // The statement may belong to another database than the connection, so both are held.
+        return $this->held($connectionHandle, function () use ($parameters, $statementHandle, $connectionHandle): Handle {
+            foreach ($parameters as $name => $value) {
+                // $0 and $1 are valid Cypher names, and PHP turns the key '1' into the integer 1.
+                $this->bind($statementHandle, (string) $name, $value);
+            }
 
-        $result = $this->alloc('lbug_query_result');
-        $this->ffi->lbug_connection_execute(
-            \FFI::addr($connectionHandle->data()),
-            \FFI::addr($statementHandle->data()),
-            \FFI::addr($result),
-        );
+            $result = $this->alloc('lbug_query_result');
+            $this->ffi->lbug_connection_execute(
+                \FFI::addr($connectionHandle->data()),
+                \FFI::addr($statementHandle->data()),
+                \FFI::addr($result),
+            );
 
-        return $this->checkedResult($result, $connectionHandle, null, $parameters);
+            return $this->checkedResult($result, $connectionHandle, null, $parameters);
+        }, $statementHandle);
     }
 
     public function closeStatement(Handle $statement): void
@@ -257,91 +278,102 @@ final readonly class FfiConnector implements Connector
     public function columnNames(Handle $result): array
     {
         $handle = $this->handle($result, 'result');
-        $address = \FFI::addr($handle->data());
-        $count = $this->ffi->lbug_query_result_get_num_columns($address);
 
-        $names = [];
-        for ($i = 0; $i < $count; ++$i) {
-            $out = $this->alloc('char*');
-            $this->ffi->lbug_query_result_get_column_name($address, $i, \FFI::addr($out));
-            $names[] = $this->takeString($out) ?? "column_{$i}";
-        }
+        return $this->held($handle, function () use ($handle): array {
+            $address = \FFI::addr($handle->data());
+            $count = $this->ffi->lbug_query_result_get_num_columns($address);
 
-        return $names;
+            $names = [];
+            for ($i = 0; $i < $count; ++$i) {
+                $out = $this->alloc('char*');
+                $this->ffi->lbug_query_result_get_column_name($address, $i, \FFI::addr($out));
+                $names[] = $this->takeString($out) ?? "column_{$i}";
+            }
+
+            return $names;
+        });
     }
 
     public function columnTypes(Handle $result): array
     {
         $handle = $this->handle($result, 'result');
-        $address = \FFI::addr($handle->data());
-        $count = $this->ffi->lbug_query_result_get_num_columns($address);
 
-        $types = [];
-        for ($i = 0; $i < $count; ++$i) {
-            $type = $this->alloc('lbug_logical_type');
-            $this->ffi->lbug_query_result_get_column_data_type($address, $i, \FFI::addr($type));
-            try {
-                // Unknown ids come from loaded extensions, not from a newer liblbug — the
-                // version check rules that out — so degrade instead of failing the query.
-                $id = $this->ffi->lbug_data_type_get_id(\FFI::addr($type));
-                $types[] = DataType::tryFrom($id) ?? DataType::Unknown;
-            } finally {
-                $this->ffi->lbug_data_type_destroy(\FFI::addr($type));
+        return $this->held($handle, function () use ($handle): array {
+            $address = \FFI::addr($handle->data());
+            $count = $this->ffi->lbug_query_result_get_num_columns($address);
+
+            $types = [];
+            for ($i = 0; $i < $count; ++$i) {
+                $type = $this->alloc('lbug_logical_type');
+                $this->ffi->lbug_query_result_get_column_data_type($address, $i, \FFI::addr($type));
+                try {
+                    // Unknown ids come from loaded extensions, not from a newer liblbug — the
+                    // version check rules that out — so degrade instead of failing the query.
+                    $id = $this->ffi->lbug_data_type_get_id(\FFI::addr($type));
+                    $types[] = DataType::tryFrom($id) ?? DataType::Unknown;
+                } finally {
+                    $this->ffi->lbug_data_type_destroy(\FFI::addr($type));
+                }
             }
-        }
 
-        return $types;
+            return $types;
+        });
     }
 
     public function rowCount(Handle $result): int
     {
         $handle = $this->handle($result, 'result');
 
-        return (int) $this->ffi->lbug_query_result_get_num_tuples(\FFI::addr($handle->data()));
+        return $this->held($handle, function () use ($handle): int {
+            return (int) $this->ffi->lbug_query_result_get_num_tuples(\FFI::addr($handle->data()));
+        });
     }
 
     public function fetch(Handle $result): ?array
     {
         $handle = $this->handle($result, 'result');
-        $address = \FFI::addr($handle->data());
-
-        if (!$this->ffi->lbug_query_result_has_next($address)) {
-            return null;
-        }
-
-        $tuple = $this->alloc('lbug_flat_tuple');
-        if ($this->ffi->lbug_query_result_get_next($address, \FFI::addr($tuple)) !== self::OK) {
-            throw new QueryException('Failed to read the next row from the query result.');
-        }
-
-        // Converting a value can run PHP code (an autoloader, an error handler, a destructor) that
-        // closes a handle, so nothing is destroyed until the row is read.
-        ++FfiHandle::$reading;
+        // Userland can run at any point of the read (a signal handler, a destructor, an
+        // autoloader) and close a handle, so nothing is destroyed until the row is read.
+        // Not held(): a closure per row would cost too much.
+        $guard = $handle->guard;
+        ++$guard->held;
         try {
-            // liblbug builds the tuple's values from the column types, so they cannot differ
-            // from row to row and need to be asked for only once.
-            $types = $handle->columnTypes ??= $this->columnTypes($handle);
-            $row = [];
-            // One handle for every column; local, so another open result cannot touch it.
-            $value = $this->alloc('lbug_value');
-            foreach ($types as $i => $type) {
-                if ($this->ffi->lbug_flat_tuple_get_value(\FFI::addr($tuple), $i, \FFI::addr($value)) !== self::OK) {
-                    throw new QueryException("Failed to read column {$i} of a row from the query result.");
-                }
-                try {
-                    $row[] = $this->reader->read($value, $type);
-                } finally {
-                    $this->ffi->lbug_value_destroy(\FFI::addr($value));
-                }
+            $address = \FFI::addr($handle->data());
+
+            if (!$this->ffi->lbug_query_result_has_next($address)) {
+                return null;
             }
 
-            return $row;
-        } finally {
-            $this->ffi->lbug_flat_tuple_destroy(\FFI::addr($tuple));
-            if (--FfiHandle::$reading === 0 && FfiHandle::$deferred !== []) {
-                while (($closed = array_shift(FfiHandle::$deferred)) instanceof FfiHandle) {
-                    $this->destroy($closed);
+            $tuple = $this->alloc('lbug_flat_tuple');
+            if ($this->ffi->lbug_query_result_get_next($address, \FFI::addr($tuple)) !== self::OK) {
+                throw new QueryException('Failed to read the next row from the query result.');
+            }
+
+            try {
+                // liblbug builds the tuple's values from the column types, so they cannot differ
+                // from row to row and need to be asked for only once.
+                $types = $handle->columnTypes ??= $this->columnTypes($handle);
+                $row = [];
+                // One handle for every column; local, so another open result cannot touch it.
+                $value = $this->alloc('lbug_value');
+                foreach ($types as $i => $type) {
+                    if ($this->ffi->lbug_flat_tuple_get_value(\FFI::addr($tuple), $i, \FFI::addr($value)) !== self::OK) {
+                        throw new QueryException("Failed to read column {$i} of a row from the query result.");
+                    }
+                    try {
+                        $row[] = $this->reader->read($value, $type);
+                    } finally {
+                        $this->ffi->lbug_value_destroy(\FFI::addr($value));
+                    }
                 }
+
+                return $row;
+            } finally {
+                $this->ffi->lbug_flat_tuple_destroy(\FFI::addr($tuple));
+            }
+        } finally {
+            if (--$guard->held === 0 && $guard->closed !== []) {
+                $this->destroyClosed($guard);
             }
         }
     }
@@ -349,45 +381,57 @@ final readonly class FfiConnector implements Connector
     public function rewind(Handle $result): void
     {
         $handle = $this->handle($result, 'result');
-        $this->ffi->lbug_query_result_reset_iterator(\FFI::addr($handle->data()));
+
+        $this->held($handle, function () use ($handle): void {
+            $this->ffi->lbug_query_result_reset_iterator(\FFI::addr($handle->data()));
+        });
     }
 
     public function nextResultSet(Handle $result): ?Handle
     {
         $handle = $this->handle($result, 'result');
-        $address = \FFI::addr($handle->data());
 
-        if (!$this->ffi->lbug_query_result_has_next_query_result($address)) {
-            return null;
-        }
+        return $this->held($handle, function () use ($handle): ?Handle {
+            $address = \FFI::addr($handle->data());
 
-        $next = $this->alloc('lbug_query_result');
-        if ($this->ffi->lbug_query_result_get_next_query_result($address, \FFI::addr($next)) !== self::OK) {
-            throw new QueryException('Failed to advance to the next result in the statement chain.');
-        }
+            if (!$this->ffi->lbug_query_result_has_next_query_result($address)) {
+                return null;
+            }
 
-        $connection = $handle->parent();
-        \assert($connection instanceof FfiHandle);
+            $next = $this->alloc('lbug_query_result');
+            if ($this->ffi->lbug_query_result_get_next_query_result($address, \FFI::addr($next)) !== self::OK) {
+                throw new QueryException('Failed to advance to the next result in the statement chain.');
+            }
 
-        return $this->checkedResult($next, $connection, null);
+            $connection = $handle->parent();
+            \assert($connection instanceof FfiHandle);
+
+            $successor = $this->checkedResult($next, $connection, null);
+            $successor->follow($handle);
+
+            return $successor;
+        });
     }
 
     public function summary(Handle $result): array
     {
         $handle = $this->handle($result, 'result');
-        $summary = $this->alloc('lbug_query_summary');
-        if ($this->ffi->lbug_query_result_get_query_summary(\FFI::addr($handle->data()), \FFI::addr($summary)) !== self::OK) {
-            return ['compilingTimeMs' => 0.0, 'executionTimeMs' => 0.0];
-        }
 
-        try {
-            return [
-                'compilingTimeMs' => $this->ffi->lbug_query_summary_get_compiling_time(\FFI::addr($summary)),
-                'executionTimeMs' => $this->ffi->lbug_query_summary_get_execution_time(\FFI::addr($summary)),
-            ];
-        } finally {
-            $this->ffi->lbug_query_summary_destroy(\FFI::addr($summary));
-        }
+        return $this->held($handle, function () use ($handle): array {
+            $summary = $this->alloc('lbug_query_summary');
+            if ($this->ffi->lbug_query_result_get_query_summary(\FFI::addr($handle->data()), \FFI::addr($summary)) !== self::OK) {
+                return ['compilingTimeMs' => 0.0, 'executionTimeMs' => 0.0];
+            }
+
+            try {
+                return [
+                    'compilingTimeMs' => (float) $this->ffi->lbug_query_summary_get_compiling_time(\FFI::addr($summary)),
+                    'executionTimeMs' => (float) $this->ffi->lbug_query_summary_get_execution_time(\FFI::addr($summary)),
+                ];
+            } finally {
+                $this->ffi->lbug_query_summary_destroy(\FFI::addr($summary));
+            }
+        });
     }
 
     public function closeResult(Handle $result): void
@@ -404,18 +448,64 @@ final readonly class FfiConnector implements Connector
      */
     private function close(FfiHandle $handle): void
     {
-        if (!$handle->markClosed()) {
+        // The first result of a chain owns the later ones: the last of them destroys it.
+        if (!$handle->markClosed() || $handle->hasSuccessors()) {
             return;
         }
 
-        // After a fatal error the fetch() that reads never continues.
-        if (FfiHandle::$reading > 0 && !$this->afterFatalError()) {
-            FfiHandle::$deferred[] = $handle;
+        $guard = $handle->guard;
+        $guard->closed[] = $handle;
 
-            return;
+        // After a fatal error the call that holds the guard never continues.
+        if ($guard->held === 0 || $this->afterFatalError()) {
+            $this->destroyClosed($guard);
+        }
+    }
+
+    /**
+     * Runs $use, which works with native memory of the database of $handle. A close that happens
+     * meanwhile marks the handle at once, and its memory is destroyed after $use.
+     *
+     * @template T
+     * @param \Closure(): T $use
+     * @param FfiHandle|null $also a handle of which $use needs the database too
+     * @return T
+     */
+    private function held(FfiHandle $handle, \Closure $use, ?FfiHandle $also = null): mixed
+    {
+        $guards = [$handle->guard];
+        if ($also instanceof FfiHandle) {
+            $guards[] = $also->guard;
         }
 
-        $this->destroy($handle);
+        foreach ($guards as $guard) {
+            ++$guard->held;
+        }
+
+        try {
+            return $use();
+        } finally {
+            foreach ($guards as $guard) {
+                if (--$guard->held === 0 && $guard->closed !== []) {
+                    $this->destroyClosed($guard);
+                }
+            }
+        }
+    }
+
+    private function destroyClosed(FfiGuard $guard): void
+    {
+        // Held here too: a close that interrupts a destroy waits for it to end.
+        do {
+            ++$guard->held;
+            try {
+                while (($handle = array_shift($guard->closed)) instanceof FfiHandle) {
+                    $this->destroy($handle);
+                }
+            } finally {
+                --$guard->held;
+            }
+        } while ($guard->held === 0 && $guard->closed !== []);
     }
 
     private function destroy(FfiHandle $handle): void
@@ -435,6 +525,11 @@ final readonly class FfiConnector implements Connector
             'statement' => $this->ffi->lbug_prepared_statement_destroy(\FFI::addr($data)),
             default => $this->ffi->lbug_query_result_destroy(\FFI::addr($data)),
         };
+
+        $head = $handle->leaveChain();
+        if ($head instanceof FfiHandle) {
+            $this->destroy($head);
+        }
     }
 
     private function afterFatalError(): bool

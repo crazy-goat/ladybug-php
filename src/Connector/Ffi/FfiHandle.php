@@ -26,14 +26,13 @@ final class FfiHandle implements Handle
     /** @var \WeakMap<self, true>|null weak, so a child that is dropped leaves no entry behind */
     private ?\WeakMap $children = null;
 
-    /**
-     * How many fetch() calls read native memory right now. Static, not per database: it is on
-     * the path of every row.
-     */
-    public static int $reading = 0;
+    public readonly FfiGuard $guard;
 
-    /** @var list<self> closed during a fetch(), destroyed after it */
-    public static array $deferred = [];
+    /** On a later result of a multi-statement chain: the first one, which owns its memory. */
+    private ?self $head = null;
+
+    /** On the first result of a chain: how many of the later ones are not destroyed yet. */
+    private int $successors = 0;
 
     /** @var list<DataType>|null column types of a result handle, read once on the first fetch */
     public ?array $columnTypes = null;
@@ -44,10 +43,37 @@ final class FfiHandle implements Handle
         /** Retained solely to pin parent memory (e.g. a result keeps its connection alive). */
         private readonly ?self $parent = null,
     ) {
+        $this->guard = $parent instanceof self ? $parent->guard : new FfiGuard();
         if ($parent instanceof self) {
             $parent->children ??= new \WeakMap();
             $parent->children[$this] = true;
         }
+    }
+
+    /** @internal makes this result a later one of the chain that $previous belongs to */
+    public function follow(self $previous): void
+    {
+        $this->head = $previous->head ?? $previous;
+        ++$this->head->successors;
+    }
+
+    /** @internal a closed first result must stay until the later ones are destroyed */
+    public function hasSuccessors(): bool
+    {
+        return $this->successors > 0;
+    }
+
+    /**
+     * To call once, after this handle is destroyed.
+     *
+     * @internal returns the closed first result of the chain if it waited for this one only
+     */
+    public function leaveChain(): ?self
+    {
+        $head = $this->head;
+        $this->head = null;
+
+        return $head instanceof self && --$head->successors === 0 && !$head->open ? $head : null;
     }
 
     /**

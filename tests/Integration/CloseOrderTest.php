@@ -41,6 +41,9 @@ final class CloseOrderTest extends IntegrationTestCase
     /** @return iterable<string, array{0: string, 1: string, 2?: int}> */
     public static function scripts(): iterable
     {
+        // Runs for longer than the one second of the alarm.
+        $slow = 'UNWIND range(1,3000000) AS i CREATE (:T {id: i})';
+
         foreach (['database', 'connection'] as $parent) {
             yield "results, then {$parent} closed, then unset" => [
                 self::HELD . "\${$parent}->close(); unset(\$held, \$statement); echo 'ok';",
@@ -126,6 +129,74 @@ final class CloseOrderTest extends IntegrationTestCase
             255,
         ];
 
+        yield 'later results of a chain outlive the first one' => [
+            <<<'PHP'
+                $raw = $database->connector();
+                $db = $raw->openDatabase('', new Ladybug\Config());
+                $link = $raw->connect($db);
+                $first = $raw->query($link, 'RETURN 1; RETURN 2; RETURN 3');
+                $second = $raw->nextResultSet($first);
+                $raw->closeResult($first);
+                echo $raw->fetch($second)[0];
+                $third = $raw->nextResultSet($second);
+                $raw->closeResult($second);
+                echo $raw->fetch($third)[0];
+                $raw->closeResult($third);
+                $first = $raw->query($link, 'RETURN 1; RETURN 2');
+                $second = $raw->nextResultSet($first);
+                $raw->closeResult($first);
+                $raw->closeDatabase($db);
+                $raw->closeResult($second);
+                $database->close();
+                PHP,
+            '23',
+        ];
+
+        // The other database can be opened again at once only if its close was not held back.
+        yield 'a fetch suspended in a fiber holds its own database only' => [
+            <<<'PHP'
+                $connection->run('CREATE (:T {id: 1})');
+                $result = $connection->query('MATCH (t:T) RETURN t');
+                $fiber = new Fiber(fn() => $result->fetchNumeric());
+                $suspend = function (): void {
+                    static $suspended = false;
+                    if (!$suspended) {
+                        $suspended = true;
+                        Fiber::suspend();
+                    }
+                };
+                spl_autoload_register($suspend, prepend: true);
+                $fiber->start();
+                $path = sys_get_temp_dir() . '/ladybug-php-fiber-' . getmypid();
+                $config = new Ladybug\Config(connector: $database->connectorId());
+                $first = new Ladybug\Database($path, $config);
+                $first->close();
+                $again = new Ladybug\Database($path, $config);
+                echo 'reopened';
+                $again->close();
+                array_map(unlink(...), glob($path . '*'));
+                $fiber->resume();
+                $database->close();
+                PHP,
+            'reopened',
+        ];
+
+        foreach ([
+            'query()' => "\$connection->query('{$slow}');",
+            'execute()' => "\$connection->prepare('{$slow}')->execute();",
+            'queryMultiple()' => "\$connection->queryMultiple('{$slow}; RETURN 1');",
+        ] as $call => $code) {
+            yield "signal handler closes the database during {$call}" => [
+                <<<'PHP'
+                    pcntl_async_signals(true);
+                    pcntl_signal(SIGALRM, function () use ($database): void { $database->close(); echo 'closed'; });
+                    pcntl_alarm(1);
+
+                    PHP . "try { {$code} } catch (Ladybug\\Exception\\ConnectionException) {}",
+                'closed',
+            ];
+        }
+
         yield 'parameter conversion closes the database' => [
             <<<'PHP'
                 $statement = $connection->prepare('RETURN $a');
@@ -143,6 +214,10 @@ final class CloseOrderTest extends IntegrationTestCase
     #[DataProvider('scripts')]
     public function testEveryCloseOrderIsSafe(string $script, string $expected, int $exitCode = 0): void
     {
+        if (str_contains($script, 'pcntl_') && !\function_exists('pcntl_alarm')) {
+            self::markTestSkipped('A signal handler needs ext-pcntl.');
+        }
+
         $connector = self::connectorUnderTest();
         $load = [];
         // The extension under test is either the one built here or one that php.ini loads.

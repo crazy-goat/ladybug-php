@@ -272,9 +272,12 @@ function throws, it sends `ROLLBACK` and rethrows.
 liblbug rolls a transaction back on a binder or runtime error. So one query error fails the
 whole `transaction()`, also when your function catches it:
 
-- Every later `query()`, `run()`, `queryMultiple()`, `copyInto()` and statement `execute()` on
-  this connection throws a `QueryException`: `This transaction failed. Nothing else can run on
-  this connection until transaction() ends.`
+- Every later `query()`, `run()`, `queryMultiple()` and statement `execute()` on this
+  connection throws a `QueryException`: `This transaction failed. Nothing else can run on this
+  connection until transaction() ends.`
+- `copyInto()` with rows to copy throws the same exception. With no rows it returns 0. It can
+  refuse a bad row or name with `InvalidArgumentException` or `TypeException` first. In each case
+  it writes nothing.
 - When the function then returns normally, `transaction()` rolls back and throws that same
   `QueryException`.
 - `getPrevious()` of the exception is the first query error.

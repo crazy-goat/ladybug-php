@@ -11,6 +11,7 @@ use Ladybug\Exception\TypeException;
 use Ladybug\PreparedStatement;
 use Ladybug\QueryResult;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 
 /** A query error inside transaction() must not leave a part of the work behind (#224). */
 final class TransactionFailureTest extends IntegrationTestCase
@@ -177,6 +178,58 @@ final class TransactionFailureTest extends IntegrationTestCase
         });
 
         self::assertSame([1, 2, 3], $values);
+    }
+
+    #[TestWith([null])]
+    #[TestWith(['MATCH (x:Nope) RETURN x'])]
+    #[TestWith(['NOPE'])]
+    public function testAnAbandonedFiberRollsBackAndFreesTheConnection(?string $failing): void
+    {
+        $fiber = new \Fiber(function () use ($failing): void {
+            $this->connection->transaction(static function (Connection $c) use ($failing): void {
+                $c->run(self::DUPLICATE);
+                if ($failing !== null) {
+                    try {
+                        $c->run($failing);
+                    } catch (QueryException) {
+                    }
+                }
+
+                \Fiber::suspend();
+            });
+        });
+        $fiber->start();
+
+        unset($fiber);
+
+        self::assertSame([], $this->ids());
+        $this->assertTheConnectionWorks();
+    }
+
+    public function testExitInTheCallbackLeavesNoWork(): void
+    {
+        $connector = self::connectorUnderTest()->id();
+        $this->database->close();
+        $root = \dirname(__DIR__, 2);
+        $code = 'require ' . var_export($root . '/vendor/autoload.php', true) . ';'
+            . '$database = new Ladybug\Database(' . var_export($this->databasePath(), true) . ', '
+            . 'new Ladybug\Config(connector: ' . var_export($connector, true) . '));'
+            . '$database->connect()->transaction(static function (Ladybug\Connection $c): never {'
+            . '$c->run("' . self::DUPLICATE . '"); echo "written"; exit; });';
+        // The extension under test is either the one built here or one that php.ini loads.
+        $built = $root . '/ext/modules/ladybug.so';
+        $load = $connector === 'ext' && is_file($built) ? ['-d', "extension={$built}"] : [];
+
+        $process = proc_open([\PHP_BINARY, ...$load, '-r', $code], [1 => ['pipe', 'w']], $pipes);
+        self::assertIsResource($process);
+        $output = stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+
+        self::assertSame(0, proc_close($process));
+        self::assertSame('written', $output);
+        $this->database = $this->reopen();
+        $this->connection = $this->database->connect();
+        self::assertSame([], $this->ids());
     }
 
     /** @param callable(Connection): mixed $work */

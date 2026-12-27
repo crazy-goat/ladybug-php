@@ -175,16 +175,19 @@ final class Connection
 
         $this->transaction->begin();
 
+        // finally, not catch: a Fiber that is destroyed while $work is suspended runs only
+        // finally blocks. rollBack() throws nothing, so it hides no exception.
+        $returned = false;
         try {
             $outcome = $work($this);
-        } catch (\Throwable $e) {
-            $this->transaction->end();
-            $this->rollBack();
-
-            throw $e;
+            $returned = true;
+        } finally {
+            $failure = $this->transaction->end();
+            if (!$returned) {
+                $this->rollBack();
+            }
         }
 
-        $failure = $this->transaction->end();
         if ($failure instanceof QueryException) {
             $this->rollBack();
 

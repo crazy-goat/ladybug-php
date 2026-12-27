@@ -11,6 +11,13 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Fixed
+
+- The extension no longer crashes when a raw `ladybug_*` handle is closed or freed before the
+  handles made from it. `ladybug_database_close()` now rolls back and closes the connections of
+  the database first. A result from `ladybug_result_next_set()` stays readable after the
+  earlier results are closed. (#179)
+
 ## [0.7.0] - 2026-12-27
 
 Supports liblbug 0.24.x. liblbug 0.19.x is refused.

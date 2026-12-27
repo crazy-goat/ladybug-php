@@ -48,19 +48,28 @@ extern zend_module_entry ladybug_module_entry;
 
 /* -- handle objects ------------------------------------------------------------------ */
 
+typedef struct _ladybug_connection_object ladybug_connection_object;
+
 typedef struct _ladybug_database_object {
     lbug_database db;
     bool open;
+    /* The connections whose native handle is still alive. Closing the database destroys them
+     * first, because liblbug's connection destructor touches the database. */
+    ladybug_connection_object *connections;
     zend_object std;
 } ladybug_database_object;
 
-typedef struct _ladybug_connection_object {
+struct _ladybug_connection_object {
     lbug_connection conn;
     bool open;
-    /* Keeps the database object alive: liblbug's connection destructor touches it. */
+    /* Keeps the database object alive. */
     zval database;
+    /* Place in the database's list. link points at the pointer that points here, and is NULL
+     * once conn is destroyed. */
+    ladybug_connection_object *next;
+    ladybug_connection_object **link;
     zend_object std;
-} ladybug_connection_object;
+};
 
 typedef struct _ladybug_statement_object {
     lbug_prepared_statement stmt;
@@ -69,8 +78,20 @@ typedef struct _ladybug_statement_object {
     zend_object std;
 } ladybug_statement_object;
 
+/*
+ * The results of a multi-statement query. liblbug's first result owns all the later ones, so it
+ * is destroyed only when the last handle on the chain is released.
+ */
+typedef struct _ladybug_result_chain {
+    lbug_query_result head;
+    uint32_t handles;
+} ladybug_result_chain;
+
 typedef struct _ladybug_result_object {
+    /* This handle's view. It is never destroyed itself: chain->head is. */
     lbug_query_result result;
+    /* Set while open. */
+    ladybug_result_chain *chain;
     bool open;
     uint64_t columns;
     /* One type per column, read once per result. Lives as long as the object: free_obj frees it. */

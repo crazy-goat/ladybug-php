@@ -101,15 +101,29 @@ Searched: $LBUG_SEARCH_DIRS])
         dnl it exists to avoid. ladybug.map keeps liblbug's own symbols visible (its
         dnl downloaded extensions resolve against them) and hides the rest; the file explains
         dnl the split. --exclude-libs,ALL is the blunter alternative and breaks `LOAD json`.
+        dnl It is therefore not optional: a linker that refuses it stops configure.
+        dnl
+        dnl The first link has no script, so that a missing library is not reported as a
+        dnl refused script. The probe defines get_module because LLD rejects a script that
+        dnl names a missing symbol. Choose another linker with CC: the probe sees -fuse-ld in
+        dnl LDFLAGS, but libtool drops it from the shared link of the extension.
+        AC_MSG_CHECKING([whether liblbug.a and libstdc++ can be linked])
+        AC_LINK_IFELSE([AC_LANG_PROGRAM([[]], [[]])],
+          [AC_MSG_RESULT([yes])],
+          [AC_MSG_RESULT([no])
+           AC_MSG_ERROR([a test link with $LBUG_STATIC_LIB and -lstdc++ failed (see config.log).
+Check the C compiler, LDFLAGS and that the libstdc++ development package is installed.])])
+
         AC_MSG_CHECKING([whether the linker accepts a version script])
         LADYBUG_VERSION_SCRIPT=`cd "$srcdir" && pwd`/ladybug.map
-        ladybug_saved_ldflags="$LDFLAGS"
-        LDFLAGS="-Wl,--version-script=$LADYBUG_VERSION_SCRIPT"
-        AC_LINK_IFELSE([AC_LANG_PROGRAM([[]], [[]])],
-          [AC_MSG_RESULT([yes])
-           LDFLAGS="$ladybug_saved_ldflags -Wl,--version-script=$LADYBUG_VERSION_SCRIPT"],
-          [AC_MSG_RESULT([no; the extension will re-export liblbug's bundled C++ runtime])
-           LDFLAGS="$ladybug_saved_ldflags"])
+        LDFLAGS="$LDFLAGS -Wl,--version-script=$LADYBUG_VERSION_SCRIPT"
+        AC_LINK_IFELSE([AC_LANG_PROGRAM([[void get_module(void) {}]], [[]])],
+          [AC_MSG_RESULT([yes])],
+          [AC_MSG_RESULT([no])
+           AC_MSG_ERROR([the linker refused the version script $LADYBUG_VERSION_SCRIPT (see
+config.log). --enable-ladybug-static needs it: without ladybug.map the extension re-exports
+liblbug's bundled C++ runtime and can crash PHP. Use a linker that accepts
+-Wl,--version-script, or drop --enable-ladybug-static to link dynamically.])])
         ;;
     esac
     AC_DEFINE([LADYBUG_STATIC_LIBLBUG], [1], [liblbug is linked statically])

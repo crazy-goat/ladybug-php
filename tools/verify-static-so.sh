@@ -5,7 +5,8 @@
 #
 # Run this inside the environment that breaks: a Linux process with intl loaded, so the system
 # libstdc++ is already mapped when liblbug initialises. `make docker-static` builds exactly
-# that image and calls this; the release workflow calls it again on the artefact it uploads.
+# that image and calls this; CI calls it on every code change and the release workflow calls it
+# again on the artefact it uploads.
 # On Linux a run without libstdc++ already in the process fails: it would prove nothing.
 #
 # Four things are checked, and each one is a bug that shipped or nearly shipped:

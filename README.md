@@ -250,6 +250,20 @@ is also the largest size that the database can then grow to.
 how much memory a query uses. A damaged or hostile file can use all the memory of the process.
 Do not open a database file from a source that you do not trust.
 
+**Open the database after `pcntl_fork()`, in the process that uses it.** liblbug starts threads,
+and a forked child gets only the thread that called `fork`. If a database is open at the fork,
+with either connector:
+
+- the child crashes when it exits (`SIGABRT` or `SIGSEGV`), also if it did not use the database
+  or opened another one;
+- a query in the child can hang.
+
+The parent continues to work. A database that you close with `close()` before the fork causes
+no problem. This applies to each program that forks, for example Workerman workers, Swoole
+worker processes and parallel test runners that fork. Open the database in each worker after it
+starts. Only one process at a time can open a database file in read-write mode. More than one
+process can open it with `Config::readOnly()`.
+
 ### Connection
 
 ```php

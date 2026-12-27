@@ -1,7 +1,7 @@
 # ladybug-php
 
 [![CI](https://github.com/crazy-goat/ladybug-php/actions/workflows/ci.yml/badge.svg)](https://github.com/crazy-goat/ladybug-php/actions/workflows/ci.yml)
-[![PHP](https://img.shields.io/badge/php-8.2%20%7C%208.3%20%7C%208.4%20%7C%208.5-777bb4)](https://www.php.net/)
+[![PHP](https://img.shields.io/badge/php-8.2%20%7C%208.3%20%7C%208.4%20%7C%208.5%20%7C%208.6-777bb4)](https://www.php.net/)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 PHP client for [LadybugDB](https://github.com/LadybugDB/ladybug) — an embedded graph
@@ -576,7 +576,7 @@ Both connectors are complete and pass the same integration tests: the FFI connec
 native extension, the factory, the ergonomic layer, the type mapping above, transactions,
 prepared statements and multi-statement results.
 
-CI covers **PHP 8.2, 8.3, 8.4 and 8.5 on Linux x86_64 only**, running the integration suite
+CI covers **PHP 8.2, 8.3, 8.4, 8.5 and 8.6 on Linux x86_64 only**, running the integration suite
 once per connector on each — plus a job that builds against the static archive and asserts the
 resulting `.so` carries no liblbug dependency. Against liblbug 0.24.1. macOS arm64 is not part
 of CI: the test suite and AddressSanitizer are run by hand on a Mac before a release.
@@ -655,7 +655,8 @@ under a web SAPI, which need `ffi.enable=1`. Slower than the extension — see t
 ### 2. Prebuilt extension binary — no toolchain, full speed
 
 Every [release](https://github.com/crazy-goat/ladybug-php/releases) carries `ladybug.so` for
-PHP 8.2–8.5 on `linux-x86_64`, `linux-aarch64` and `macos-arm64`:
+PHP 8.2–8.5 on `linux-x86_64`, `linux-aarch64` and `macos-arm64`. There is no binary for PHP 8.6
+yet. On PHP 8.6, use FFI (option 1) or build from source (option 3).
 
 ```bash
 V=0.4.0; PHP=$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')

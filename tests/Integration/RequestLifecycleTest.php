@@ -50,6 +50,8 @@ final class RequestLifecycleTest extends IntegrationTestCase
         $options = [
             '-d', 'session.auto_start=1',
             '-d', "session.save_path={$sessions}",
+            // The test chooses the session id itself. PHP 8.6 rejects such an id by default.
+            '-d', 'session.use_strict_mode=0',
             '-d', 'opcache.enable=1',
             '-d', "opcache.preload={$preloadScript}",
         ];
@@ -90,6 +92,8 @@ final class RequestLifecycleTest extends IntegrationTestCase
                 public function write(string $id, string $data): bool { day($this->connection, '2001-02-03'); return true; }
                 public function destroy(string $id): bool { return true; }
                 public function gc(int $lifetime): int { return 0; }
+                public function create_sid(): string { return 'ladybug'; }
+                public function validateId(string $id): bool { return true; }
             }, false);
             session_start();
             $_SESSION['x'] = 1;

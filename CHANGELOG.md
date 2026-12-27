@@ -50,6 +50,8 @@ Supports liblbug 0.24.x. liblbug 0.19.x is refused.
 
 ### Fixed
 
+- The extension builds on PHP 8.6, which removed the `XtOffsetOf` macro. CI now tests PHP 8.6.
+  The releases have no prebuilt binary for PHP 8.6 yet. (#153)
 - The FFI connector no longer leaks native memory when a result or a prepared statement is
   closed after its connection or database: it now frees the liblbug object, as the extension
   does. (#27)

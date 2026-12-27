@@ -100,6 +100,27 @@ final class LifecycleTest extends IntegrationTestCase
         self::assertTrue($this->database->isClosed());
     }
 
+    public function testDroppedAndClosedConnectionsDoNotStopTheDatabaseFromClosingTheLiveOnes(): void
+    {
+        $kept = [];
+        for ($i = 0; $i < 30; ++$i) {
+            $connection = $this->database->connect();
+            if ($i % 3 === 1) {
+                $connection->close();
+            }
+            if ($i % 3 === 2) {
+                $kept[] = $connection;
+            }
+        }
+        unset($connection);
+
+        $this->database->close();
+
+        foreach ($kept as $connection) {
+            self::assertTrue($connection->isClosed());
+        }
+    }
+
     public function testClosingTheDatabaseClosesItsConnections(): void
     {
         $connection = $this->database->connect();

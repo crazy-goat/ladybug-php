@@ -57,6 +57,59 @@ final class ConnectionTest extends TestCase
         self::assertSame([], preg_grep('/^query\(/', $this->connector->calls));
     }
 
+    public function testDroppedConnectionsLeaveNothingOnTheDatabase(): void
+    {
+        for ($i = 0; $i < 100; ++$i) {
+            $this->database->connect();
+            $this->database->connect()->close();
+        }
+
+        $connections = (new \ReflectionProperty(Database::class, 'connections'))->getValue($this->database);
+
+        // The one from setUp() is the only one still alive.
+        self::assertInstanceOf(\WeakMap::class, $connections);
+        self::assertCount(1, $connections);
+    }
+
+    public function testClosingTheDatabaseClosesLiveConnectionsInTheOrderTheyWereMade(): void
+    {
+        $connector = new class extends FakeConnector {
+            /** @var list<Handle> */
+            public array $opened = [];
+
+            /** @var list<int> */
+            public array $closed = [];
+
+            public ?\Closure $onClose = null;
+
+            public function connect(Handle $database): Handle
+            {
+                return $this->opened[] = parent::connect($database);
+            }
+
+            public function closeConnection(Handle $connection): void
+            {
+                parent::closeConnection($connection);
+                $this->closed[] = (int) array_search($connection, $this->opened, true);
+                $onClose = $this->onClose;
+                $this->onClose = null;
+                $onClose?->__invoke();
+            }
+        };
+        $database = Database::inMemory(connector: $connector);
+        $live = [$database->connect(), $database->connect(), $database->connect(), $database->connect()];
+        unset($live[1]);
+        // While the first one closes, the third loses its last reference: its destructor closes it.
+        $connector->onClose = static function () use (&$live): void {
+            unset($live[2]);
+        };
+
+        $database->close();
+
+        self::assertSame([1, 0, 2, 3], $connector->closed);
+        self::assertSame('closeDatabase', $connector->calls[\count($connector->calls) - 1]);
+    }
+
     public function testANestedTransactionSendsNoQuery(): void
     {
         $this->connection->transaction(static function (Connection $c): void {

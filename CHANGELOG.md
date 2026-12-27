@@ -26,6 +26,8 @@ requirement the package refuses to run without — see
 
 ### Changed
 
+- CI runs on Linux only. macOS arm64 still has prebuilt binaries, but it is tested by hand before
+  a release, and so is the AddressSanitizer run. (#150)
 - The FFI connector reads each column's type once per result, and a list's element type once per
   list, instead of asking liblbug again for every value. Returned values are unchanged. (#14)
 - CI: the `lint` job installs pinned tools and runs only `bin/lint.sh`; heavy jobs run only for

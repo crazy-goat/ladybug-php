@@ -15,7 +15,7 @@ use Ladybug\Exception\ConnectorException;
  *   1. lib/ next to this package (where the release tarball unpacks)
  *   2. platform library directories
  *   3. the bare soname, if the dynamic loader can open it (on macOS only when the
- *      current directory has no file of that name)
+ *      current directory is visible to PHP and has no file of that name)
  */
 final class LibraryLocator
 {
@@ -74,7 +74,10 @@ final class LibraryLocator
                 // unusable we cannot ask: hand the name on, so that loading it reports why.
                 // The macOS loader also looks in the current directory, so a name
                 // we chose ourselves must not pick up a file that happens to lie there (#43).
-                $plantable = PHP_OS_FAMILY === 'Darwin' && ($explicit ?? '') === '' && (string) getenv('LADYBUG_LIBRARY') === '' && is_file($path);
+                // open_basedir can hide that directory, and then is_file() cannot see the file:
+                // skip the name whenever we cannot look.
+                $plantable = PHP_OS_FAMILY === 'Darwin' && ($explicit ?? '') === '' && (string) getenv('LADYBUG_LIBRARY') === ''
+                    && (($cwd = getcwd()) === false || !@is_dir($cwd) || is_file($path));
                 if (!$plantable && (!FfiConnector::ffiIsUsable() || LibraryLoader::canLoad($path))) {
                     return $path;
                 }

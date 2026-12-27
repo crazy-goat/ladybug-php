@@ -28,7 +28,10 @@ final readonly class Config
         public ?int $checkpointThreshold = null,
         /** Preferred connector: 'ext', 'ffi', or null to auto-detect. */
         public ?string $connector = null,
-        /** Explicit path to liblbug (FFI connector only). Falls back to auto-discovery. */
+        /**
+         * Explicit path to liblbug. A non-empty path selects the FFI connector and is the only
+         * library tried; null or '' means auto-discovery.
+         */
         public ?string $libraryPath = null,
     ) {
         // liblbug takes these as uint64_t, so a negative int would wrap to a huge value.

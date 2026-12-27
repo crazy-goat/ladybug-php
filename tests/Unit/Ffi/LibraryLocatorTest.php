@@ -8,6 +8,7 @@ use Ladybug\Connector\Ffi\FfiConnector;
 use Ladybug\Connector\Ffi\LibraryLocator;
 use Ladybug\Exception\ConnectorException;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(LibraryLocator::class)]
@@ -93,7 +94,15 @@ final class LibraryLocatorTest extends TestCase
         self::assertNull(LibraryLocator::find('liblbug-definitely-not-here.so'));
     }
 
-    public function testABareNameInTheCurrentDirectoryIsSkippedOnlyOnMacOs(): void
+    /** @return iterable<string, array{bool}> */
+    public static function openBasedirCases(): iterable
+    {
+        yield 'no open_basedir' => [false];
+        yield 'open_basedir hides the current directory' => [true];
+    }
+
+    #[DataProvider('openBasedirCases')]
+    public function testABareNameInTheCurrentDirectoryIsSkippedOnlyOnMacOs(bool $openBasedir): void
     {
         putenv('LADYBUG_LIBRARY');
         $candidates = LibraryLocator::candidates();
@@ -106,7 +115,8 @@ final class LibraryLocatorTest extends TestCase
         $copy = $root . '/src/Connector/Ffi/LibraryLocator.php';
         mkdir(\dirname($copy), 0o700, true);
         copy(\dirname(__DIR__, 3) . '/src/Connector/Ffi/LibraryLocator.php', $copy);
-        touch($root . '/' . $name);
+        mkdir($root . '/cwd');
+        touch($root . '/cwd/' . $name);
 
         // With FFI disabled, find() hands a bare name on without asking the loader.
         $code = 'putenv("LADYBUG_LIBRARY");'
@@ -114,11 +124,19 @@ final class LibraryLocatorTest extends TestCase
             . 'require ' . var_export(\dirname(__DIR__, 3) . '/vendor/autoload.php', true) . ';'
             . 'var_export(' . LibraryLocator::class . '::find());';
 
+        // The package and the copy are readable, the current directory is not.
+        $ini = ' -d ffi.enable=0';
+        if ($openBasedir) {
+            $allowed = [\dirname(__DIR__, 3), realpath($root) . '/src'];
+            $ini .= ' -d display_errors=0 -d log_errors=0 -d ' . escapeshellarg('open_basedir=' . implode(PATH_SEPARATOR, $allowed));
+        }
+
         try {
-            exec('cd ' . escapeshellarg($root) . ' && '
-                . escapeshellarg(PHP_BINARY) . ' -d ffi.enable=0 -r ' . escapeshellarg($code), $lines, $exitCode);
+            exec('cd ' . escapeshellarg($root . '/cwd') . ' && '
+                . escapeshellarg(PHP_BINARY) . $ini . ' -r ' . escapeshellarg($code), $lines, $exitCode);
         } finally {
-            unlink($root . '/' . $name);
+            unlink($root . '/cwd/' . $name);
+            rmdir($root . '/cwd');
             unlink($copy);
             rmdir($root . '/src/Connector/Ffi');
             rmdir($root . '/src/Connector');

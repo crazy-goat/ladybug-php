@@ -11,6 +11,25 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Security
+
+- On macOS, the FFI connector also skips the bare library name when PHP cannot look into the
+  current directory, for example because `open_basedir` does not include it. (#189)
+
+### Changed
+
+- A non-empty `Config::$libraryPath` now selects the FFI connector, also when the extension is
+  loaded. Before, the extension ignored the path. If the path does not work, nothing else is tried.
+  A path together with `connector: 'ext'` or `LADYBUG_CONNECTOR=ext` is now a
+  `ConnectorException`. Remove the path if you want the extension. (#189)
+- In a selection failure message, a backend that was tried and failed now shows `[skip]` with its
+  error. (#189)
+
+### Added
+
+- `ConnectorFactory::diagnostics()` accepts an optional `Config` and reports on its
+  `libraryPath`. (#189)
+
 ### Fixed
 
 - `FfiConnector::ffiIsUsable()` and `isAvailable()` now return false in a web SAPI where

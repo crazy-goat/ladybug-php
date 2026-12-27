@@ -138,11 +138,10 @@ final class ConnectorFactoryTest extends TestCase
         );
     }
 
-    public function testALibraryPathWorksWithAutomaticSelection(): void
+    public function testALibraryPathSelectsFfiEvenWithTheExtensionLoaded(): void
     {
-        if (\extension_loaded(ExtConnector::EXTENSION)) {
-            self::markTestSkipped('ext-ladybug wins the automatic selection');
-        }
+        FakeConnector::$priorityValue = 9000;
+        ConnectorFactory::register('fake', FakeConnector::class);
 
         $library = LibraryLocator::find();
         if ($library === null || !FfiConnector::ffiIsUsable()) {
@@ -154,16 +153,99 @@ final class ConnectorFactoryTest extends TestCase
         self::assertSame('ffi', ConnectorFactory::create(new Config(libraryPath: $library))->id());
     }
 
-    public function testAutomaticSelectionSaysWhyACandidateFailed(): void
+    public function testAWrongLibraryPathDoesNotFallBackAndIsNotShownAsReady(): void
+    {
+        ConnectorFactory::register('fake', FakeConnector::class);
+        $path = '/definitely/not/here/liblbug.so';
+
+        try {
+            ConnectorFactory::create(new Config(libraryPath: $path));
+            self::fail('a wrong libraryPath must not be replaced');
+        } catch (ConnectorException $e) {
+            self::assertStringStartsWith('Config::$libraryPath selects connector "ffi"', $e->getMessage());
+            self::assertStringContainsString($path, $e->getMessage());
+            self::assertMatchesRegularExpression('~ext\s+\[skip\] — not used: libraryPath is set~', $e->getMessage());
+            self::assertMatchesRegularExpression('~ffi\s+\[skip\] — ~', $e->getMessage());
+            self::assertStringNotContainsString('[ok]', $e->getMessage());
+        }
+    }
+
+    public function testAFileThatCannotBeLoadedIsShownAsSkippedWithItsError(): void
+    {
+        if (!FfiConnector::ffiIsUsable()) {
+            self::markTestSkipped('needs ext-ffi');
+        }
+
+        $this->expectException(ConnectorException::class);
+        $this->expectExceptionMessageMatches('~ffi\s+\[skip\] — Failed to load liblbug from ~');
+
+        ConnectorFactory::create(new Config(libraryPath: __FILE__));
+    }
+
+    public function testAutomaticSelectionShowsAFailedCandidateAsSkipped(): void
     {
         if (\extension_loaded(ExtConnector::EXTENSION) || !FfiConnector::ffiIsUsable()) {
             self::markTestSkipped('needs ext-ffi and no ext-ladybug');
         }
 
-        $this->expectException(ConnectorException::class);
-        $this->expectExceptionMessageMatches('~ffi: Could not locate liblbug.*/definitely/not/here/liblbug\\.so~s');
+        putenv('LADYBUG_LIBRARY=' . __FILE__);
 
-        ConnectorFactory::create(new Config(libraryPath: '/definitely/not/here/liblbug.so'));
+        $this->expectException(ConnectorException::class);
+        $this->expectExceptionMessageMatches('~ffi\s+\[skip\] — Failed to load liblbug from ~');
+
+        ConnectorFactory::create();
+    }
+
+    public function testRefusesTheExtensionRequestedByConfigTogetherWithALibraryPath(): void
+    {
+        $this->expectException(ConnectorException::class);
+        $this->expectExceptionMessageMatches('/"ext" was requested, but Config::\$libraryPath is set/');
+
+        ConnectorFactory::create(new Config(connector: 'ext', libraryPath: '/some/liblbug.so'));
+    }
+
+    public function testRefusesTheExtensionRequestedByTheEnvironmentTogetherWithALibraryPath(): void
+    {
+        putenv('LADYBUG_CONNECTOR=ext');
+
+        $this->expectException(ConnectorException::class);
+        $this->expectExceptionMessageMatches('/"ext" was requested, but Config::\$libraryPath is set/');
+
+        ConnectorFactory::create(new Config(libraryPath: '/some/liblbug.so'));
+    }
+
+    public function testAnEmptyLibraryPathMeansUnset(): void
+    {
+        FakeConnector::$priorityValue = 9000;
+        ConnectorFactory::register('fake', FakeConnector::class);
+        $config = new Config(libraryPath: '');
+
+        self::assertSame('fake', ConnectorFactory::create($config)->id());
+        self::assertSame(ConnectorFactory::diagnostics(), ConnectorFactory::diagnostics($config));
+    }
+
+    public function testTheLibraryVariableDoesNotChangeTheSelection(): void
+    {
+        FakeConnector::$priorityValue = 9000;
+        ConnectorFactory::register('fake', FakeConnector::class);
+        putenv('LADYBUG_LIBRARY=/definitely/not/here/liblbug.so');
+
+        self::assertSame('fake', ConnectorFactory::create()->id());
+    }
+
+    public function testDiagnosticsWithALibraryPathDescribeThatPath(): void
+    {
+        $missing = ConnectorFactory::diagnostics(new Config(libraryPath: '/definitely/not/here/liblbug.so'));
+
+        self::assertSame('not used: libraryPath is set', $missing['ext']['detail']);
+        self::assertFalse($missing['ext']['available']);
+        self::assertFalse($missing['ffi']['available']);
+        self::assertStringContainsString('/definitely/not/here/liblbug.so', $missing['ffi']['detail']);
+
+        $found = ConnectorFactory::diagnostics(new Config(libraryPath: __FILE__));
+
+        self::assertSame(FfiConnector::ffiIsUsable(), $found['ffi']['available']);
+        self::assertStringContainsString(__FILE__, $found['ffi']['detail']);
     }
 
     public function testDoesNotProbeBackendsBelowTheWinner(): void

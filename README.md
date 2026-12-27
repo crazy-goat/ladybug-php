@@ -94,6 +94,14 @@ Selection order:
 2. `LADYBUG_CONNECTOR=ffi` — deployment-time override, no code change
 3. highest-priority available backend
 
+A non-empty `Config::$libraryPath` changes step 3: it selects FFI, also when the extension is
+loaded, and nothing else is tried if FFI fails. Together with `connector: 'ext'` or
+`LADYBUG_CONNECTOR=ext` it is a `ConnectorException`. `''` is the same as no path.
+`LADYBUG_LIBRARY` does not change the selection: it only tells FFI which file to load.
+
+With the extension loaded, a `libraryPath` puts a second copy of liblbug in the process. Set it
+only if you want that (see [Which one](#which-one)).
+
 When nothing works, the exception lists every backend and the reason it was skipped —
 including every path searched for `liblbug`, which is the usual FFI complaint:
 
@@ -104,7 +112,11 @@ No LadybugDB connector is available.
 ```
 
 `ConnectorFactory::diagnostics()` returns the same information as an array, which is worth
-wiring into a health check.
+wiring into a health check. Pass it the `Config` that your application uses:
+`diagnostics($config)`. With a `libraryPath`, FFI is ready only if FFI is usable and the file is
+found, and `ext` says `not used: libraryPath is set`. For a path, the array checks only that the
+file exists. A file that is not a usable library shows as ready there; the exception from the
+selection shows `[skip]` and the load error.
 
 ## Building the native extension
 
@@ -162,7 +174,8 @@ To do it by hand, download the archive from the
 does not work, the connector fails and tries nothing else. Without either, the search order
 is `lib/` in this package → platform library directories → bare soname (if the dynamic
 loader can open it). On macOS the bare soname is not tried when the current directory has a
-file of that name, because the loader can load it from there.
+file of that name, because the loader can load it from there. It is also not tried when PHP
+cannot look into the current directory, for example because of `open_basedir`.
 
 **Trust model.** Loading a library runs its code. Whoever controls one of these controls the
 PHP process:
@@ -697,9 +710,10 @@ another extension carrying libstdc++ is loaded.
 | PIE | toolchain + liblbug on disk | fastest | with `--enable-ladybug-static` |
 | built from source | phpize, C toolchain, 80 MB archive | fastest | with `--enable-ladybug-static` |
 
-`ConnectorFactory` picks the extension when it is loaded and falls back to FFI otherwise, so
+Without a `libraryPath`, `ConnectorFactory` picks the extension when it is loaded and falls back
+to FFI otherwise, so
 adding the extension to an existing install changes nothing but the throughput. Do not force
-`connector: 'ffi'` in a process that has the extension loaded — that puts two copies of liblbug
+`connector: 'ffi'`, or set a `libraryPath`, in a process that has the extension loaded — that puts two copies of liblbug
 in one address space.
 
 ### PIE

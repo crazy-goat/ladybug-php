@@ -257,12 +257,39 @@ $connection->query($cypher, $parameters);  // → QueryResult
 $connection->run($cypher, $parameters);    // → int rows, result freed immediately
 $connection->queryMultiple('…; …; …');     // → list<QueryResult>
 $connection->prepare($cypher);             // → PreparedStatement (cached, LRU of 64)
-$connection->transaction(fn () => …);      // commit on return, rollback on throw
+$connection->transaction(fn () => …);      // commit on return, rollback on throw or query error
 $connection->setMaxThreads(4)->setQueryTimeout(30_000);
 $connection->interrupt();
 ```
 
 A negative value for `setMaxThreads()` or `setQueryTimeout()` throws a `ConnectorException`.
+
+### Transactions
+
+`transaction()` sends `BEGIN TRANSACTION`, calls your function, and sends `COMMIT`. When the
+function throws, it sends `ROLLBACK` and rethrows.
+
+liblbug rolls a transaction back on a binder or runtime error. So one query error fails the
+whole `transaction()`, also when your function catches it:
+
+- Every later `query()`, `run()`, `queryMultiple()` and statement `execute()` on this
+  connection throws a `QueryException`: `This transaction failed. Nothing else can run on this
+  connection until transaction() ends.`
+- `copyInto()` with rows to copy throws the same exception. With no rows it returns 0. It can
+  refuse a bad row or name with `InvalidArgumentException` or `TypeException` first. In each case
+  it writes nothing.
+- When the function then returns normally, `transaction()` rolls back and throws that same
+  `QueryException`.
+- `getPrevious()` of the exception is the first query error.
+
+This applies to every `QueryException` that `prepare()` or the execution of a query raises, also
+to a parser error, after which liblbug itself does not roll back. It does not apply to an
+`InvalidArgumentException` or `TypeException` for a value that was refused before liblbug ran
+anything, or to an error on another connection.
+
+The protection covers `transaction()` only. After a manual `BEGIN TRANSACTION`, a failed query
+can roll the transaction back, and later writes are then committed one by one. For the same
+reason, do not send `BEGIN`, `COMMIT` or `ROLLBACK` inside `transaction()`.
 
 `query()` without parameters uses liblbug's direct path; with parameters it prepares and
 caches the statement, so a loop over bound values re-plans nothing. Each execution sees only
@@ -358,8 +385,10 @@ statement. `queryMultiple()` uses it to collect all the results.
 
 Duplicate column names (`RETURN p.name, p.name`) would collide as array keys, so repeats
 get a `#2`, `#3` suffix. The first occurrence keeps its name, and a suffix never takes the
-name of a real column: `a, a, a#2` gives the keys `a`, `a#3`, `a#2`. Use `fetchNumeric()`
-when positions matter.
+name of a real column: `a, a, a#2` gives the keys `a`, `a#3`, `a#2`. `fetchColumn()` and
+`fetchAllKeyedBy()` accept these keys. Use `fetchNumeric()` when positions matter. A column
+named like an integer (`1`) gives an integer key, and `fetchColumn(1)` reads position 1, not
+that column.
 
 ## Type mapping
 
@@ -664,8 +693,8 @@ native extension, the factory, the ergonomic layer, the type mapping above, tran
 prepared statements and multi-statement results.
 
 CI covers **PHP 8.2, 8.3, 8.4, 8.5 and 8.6 on Linux x86_64 only**, running the integration suite
-once per connector on each — plus a job that builds against the static archive and asserts the
-resulting `.so` carries no liblbug dependency. Against liblbug 0.24.1. macOS arm64 is not part
+once per connector on each — plus a job that builds against the static archive and runs
+`tools/verify-static-so.sh` on the result with `intl` loaded. Against liblbug 0.24.1. macOS arm64 is not part
 of CI: the test suite and AddressSanitizer are run by hand on a Mac before a release.
 
 Releases carry a built extension (NTS) for each of PHP 8.2–8.6 on `linux-x86_64`, `linux-aarch64` and

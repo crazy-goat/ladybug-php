@@ -9,7 +9,12 @@ ext/*
 !ext/ladybug.c
 !ext/ladybug_value.c
 !ext/ladybug_arginfo.h
+# Read by the unit suite.
+!ext/composer.json
+# Only the tests: run-tests.php leaves its output next to them.
 !ext/tests
+ext/tests/*
+!ext/tests/*.phpt
 !ext/.gitignore
 
 lib/
@@ -17,4 +22,11 @@ vendor/
 build/
 composer.lock
 .git/
-.github/
+# The unit suite reads the workflows.
+.github/*
+!.github/workflows
+
+# Worktree process files (bin/worktree.sh).
+.env.worktree
+findings.md
+review.md

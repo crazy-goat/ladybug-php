@@ -11,6 +11,20 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Changed
+
+- A query error inside `transaction()` now fails the whole transaction, also when the callback
+  catches it. Later queries and statement executions on that connection throw a `QueryException`,
+  and `transaction()` rolls back and throws, with the query error as the previous exception.
+  Before, liblbug could already have rolled back, so later writes were committed one by one and
+  a part of the work stayed in the database. This includes a parameter that the library refuses
+  with a `QueryException`, such as an array: before, a caught one still committed. Inside `transaction()`, `query()` and `run()` now
+  also throw the error of a later statement of a `;` chain. A manual `BEGIN TRANSACTION` is not
+  covered. (#224)
+- **Breaking:** on Linux and other systems except macOS, `--enable-ladybug-static` now stops
+  `./configure` with an error when the linker refuses `ext/ladybug.map`. Before, it built an
+  extension that re-exported the C++ runtime and could crash PHP. (#74)
+
 ### Fixed
 
 - The FFI connector no longer stops PHP with a segmentation fault when the result of `BEGIN
@@ -19,6 +33,19 @@ requirement the package refuses to run without — see
   as the extension does. A close from a signal handler or a destructor that runs during a query
   or a fetch now waits until that call ends. A later result of a multi-statement query stays
   readable after the first one closes. This removes the known issue of 0.8.0. (#207)
+- The extension binds a parameter value that is a PHP reference, for example after a
+  `foreach` by reference. It refused such a value before. Its error for an unsupported value
+  now names a resource the way the FFI connector does. (#198)
+- A prepared statement does not change a referenced variable any more: a `Stringable` object
+  in such a variable stays an object. This applied to both connectors. (#198)
+- The `parameters` of a result and of a `QueryException` hold the values that were sent. A
+  later write to a referenced variable does not change them any more. (#198)
+- The extension frees the version string that liblbug allocates. It leaked a small block on
+  each `ladybug_version()` and `phpinfo()` call, and once at load. (#223)
+- `count()` on a result throws `QueryException` when the row count does not fit in a PHP `int`.
+  It no longer reports such a result as empty. (#81)
+- `fetchColumn()` and `fetchAllKeyedBy()` accept the `#2`, `#3` names that `fetchRow()` gives to
+  duplicate columns. The "No column named" error lists these names. (#220)
 - `tools/fetch-liblbug.sh` accepts `--static` in any position, so `--static` alone no longer
   downloads version "--static". It prints its usage for any other argument. When `lib/` holds
   another version, or does not record its version, the script removes the old `lbug.h*` and

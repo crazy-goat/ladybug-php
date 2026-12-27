@@ -8,11 +8,14 @@
 # object files and a Linux ladybug.so into ext/, silently breaking the host's build: the
 # artefacts have the same names and the build-mode marker cannot tell the platforms apart.
 #
-#   make docker-test          the whole suite, both connectors, on Linux
+#   make docker-test          unit, integration on both connectors and .phpt, on Linux
 #   make docker-shell         a shell in the same image
 #   make docker-repro-install liblbug's INSTALL crash, on demand
 ARG PHP_VERSION=8.3
-FROM php:${PHP_VERSION}-cli
+# The tag suffix of the official image. php:8.6-cli is ZTS; a release builds NTS, which for 8.6
+# is the `nts` tag.
+ARG PHP_VARIANT=cli
+FROM php:${PHP_VERSION}-${PHP_VARIANT}
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         binutils \
@@ -20,6 +23,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         curl \
         gdb \
         git \
+        jq \
         libffi-dev \
         unzip \
     && rm -rf /var/lib/apt/lists/*
@@ -97,4 +101,4 @@ RUN bash tools/fetch-liblbug.sh 0.24.1 \
            make ext; \
        fi
 
-CMD ["make", "test-both"]
+CMD ["make", "test-unit", "test-both", "ext-test"]

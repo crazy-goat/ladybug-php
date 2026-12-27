@@ -244,11 +244,13 @@ Rows may be associative (the first row's keys name the columns) or lists (the ta
 order; for a REL table, the FROM and TO primary keys first). An `iterable` is enough — a
 generator never has to be materialised.
 
-Two limits come from liblbug's CSV reader rather than from choice:
+Strings are read back as you passed them, including whitespace, tabs and quotes. Three limits
+remain:
 
 - **An empty string is refused.** liblbug reads an empty field as `NULL` and offers no
   sentinel to separate the two, so copying `''` would silently store `NULL`. `copyInto()`
   throws instead; pass `null` if that is what you mean, or insert that row with `CREATE`.
+- **A string with a NUL byte is refused.** liblbug cuts it at the NUL or fails on the file.
 - **Only scalars, `null` and `DateTimeInterface`.** Lists, structs and maps have no CSV
   spelling; use `CREATE` with parameters for those.
 

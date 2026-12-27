@@ -15,7 +15,7 @@ use Ladybug\Exception\ConnectorException;
  */
 final class LibraryLoader
 {
-    /** The first liblbug that cdef() opened: the maps only show one that is named liblbug*.so*. */
+    /** The first liblbug that cdef() bound: the maps only show one that is named liblbug*.so*. */
     private static ?string $opened = null;
 
     /**
@@ -32,7 +32,11 @@ final class LibraryLoader
         self::loadAheadOfFfi($path);
 
         $ffi = \FFI::cdef($code, $path);
-        self::$opened ??= realpath($path) ?: $path;
+        // Not after the '' probe of canLoad(), which succeeds for any shared library. A bare name
+        // stays as it is: the loader does not look for it where realpath() does.
+        if ($code !== '') {
+            self::$opened ??= str_contains($path, '/') ? (realpath($path) ?: $path) : $path;
+        }
 
         return $ffi;
     }
@@ -125,7 +129,7 @@ final class LibraryLoader
     private static function advice(string $path, string $loaded): string
     {
         $advice = match (true) {
-            getenv('LADYBUG_LIBRARY') === $path => "Point LADYBUG_LIBRARY at {$loaded}",
+            getenv('LADYBUG_LIBRARY') === $path => "Point LADYBUG_LIBRARY (or Config::\$libraryPath, which wins over it) at {$loaded}",
             \in_array($path, LibraryLocator::candidates(), true) => "Set LADYBUG_LIBRARY or Config::\$libraryPath to {$loaded}",
             default => "Set Config::\$libraryPath to {$loaded}, or remove it",
         };

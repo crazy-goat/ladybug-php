@@ -74,7 +74,7 @@ final class LibraryLoaderTest extends TestCase
         }
         self::assertSame(['refused', 'not listed', 'refused', 'refused'], [$searchOpen, $listed, $envOpen, $pathOpen]);
         self::assertStringContainsString('Set LADYBUG_LIBRARY or Config::$libraryPath to ', $search);
-        self::assertStringContainsString('Point LADYBUG_LIBRARY at ', $env);
+        self::assertStringContainsString('Point LADYBUG_LIBRARY (or Config::$libraryPath, which wins over it) at ', $env);
         self::assertStringContainsString('or remove it', $path);
     }
 
@@ -107,6 +107,28 @@ final class LibraryLoaderTest extends TestCase
 
         self::assertStringStartsWith('Refusing to load liblbug from ', $output);
         self::assertStringContainsString('/copy.bin)', $output);
+    }
+
+    /** A probe loads any shared library, which must not make it count as the loaded liblbug (#189). */
+    public function testAWrongBareNameDoesNotBlockTheRealLibrary(): void
+    {
+        $output = $this->runInFreshProcess(<<<'PHP'
+            $wrong = new Config(libraryPath: 'libm.so.6');
+            ConnectorFactory::diagnostics($wrong);
+            putenv('LADYBUG_LIBRARY=libm.so.6');
+            ConnectorFactory::diagnostics();
+            ConnectorFactory::availableIds();
+            Ffi\FfiConnector::isAvailable();
+            putenv('LADYBUG_LIBRARY');
+            try {
+                ConnectorFactory::create($wrong);
+            } catch (ConnectorException $e) {
+                echo 'failed, ';
+            }
+            echo ConnectorFactory::create(new Config(libraryPath: $library))->id();
+            PHP);
+
+        self::assertSame('failed, ffi', $output);
     }
 
     /**

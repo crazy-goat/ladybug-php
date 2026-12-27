@@ -22,6 +22,8 @@ requirement the package refuses to run without — see
 - `FfiConnector::ffiIsUsable()` and `isAvailable()` now return false in a web SAPI where
   `ffi.enable=preload` forbids FFI because `opcache.preload` does not contain this library. Before,
   any non-empty `opcache.preload` made them return true, and opening the database then failed. (#154)
+- The native extension now throws `ConnectorException` when liblbug cannot read the label of a node
+  or a relationship, as the FFI connector does. Before, it returned an empty label. (#52)
 
 ## [0.7.0] - 2026-12-27
 

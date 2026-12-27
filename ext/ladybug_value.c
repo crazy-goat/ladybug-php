@@ -456,8 +456,8 @@ static int ladybug_label_of(
     int status;
 
     if (getter(value, &child) != LbugSuccess) {
-        ZVAL_EMPTY_STRING(out);
-        return SUCCESS;
+        ladybug_throw(ladybug_exception_ce, "Could not read the label of a graph value.");
+        return FAILURE;
     }
     status = ladybug_value_to_zval(&child, out);
     lbug_value_destroy(&child);

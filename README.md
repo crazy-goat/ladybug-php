@@ -513,6 +513,7 @@ warning says `LADYBUG_ALLOW_ANY_LIBRARY is in effect`, so you can search your lo
 
 | ladybug-php | liblbug | notes |
 |---|---|---|
+| 0.6.x | 0.19.x | verified against 0.19.1 |
 | 0.5.x | 0.19.x | verified against 0.19.1 |
 | 0.4.x | 0.19.x | verified against 0.19.1 |
 | ≤ 0.3.x | 0.19.x | on Linux use the static link; see [LadybugDB extensions](#ladybugdb-extensions) |

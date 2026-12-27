@@ -47,6 +47,8 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- When `LADYBUG_ALLOW_ANY_LIBRARY` lets an unsupported liblbug through, the warning on both
+  connectors now says that the override is in effect, and no longer tells you to set it. (#21)
 - `tools/verify-static-so.sh`, which gates the release binaries, now fails when `INSTALL`,
   `LOAD` or the JSON round-trip fails. It used to report "no verdict" for every failure that was
   not a signal. Only an unreachable extension server, or the upstream 404 for 0.19 extensions,

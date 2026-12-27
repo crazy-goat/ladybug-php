@@ -40,7 +40,10 @@ mkdir -p "$OUT"
 for file in config.m4 composer.json ladybug.c ladybug_value.c php_ladybug.h ladybug_arginfo.h ladybug.map; do
     cp "$ROOT/ext/$file" "$OUT/$file"
 done
-cp -R "$ROOT/ext/tests" "$OUT/tests"
+# Only the tests themselves: run-tests leaves ignored files next to them, which `git status`
+# below does not report.
+mkdir "$OUT/tests"
+cp "$ROOT"/ext/tests/*.phpt "$OUT/tests/"
 cp "$ROOT/LICENSE" "$OUT/LICENSE"
 
 version="$(sed -n 's/#define PHP_LADYBUG_VERSION "\([^"]*\)".*/\1/p' "$ROOT/ext/php_ladybug.h")"
@@ -119,9 +122,14 @@ if [ "${tag#v}" != "$version" ]; then
     exit 1
 fi
 
-# shellcheck disable=SC2015 # the || branch is the error path for either failure
-git -C "$ROOT" diff --quiet && git -C "$ROOT" diff --cached --quiet \
-    || { echo "the working tree is dirty; the mirror must match a committed state" >&2; exit 1; }
+# `status` rather than `diff`, which says nothing about untracked files. Assigned on its own line
+# so that a failing git stops the script instead of reading as a clean tree.
+dirty="$(git -C "$ROOT" status --porcelain --untracked-files=all)"
+if [ -n "$dirty" ]; then
+    echo "the working tree is dirty; the mirror must match a committed state" >&2
+    echo "$dirty" >&2
+    exit 1
+fi
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT

@@ -33,7 +33,7 @@ final class Database
     private array $connections = [];
 
     /**
-     * @throws InvalidArgumentException on a path with a NUL byte
+     * @throws InvalidArgumentException on a path with a NUL byte, or on a path that is too long
      */
     public function __construct(
         public readonly string $path,
@@ -44,6 +44,8 @@ final class Database
         if (str_contains($path, "\0")) {
             throw new InvalidArgumentException('Cannot open a database path with a NUL byte: liblbug would cut it there.');
         }
+
+        PathLimit::check($path);
 
         $this->connector = $connector ?? ConnectorFactory::create($config);
         $this->handle = $this->connector->openDatabase($path, $config);

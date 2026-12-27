@@ -30,6 +30,7 @@ use Ladybug\Exception\InvalidArgumentException;
 use Ladybug\Exception\LadybugException;
 use Ladybug\Exception\QueryException;
 use Ladybug\Exception\TypeException;
+use Ladybug\PathLimit;
 use Ladybug\PreparedStatement;
 use Ladybug\QueryResult;
 use Ladybug\TransactionState;
@@ -106,6 +107,7 @@ final class ApiSurfaceTest extends TestCase
         LibraryLoader::class,
         ValueReader::class,
         OpenFailure::class,
+        PathLimit::class,
         TransactionState::class,
     ];
 

@@ -14,7 +14,20 @@ use Ladybug\Exception\InvalidArgumentException;
 final readonly class Config
 {
     /**
-     * @throws InvalidArgumentException if a size or count is negative
+     * The largest buffer pool: 8 TiB, the default largest size of a database. A much larger
+     * value makes liblbug stop the process, because it cannot allocate its bookkeeping.
+     */
+    private const MAX_BUFFER_POOL_SIZE = 8_796_093_022_208;
+
+    /**
+     * liblbug starts this many threads at open. When the system refuses one, the process stops
+     * (macOS, about 6000 threads) or hangs (Linux, at the thread limit of the process).
+     */
+    private const MAX_THREADS = 4096;
+
+    /**
+     * @throws InvalidArgumentException if a size or count is negative, or if bufferPoolSize or
+     *                                  maxThreads is above its limit
      */
     public function __construct(
         /** Buffer pool size in bytes. Larger keeps more of the database in memory. */
@@ -43,6 +56,15 @@ final readonly class Config
         ] as $field => $value) {
             if ($value !== null && $value < 0) {
                 throw new InvalidArgumentException("Config field \"{$field}\" cannot be negative, got {$value}.");
+            }
+        }
+
+        foreach ([
+            'bufferPoolSize' => [$bufferPoolSize, self::MAX_BUFFER_POOL_SIZE],
+            'maxThreads' => [$maxThreads, self::MAX_THREADS],
+        ] as $field => [$value, $limit]) {
+            if ($value > $limit) {
+                throw new InvalidArgumentException("Config field \"{$field}\" cannot be above {$limit}, got {$value}.");
             }
         }
     }

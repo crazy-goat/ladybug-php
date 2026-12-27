@@ -13,6 +13,13 @@ requirement the package refuses to run without — see
 
 ### Changed
 
+- **Breaking:** `Config` now throws an `InvalidArgumentException` for a `bufferPoolSize` above
+  8796093022208 (8 TiB) and for `maxThreads` above 4096. Before, a huge `bufferPoolSize` stopped
+  the PHP process, and a huge `maxThreads` stopped it on macOS or blocked it on Linux. (#205)
+- `new Database()` now throws an `InvalidArgumentException` for a path that is too long: a file
+  name above 240, a directory name above 255 (UTF-16 units on macOS, bytes on Linux), or a full
+  path above 1008 bytes on macOS and 4080 on Linux. The check uses the path after `~`, the working
+  directory, `.` and `..` are applied. Before, such a path stopped the PHP process. (#205)
 - A query error inside `transaction()` now fails the whole transaction, also when the callback
   catches it. Later queries and statement executions on that connection throw a `QueryException`,
   and `transaction()` rolls back and throws, with the query error as the previous exception.

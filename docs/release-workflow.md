@@ -83,13 +83,32 @@ Pushing the tag starts `.github/workflows/release.yaml`. GitHub runs the workflo
 file from the **tagged commit**, so the release PR with the `## [X.Y.Z]` section
 must be **merged before** you tag.
 
+Tag only when the CI run on the default branch for that commit is green. The tag without `v`
+must be equal to `PHP_LADYBUG_VERSION` in `ext/php_ladybug.h` (also for a pre-release such as
+`X.Y.Z-rc.1`), or every build fails.
+
 The workflow builds the static prebuilt binaries (4 PHP versions x 3 platforms = 12
 `.tar.gz` files), verifies each one (export set and a clean-room check with no liblbug on
-the machine), and writes a `SHA256SUMS` file. It then creates the GitHub Release with
-`gh release create`, using the notes from the matching `CHANGELOG.md` section, and
-attaches the binaries. It fails when the section is missing or empty. Tags with a `-`
-(for example `v0.9.0-rc.1`) become pre-releases. If the release already exists, the
-workflow only uploads the assets to it.
+the machine). The publish job then checks that a `ci.yml` run on `main` for the tagged commit
+succeeded, writes a `SHA256SUMS` file and creates the GitHub Release with `gh release create`,
+using the notes from the matching `CHANGELOG.md` section. It fails when the section is missing
+or empty. Tags with a `-` (for example `v0.9.0-rc.1`) become pre-releases.
+
+### When a release does not appear
+
+Nothing is published unless all twelve builds succeed. If one fails or is cancelled (for example
+GitHub has no runner for it), the publish job fails. Open the run and select **Re-run failed
+jobs**, or run `gh run rerun <run-id> --failed`. The artifacts of the successful builds are used
+again. The same command repeats a publish job that failed, for example because CI was not green
+yet. Artifacts expire; after that, use **Re-run all jobs**.
+
+The publish job treats an existing release as follows:
+
+- **Draft** (left by an interrupted run): it uploads all files again and publishes the draft.
+- **Published** (for example created by hand): it adds only the missing files. It never replaces
+  a file. `SHA256SUMS` describes the files that are attached.
+- **Published, but its `SHA256SUMS` does not match** the attached files, or it has an unknown
+  `.tar.gz` file: the job fails. Repair the release by hand.
 
 GitHub rejects release notes longer than 125000 characters. The workflow cuts the notes
 below 120000 characters at a line boundary and adds a link to `CHANGELOG.md` at the tag.

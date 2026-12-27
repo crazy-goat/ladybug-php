@@ -190,7 +190,8 @@ final class Connection
      * @throws InvalidArgumentException on an unusable table or column name, or a row whose
      *                                  shape does not match the columns
      * @throws TypeException            on a value CSV cannot carry — a list, a map, NAN, or an
-     *                                  empty string, which liblbug would read back as NULL
+     *                                  empty string, which liblbug would read back as NULL, or a
+     *                                  string with a NUL byte
      */
     public function copyInto(string $table, iterable $rows, ?array $columns = null): int
     {
@@ -232,7 +233,7 @@ final class Connection
         // file_format is explicit because liblbug otherwise infers it from the extension, and
         // a temporary file has none. Serial reads only when a value carried a newline: the
         // parallel CSV reader rejects those, and disabling it always would cost throughput.
-        $options = ["file_format='csv'"];
+        $options = ["file_format='csv'", CsvSpool::DIALECT];
         if ($spool->needsSerialRead()) {
             $options[] = 'parallel=false';
         }

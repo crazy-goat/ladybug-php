@@ -28,7 +28,7 @@ final class CsvSpoolTest extends TestCase
     /** @return iterable<string, array{list<mixed>, string}> */
     public static function rows(): iterable
     {
-        yield 'null is an empty field' => [[null], "\n"];
+        yield 'null is an empty field' => [[null, null], ",\n"];
         yield 'booleans are words' => [[true, false], "true,false\n"];
         yield 'integers' => [[0, -42, PHP_INT_MAX], '0,-42,' . PHP_INT_MAX . "\n"];
         yield 'text is always quoted' => [['Ada'], "\"Ada\"\n"];
@@ -51,14 +51,30 @@ final class CsvSpoolTest extends TestCase
         self::assertSame($expected, $this->write($values));
     }
 
-    public function testAnEmptyStringIsRefused(): void
+    public function testAnEmptyStringIsQuotedAndItsPositionRemembered(): void
     {
-        // liblbug reads both an empty field and "" as NULL, with no option to separate them,
-        // so writing '' would silently change the value. Declining is the honest option.
-        $this->expectException(TypeException::class);
-        $this->expectExceptionMessageMatches('/empty string/');
+        // Quoted it is '', unquoted it is NULL. The positions are what the caller checks
+        // against the column types, because only a STRING column keeps the difference.
+        $spool = CsvSpool::create();
+        $this->spool = $spool;
+        $spool->writeRow([null, 'a', '"']);
+        $spool->writeRow([null, '', 'a']);
+        $spool->writeRow(['', '', $this->stringableReturning('')]);
+        $spool->close();
 
-        $this->write(['']);
+        self::assertSame(
+            ",\"a\",\"\"\"\"\n,\"\",\"a\"\n\"\",\"\",\"\"\n",
+            file_get_contents($spool->path),
+        );
+        self::assertSame([1 => 2, 0 => 3, 2 => 3], $spool->emptyStrings());
+    }
+
+    public function testARowThatWouldBeAnEmptyLineIsRefused(): void
+    {
+        $this->expectException(TypeException::class);
+        $this->expectExceptionMessage('Row 1');
+
+        $this->write([null]);
     }
 
     public function testAStringWithANulByteIsRefused(): void
@@ -125,17 +141,6 @@ final class CsvSpoolTest extends TestCase
         };
 
         self::assertSame("\"from an object\"\n", $this->write([$value]));
-    }
-
-    public function testAnEmptyStringableIsRefusedLikeAnEmptyString(): void
-    {
-        // A Stringable that stringifies to '' is the same value as '', so it has to meet the
-        // same guard: it used to be written as an empty unquoted field, which liblbug reads
-        // back as NULL.
-        $this->expectException(TypeException::class);
-        $this->expectExceptionMessageMatches('/empty string/');
-
-        $this->write([$this->stringableReturning('')]);
     }
 
     /** @return iterable<string, array{string}> */

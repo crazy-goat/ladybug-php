@@ -131,7 +131,7 @@ final class CsvSpool
             // empty-string guard: an empty Stringable was stored as NULL.
             \is_string($value) || $value instanceof \Stringable => $this->string((string) $value),
             default => throw new TypeException(\sprintf(
-                'Cannot copy a value of type %s. COPY FROM takes scalars, null and DateTimeInterface; '
+                'Cannot copy a value of type %s. copyInto() takes scalars, null, DateTimeInterface and Stringable; '
                 . 'for lists, structs or maps use CREATE with parameters instead.',
                 get_debug_type($value),
             )),

@@ -21,6 +21,22 @@ final class LibraryLoader
         return \FFI::cdef($code, $path);
     }
 
+    /**
+     * Asks PHP instead of reading ffi.enable: with "preload", a web SAPI allows the call only
+     * from a preloaded file (or while preloading). PHP checks the file that calls FFI::cdef(),
+     * so this probe must stay in the class that makes the real calls.
+     */
+    public static function isCdefAllowed(): bool
+    {
+        try {
+            \FFI::cdef();
+
+            return true;
+        } catch (Exception) {
+            return false;
+        }
+    }
+
     /** Whether the dynamic loader can open $name. A success leaves the library loaded. */
     public static function canLoad(string $name): bool
     {
@@ -32,10 +48,8 @@ final class LibraryLoader
             self::cdef('', $name);
 
             return true;
-        } catch (Exception $e) {
-            // ffi.enable=preload can forbid this call although ffiIsUsable() said yes (#154).
-            // That says nothing about the library: let cdef() report the restriction.
-            return str_contains($e->getMessage(), 'restricted');
+        } catch (Exception) {
+            return false;
         }
     }
 

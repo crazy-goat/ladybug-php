@@ -11,10 +11,24 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Changed
+
+- The error messages for an unsupported value in `copyInto()` and in a bound parameter now name
+  `Stringable`. (#50)
+- The README, the `./configure --help` text and the `ladybug-ext` package description now give
+  all default liblbug search directories. (#47)
+
 ### Fixed
 
 - Both connectors no longer lose one microsecond on some `INTERVAL` fractions. Before, for example,
   249 microseconds gave a `DateInterval` with 248. (#188)
+- Keyed rows keep all values when the `#N` suffix of a duplicate column name is also a real
+  column name. `a, a, a#2` now gives the keys `a`, `a#3`, `a#2`. (#155)
+- `fetchAllKeyedBy()` reports a NULL key value as a value that is not usable as an array key,
+  not as an out-of-range column. (#51)
+- `FfiConnector::ffiIsUsable()` and `isAvailable()` now return false in a web SAPI where
+  `ffi.enable=preload` forbids FFI because `opcache.preload` does not contain this library. Before,
+  any non-empty `opcache.preload` made them return true, and opening the database then failed. (#154)
 
 ## [0.7.0] - 2026-12-27
 

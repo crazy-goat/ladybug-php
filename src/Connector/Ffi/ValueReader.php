@@ -127,7 +127,7 @@ final class ValueReader
             DataType::InternalId => $this->internalId($value),
             DataType::List => $this->list($value),
             DataType::Struct => $this->struct($value),
-            // liblbug 0.19.1's list and struct accessors reject ARRAY and UNION values, so
+            // liblbug 0.24.1's list accessors reject ARRAY and UNION values, so
             // its own rendering is the only way to reach the contents through the C API. The
             // value itself is intact — cast(col AS STRING) in Cypher gives the same text.
             DataType::Array, DataType::Union => $this->toString($value),

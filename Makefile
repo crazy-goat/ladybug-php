@@ -153,7 +153,7 @@ docker-static:
 	@docker run --rm $(docker_platform_arg) -e LADYBUG_TEST_EXTENSIONS=1 \
 		$(DOCKER_IMAGE)-static$(docker_tag_suffix) bash tools/verify-static-so.sh
 
-# liblbug 0.19.1 segfaults on INSTALL when a second C++ runtime shares the process, and since
+# liblbug 0.24.1 segfaults on INSTALL when a second C++ runtime shares the process, and since
 # v0.3.1 the FFI connector defuses it by loading liblbug before ext/ffi can. Both facts have to
 # be visible at once, or this target reads as "there is no bug": the middle row is the crash,
 # and the third is the fix holding. LADYBUG_NO_PRELOAD=1 switches the fix off.

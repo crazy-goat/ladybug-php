@@ -17,9 +17,25 @@ requirement the package refuses to run without — see
   directory has a file of that name. Before, if no liblbug was in `lib/` or a system directory, a
   `liblbug.dylib` in the current directory was loaded. An explicit `Config::$libraryPath` or
   `LADYBUG_LIBRARY` works as before; the README now describes what you must trust. (#43)
+Supports liblbug 0.24.x. liblbug 0.19.x is refused.
 
 ### Changed
 
+- **Upgrade liblbug to 0.24.1.** Download it with `tools/fetch-liblbug.sh` and rebuild the
+  extension. (#157)
+- **The database file format changed.** Opening a 0.19 database in read-write mode upgrades the
+  file, also when you run no write query. liblbug 0.19 cannot open it after that. A read-only
+  open (`Config::readOnly()`) does not change the file. Make a copy before you upgrade. (#157)
+- liblbug now allows more than one write transaction at a time by default
+  (`enable_multi_writes`). (#157)
+- Cypher results that differ from 0.19.1 (#157):
+  - `1 IN [2, NULL]` and `any(x IN [NULL, 2] WHERE x = 1)` return `null`, not `false`.
+  - `collect()` over no rows returns `[]`, not `null`.
+  - `CASE` returns the common type of all its branches: `CASE WHEN true THEN 1 ELSE 2.5 END`
+    returns the float `1.0`.
+  - `CASE NULL WHEN NULL` does not match.
+  - `COPY FROM` reads a quoted `""` as an empty string, not `NULL`. `copyInto()` still refuses
+    an empty string.
 - The FFI connector reads `DATE` values and timestamps without a fraction of a second faster, and
   allocates fewer temporary objects for `DATE` and `TIMESTAMP*` values. The returned values do not
   change. (#39)
@@ -32,6 +48,10 @@ requirement the package refuses to run without — see
 - The results of a `queryMultiple()` or `nextResultSet()` chain are now all released, in any
   close order and also when they are only dropped. Before, the FFI connector leaked the whole
   chain unless it was closed from the last result to the first. (#27)
+- `INSTALL` of the `json`, `fts` and `vector` extensions works again. liblbug 0.24.1 downloads
+  the 0.24.0 extensions. (#157)
+- The release check of the static build runs `LOAD` again, and each result that it cannot
+  verify creates a CI warning. (#157)
 - `Connection::copyInto()` no longer changes or drops string values without an error. A tab-only
   string, a byte order mark or two single quotes could be stored as something else, and a `|`, `;`
   or tab could be taken for the delimiter, which split the value or lost the row. Text is now
@@ -62,7 +82,7 @@ requirement the package refuses to run without — see
   could publish later changes to `ladybug-ext` under the tag of an old release. (#34)
 - `Connection::copyInto()` no longer silently stores `NULL` for a `Stringable` that returns an
   empty string. Such a value was written as a raw field of its own, so it missed the guard that
-  refuses an empty string — the very change of value liblbug's CSV reader forces — and the row
+  refuses an empty string, and the row
   landed with `NULL` on both connectors. Text now reaches the copy file through a single encoder,
   whatever the caller passed, so the guard has no way around it. Non-empty `Stringable`s are
   written exactly as before. Closes #28.

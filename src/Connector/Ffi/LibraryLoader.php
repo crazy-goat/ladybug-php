@@ -42,7 +42,7 @@ final class LibraryLoader
     /**
      * Loads liblbug ourselves, before FFI does, so that it is not bound with RTLD_DEEPBIND.
      *
-     * liblbug's Linux build exports its statically linked libstdc++, including 130 symbols with
+     * liblbug's Linux build exports its statically linked libstdc++, including 132 symbols with
      * STB_GNU_UNIQUE binding — locale facet ids. glibc binds those process-wide and ignores
      * RTLD_DEEPBIND for them, while ordinary globals honour it. ext/ffi dlopens with
      * RTLD_LAZY|RTLD_GLOBAL|RTLD_DEEPBIND, so if a system libstdc++ is already loaded (`intl`

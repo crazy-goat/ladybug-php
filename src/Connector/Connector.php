@@ -46,7 +46,7 @@ interface Connector
     /** Higher wins when the factory picks a backend automatically. */
     public static function priority(): int;
 
-    /** The liblbug version this connector is bound to, e.g. "0.19.1". */
+    /** The liblbug version this connector is bound to, e.g. "0.24.1". */
     public function libraryVersion(): string;
 
     // -- database ---------------------------------------------------------------------

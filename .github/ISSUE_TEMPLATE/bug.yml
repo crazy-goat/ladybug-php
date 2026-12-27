@@ -28,7 +28,7 @@ body:
       description: >
         `php -v`, the package version, and `$database->libraryVersion()`. For the extension,
         `php --ri ladybug` reports all of it at once.
-      placeholder: PHP 8.3.14, ladybug-php 0.1.0, liblbug 0.19.1
+      placeholder: PHP 8.3.14, ladybug-php 0.1.0, liblbug 0.24.1
     validations:
       required: true
 

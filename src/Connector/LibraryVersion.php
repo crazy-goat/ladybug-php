@@ -11,7 +11,7 @@ use Ladybug\Exception\IncompatibleLibraryException;
  *
  * liblbug is pre-1.0 and makes no ABI promise across minor releases, while both of our
  * connectors depend on its exact struct layout — lbug_system_config in particular, whose
- * fields Cdef spells out one by one. A 0.20 library loaded against a 0.19 description
+ * fields Cdef spells out one by one. A 0.24 library loaded against a 0.19 description
  * would not fail: lbug_database_init() would read a config struct that means something
  * else. So the version is checked once, before the first call that touches a struct.
  *
@@ -25,14 +25,14 @@ final class LibraryVersion
      * The liblbug release this package is developed and tested against — the one
      * tools/fetch-liblbug.sh downloads by default.
      */
-    public const VERIFIED = '0.19.1';
+    public const VERIFIED = '0.24.1';
 
     /**
      * The major.minor series assumed to keep VERIFIED's ABI.
      *
      * @var list<string>
      */
-    public const SUPPORTED_SERIES = ['0.19'];
+    public const SUPPORTED_SERIES = ['0.24'];
 
     /**
      * Set to 1 to downgrade the check to a warning. For trying an unreleased or newer

@@ -103,6 +103,7 @@ final class LifecycleTest extends IntegrationTestCase
         self::assertTrue($connection->isClosed());
 
         $this->expectException(ConnectionException::class);
+        $this->expectExceptionMessage('This connection is closed.');
         $connection->query('RETURN 1');
     }
 
@@ -186,6 +187,7 @@ final class LifecycleTest extends IntegrationTestCase
         $this->connection->close();
 
         $this->expectException(ConnectionException::class);
+        $this->expectExceptionMessage('This result handle is unusable: its connection was closed.');
         $result->fetchOne();
     }
 
@@ -196,6 +198,7 @@ final class LifecycleTest extends IntegrationTestCase
         $this->connection->close();
 
         $this->expectException(ConnectionException::class);
+        $this->expectExceptionMessage('This result handle is unusable: its connection was closed.');
         $result->fetchOne();
     }
 
@@ -233,6 +236,7 @@ final class LifecycleTest extends IntegrationTestCase
         $other = $connector->connect($database);
 
         $this->expectException(ConnectionException::class);
+        $this->expectExceptionMessage('This statement handle is unusable: its connection was closed.');
         $connector->execute($other, $statement);
     }
 }

@@ -54,6 +54,8 @@ requirement the package refuses to run without — see
   or a relationship, as the FFI connector does. Before, it returned an empty label. (#52)
 - The message of a failed database open now ends with ` Reason: ` and the error from liblbug, on
   both connectors. (#53)
+- The FFI connector now words the error for a handle whose connection or database was closed as the
+  native extension does, for example `... is unusable: its connection was closed.` (#44)
 
 ## [0.7.0] - 2026-12-27
 

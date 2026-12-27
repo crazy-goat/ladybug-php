@@ -164,6 +164,26 @@ cp -R "$OUT/." .
 
 git add -A
 source_commit="$(git -C "$ROOT" rev-parse --short HEAD)"
+
+# A published tag never moves. A second run either finds the same content and has nothing to do,
+# or refuses.
+if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+    if [ "$(git write-tree)" = "$(git rev-parse "$tag^{tree}")" ]; then
+        echo "$REPO $tag is already published; nothing to do"
+        exit 0
+    fi
+    echo "tag $tag already exists in the mirror with different content" >&2
+    echo "a published tag never moves; release a new patch version instead" >&2
+    exit 1
+fi
+
+# An older release published after a newer one must not move main back: push its tag only.
+# version_compare rather than `sort -V`, which puts 1.0.0-rc.1 after 1.0.0.
+# shellcheck disable=SC2016 # $argv and $t are PHP, not shell
+newer="$(git tag -l 'v*' | php -r 'foreach (file("php://stdin", FILE_IGNORE_NEW_LINES) as $t) {
+    if (version_compare(substr($t, 1), substr($argv[1], 1), ">")) { echo "$t "; }
+}' -- "$tag")"
+
 if git diff --cached --quiet; then
     echo "mirror is already up to date; tagging only"
 else
@@ -171,7 +191,13 @@ else
 fi
 
 git tag -a "$tag" -m "ladybug-ext $tag, generated from ladybug-php $source_commit"
-git push -q origin main
-git push -q origin "$tag"
+
+refs=(main "refs/tags/$tag")
+if [ -n "$newer" ]; then
+    echo "the mirror has newer releases (${newer% }); main stays, pushing only the tag"
+    refs=("refs/tags/$tag")
+fi
+# Atomic, so that a rejected tag cannot leave main updated without it.
+git push -q --atomic origin "${refs[@]}"
 
 echo "pushed $REPO $tag"

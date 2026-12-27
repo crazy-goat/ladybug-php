@@ -65,7 +65,7 @@ final class BuildExtMirrorScriptTest extends TestCase
             self::assertTrue(copy(self::ROOT . '/' . $file, $this->source . '/' . $file));
         }
 
-        $this->succeed(['git', 'init', '--quiet', '--bare', $this->directory . '/mirror.git']);
+        $this->succeed(['git', 'init', '--quiet', '--bare', '--initial-branch=main', $this->directory . '/mirror.git']);
         $this->succeed(['git', 'init', '--quiet']);
         $this->succeed(['git', 'add', '-A']);
         $this->succeed(['git', 'commit', '--quiet', '-m', 'source']);
@@ -142,6 +142,88 @@ final class BuildExtMirrorScriptTest extends TestCase
         $this->assertRefused($this->publish('v999.0.0'), 'does not match PHP_LADYBUG_VERSION');
     }
 
+    public function testPublishingAgainSaysThatNothingIsLeftToDo(): void
+    {
+        $this->succeed($this->publishCommand());
+        $published = $this->mirrorRefs();
+
+        [$exitCode, $output] = $this->publish();
+
+        self::assertSame(0, $exitCode, $output);
+        self::assertStringContainsString('is already published; nothing to do', $output);
+        self::assertSame($published, $this->mirrorRefs());
+    }
+
+    public function testARejectedTagLeavesMainAloneAndTheSecondRunFinishes(): void
+    {
+        $hook = $this->directory . '/mirror.git/hooks/update';
+        file_put_contents($hook, "#!/bin/sh\ncase \"\$1\" in refs/tags/*) exit 1 ;; esac\n");
+        chmod($hook, 0o755);
+
+        [$exitCode, $output] = $this->publish();
+
+        self::assertNotSame(0, $exitCode, $output);
+        self::assertSame('', $this->mirrorRefs());
+
+        unlink($hook);
+        $this->succeed($this->publishCommand());
+        self::assertStringContainsString('refs/tags/' . $this->releaseTag(), $this->mirrorRefs());
+    }
+
+    public function testPublishingFinishesAPushThatOnlyUpdatedMain(): void
+    {
+        $this->succeed($this->publishCommand());
+        $main = $this->mirrorCommit('main');
+        $this->mirrorGit('tag', '-d', $this->releaseTag());
+
+        $this->succeed($this->publishCommand());
+
+        self::assertSame($main, $this->mirrorCommit('main'));
+        self::assertSame($main, $this->mirrorCommit($this->releaseTag()));
+    }
+
+    public function testPublishingNeverMovesAPublishedTag(): void
+    {
+        $this->succeed($this->publishCommand());
+        $published = $this->mirrorRefs();
+        file_put_contents($this->source . '/ext/ladybug.c', "\n", FILE_APPEND);
+        $this->succeed(['git', 'commit', '--quiet', '-am', 'changed']);
+        $this->succeed(['git', 'tag', '-f', '-a', $this->releaseTag(), '-m', 'moved']);
+
+        [$exitCode, $output] = $this->publish();
+
+        self::assertSame(1, $exitCode, $output);
+        self::assertStringContainsString('already exists in the mirror with different content', $output);
+        self::assertSame($published, $this->mirrorRefs());
+    }
+
+    public function testPublishingAnOlderReleasePushesOnlyTheTag(): void
+    {
+        $older = $this->releaseTag();
+        $this->releaseVersion('999.0.0');
+        $this->succeed($this->publishCommand());
+        $main = $this->mirrorCommit('main');
+        $this->succeed(['git', 'checkout', '--quiet', $older]);
+
+        [$exitCode, $output] = $this->publish($older);
+
+        self::assertSame(0, $exitCode, $output);
+        self::assertStringContainsString('main stays', $output);
+        self::assertSame($main, $this->mirrorCommit('main'));
+        self::assertStringContainsString($older, $this->mirrorGit('show', $older . ':README.md'));
+    }
+
+    public function testAPreReleaseInTheMirrorIsNotNewerThanItsRelease(): void
+    {
+        $this->releaseVersion('999.0.0-rc.1');
+        $this->succeed($this->publishCommand());
+        $this->releaseVersion('999.0.0');
+
+        $this->succeed($this->publishCommand());
+
+        self::assertSame($this->mirrorCommit('v999.0.0'), $this->mirrorCommit('main'));
+    }
+
     /** @param array{int, string} $result */
     private function assertRefused(array $result, string $message): void
     {
@@ -161,13 +243,46 @@ final class BuildExtMirrorScriptTest extends TestCase
         return 'v' . $match[1];
     }
 
+    private function releaseVersion(string $version): void
+    {
+        $path = $this->source . '/ext/php_ladybug.h';
+        $header = (string) preg_replace(
+            '/(#define PHP_LADYBUG_VERSION )"[^"]+"/',
+            '$1"' . $version . '"',
+            (string) file_get_contents($path),
+        );
+        file_put_contents($path, $header);
+        $this->succeed(['git', 'commit', '--quiet', '-am', $version]);
+        $this->succeed(['git', 'tag', '-a', 'v' . $version, '-m', 'release']);
+    }
+
+    private function mirrorGit(string ...$arguments): string
+    {
+        return $this->succeed(
+            array_values(['git', '--git-dir', $this->directory . '/mirror.git', ...$arguments]),
+        );
+    }
+
+    private function mirrorRefs(): string
+    {
+        return $this->succeed(['git', 'ls-remote', $this->directory . '/mirror.git']);
+    }
+
+    private function mirrorCommit(string $revision): string
+    {
+        return $this->mirrorGit('rev-parse', $revision . '^{commit}');
+    }
+
+    /** @return list<string> */
+    private function publishCommand(?string $tag = null): array
+    {
+        return ['bash', 'tools/build-ext-mirror.sh', '--push', $tag ?? $this->releaseTag()];
+    }
+
     /** @return array{int, string} */
     private function publish(?string $tag = null): array
     {
-        return $this->execute(
-            ['bash', 'tools/build-ext-mirror.sh', '--push', $tag ?? $this->releaseTag()],
-            $this->source,
-        );
+        return $this->execute($this->publishCommand($tag), $this->source);
     }
 
     /** @param list<string> $command */

@@ -29,6 +29,10 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- A nested `transaction()` on one connection now throws `Nested transaction() calls are not
+  supported on one connection.` before any `BEGIN`, and does not fail the outer transaction. Before, the
+  caller saw liblbug's `BEGIN` error and the outer work was lost. When `COMMIT` fails,
+  `transaction()` now tries `ROLLBACK` and rethrows the `COMMIT` error. (#71)
 - The extension binds a parameter value that is a PHP reference, for example after a
   `foreach` by reference. It refused such a value before. Its error for an unsupported value
   now names a resource the way the FFI connector does. (#198)

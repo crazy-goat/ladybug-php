@@ -161,16 +161,33 @@ final class Connection
      * every later query on this connection is refused, and this method rolls back and
      * throws. A manual BEGIN has no such protection.
      *
+     * A connection has one transaction. A nested call on it, also while a Fiber is suspended
+     * in $work, is refused before any BEGIN, so it does not fail the running transaction. If no
+     * query has failed in it, catch the exception to go on and commit, or let it out to roll
+     * everything back. After a failed query the transaction cannot commit, and a nested call
+     * throws the same exception as any other query. Do not call this after a manual BEGIN: liblbug refuses it and rolls the manual transaction
+     * back. A transaction() on another connection commits or rolls back on its own.
+     *
+     * A generator function as $work returns a Generator, so its body runs only when that is
+     * iterated: after COMMIT, without the protection of the transaction.
+     *
      * @template T
      * @param callable(self): T $work
      * @return T
      *
-     * @throws QueryException if the transaction failed and $work returned normally; the
-     *                        query error is its previous exception
+     * @throws QueryException on a nested call; if the transaction failed and $work returned
+     *                        normally (the query error is its previous exception); or if
+     *                        COMMIT fails
      */
     public function transaction(callable $work, bool $readOnly = false): mixed
     {
         $this->assertOpen();
+        // First, so that a failed transaction still reports the query error.
+        $this->transaction->assertUsable('BEGIN TRANSACTION');
+        if ($this->transaction->isActive()) {
+            throw new QueryException('Nested transaction() calls are not supported on one connection.');
+        }
+
         $this->run($readOnly ? 'BEGIN TRANSACTION READ ONLY' : 'BEGIN TRANSACTION');
 
         $this->transaction->begin();
@@ -194,7 +211,13 @@ final class Connection
             throw $this->transaction->refusal($failure);
         }
 
-        $this->run('COMMIT');
+        try {
+            $this->run('COMMIT');
+        } catch (\Throwable $e) {
+            $this->rollBack();
+
+            throw $e;
+        }
 
         return $outcome;
     }

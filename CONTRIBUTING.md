@@ -85,6 +85,10 @@ also:
   **by value**; a field added in the middle means every following field is read from the
   wrong offset, and nothing fails loudly
 - add the new series to `SUPPORTED_SERIES` and `LADYBUG_LIBLBUG_SERIES`
+- run `tests/Integration/ColumnTypeTest` — the FFI connector reads the column types once per
+  result, so every value of a column must still have that type
+- run `INSTALL` and `LOAD` for `json`, `fts` and `vector` with an empty `HOME`, and read the
+  upstream release notes for changed defaults, Cypher behaviour and the storage version
 
 ## Scope
 

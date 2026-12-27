@@ -14,7 +14,7 @@ use Ladybug\Exception\TypeException;
  * from PHP is to spool one. What matters is that the dialect matches exactly, because a
  * mismatch here does not fail: it stores the wrong value.
  *
- * Verified against liblbug 0.19.1:
+ * Verified against liblbug 0.24.1:
  * - an empty unquoted field is NULL, so `null` writes as nothing at all
  * - quotes are doubled, RFC 4180 style
  * - a newline inside a quoted field needs `PARALLEL=FALSE` on the copy, which is why
@@ -124,18 +124,15 @@ final class CsvSpool
     }
 
     /**
-     * liblbug 0.19.1's CSV reader has no NULL sentinel — `""` and an empty field both read
-     * back as NULL, and there is no option to separate them (null_str, nullstr and
-     * NULL_STRING are all rejected as unrecognised). Rather than silently storing NULL where
-     * the caller passed an empty string, this refuses the row: a bulk loader that changes
-     * values without saying so is worse than one that declines the job.
+     * An empty string is refused. liblbug 0.19 read `""` and an empty field both as NULL, so
+     * copying '' stored NULL without saying so. liblbug 0.24 reads `""` as an empty string;
+     * the refusal stays until this API decides to accept it.
      */
     private function string(string $value): string
     {
         if ($value === '') {
             throw new TypeException(
-                'Cannot copy an empty string: liblbug reads an empty CSV field as NULL and offers no '
-                . 'way to distinguish the two, so the value would silently change. Pass null if that is '
+                'Cannot copy an empty string: copyInto() does not support it. Pass null if that is '
                 . 'what you mean, or insert this row with CREATE and parameters.',
             );
         }

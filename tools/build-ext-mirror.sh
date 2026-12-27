@@ -78,7 +78,7 @@ Or dynamically, if liblbug is already installed somewhere standard:
 pie install ${REPO}
 \`\`\`
 
-On Linux prefer the static link: a dynamically linked liblbug 0.19.x crashes the process on
+On Linux prefer the static link: a dynamically linked liblbug 0.24.x crashes the process on
 \`INSTALL\` whenever another extension carrying libstdc++ (\`intl\` is enough) shares it. The
 [main README](https://github.com/crazy-goat/ladybug-php#ladybugdb-extensions) has the mechanism.
 

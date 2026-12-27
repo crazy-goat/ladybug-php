@@ -11,6 +11,33 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+Supports liblbug 0.24.x. liblbug 0.19.x is refused.
+
+### Changed
+
+- **Upgrade liblbug to 0.24.1.** Download it with `tools/fetch-liblbug.sh` and rebuild the
+  extension. (#157)
+- **The database file format changed.** liblbug 0.24 opens a database from 0.19, but the first
+  read-write open upgrades the file, even if you only read. 0.19 cannot open it after that.
+  Make a copy first. (#157)
+- liblbug now allows more than one write transaction at a time by default
+  (`enable_multi_writes`). (#157)
+- Cypher results that differ from 0.19.1 (#157):
+  - `1 IN [2, NULL]` and `any(x IN [NULL, 2] WHERE x = 1)` return `null`, not `false`.
+  - `collect()` over no rows returns `[]`, not `null`.
+  - `CASE` returns the common type of all its branches: `CASE WHEN true THEN 1 ELSE 2.5 END`
+    returns the float `1.0`.
+  - `CASE NULL WHEN NULL` does not match.
+  - `COPY FROM` reads a quoted `""` as an empty string, not `NULL`. `copyInto()` still refuses
+    an empty string.
+
+### Fixed
+
+- `INSTALL` of the `json`, `fts` and `vector` extensions works again. liblbug 0.24.1 downloads
+  the 0.24.0 extensions. (#157)
+- The release check of the static build runs `LOAD` again, and each result that it cannot
+  verify creates a CI warning. (#157)
+
 ## [0.6.0] - 2026-12-27
 
 Supports liblbug 0.19.x. Fixes from the full code review after 0.5.0: handles, parameters and

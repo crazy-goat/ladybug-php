@@ -43,7 +43,7 @@ Why it is 20-something megabytes
 --------------------------------
 
 liblbug is linked statically, and that is a correctness requirement rather than a packaging
-preference. A dynamically linked liblbug 0.19.x crashes the process on `INSTALL` whenever a PHP
+preference. A dynamically linked liblbug 0.24.x crashes the process on `INSTALL` whenever a PHP
 extension carrying its own libstdc++ is loaded — `intl` alone is enough — because glibc binds
 libstdc++'s locale symbols process-wide while PHP loads extensions with RTLD_DEEPBIND, leaving
 liblbug's locale registry split across two runtimes. The static build has no second runtime to

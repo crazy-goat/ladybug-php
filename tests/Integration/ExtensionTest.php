@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ladybug\Tests\Integration;
 
+use Ladybug\Exception\QueryException;
 use Ladybug\Type\DataType;
 
 /**
@@ -15,9 +16,9 @@ use Ladybug\Type\DataType;
  * not declare, and `vector` stores embeddings in fixed-size `ARRAY` columns, which liblbug's
  * own accessors cannot decompose.
  *
- * `INSTALL` downloads from the internet into ~/.lbdb, so these tests skip when that is
- * unavailable rather than failing an offline checkout — and on Linux CI, where it crashes
- * outright. See load() for the details of that.
+ * `INSTALL` downloads from the internet into ~/.lbdb, so these tests skip when the server
+ * cannot be reached rather than failing an offline checkout — and when `INSTALL` would crash
+ * the process. See load() for the details of that.
  */
 final class ExtensionTest extends IntegrationTestCase
 {
@@ -88,7 +89,7 @@ final class ExtensionTest extends IntegrationTestCase
         $this->load('vector');
         $this->createDocumentsWithEmbeddings();
 
-        // FLOAT[3] is an ARRAY, and liblbug 0.19.1's list accessors reject those, so the
+        // FLOAT[3] is an ARRAY, and liblbug 0.24.1's list accessors reject those, so the
         // column arrives as liblbug's rendering. This is the limitation anyone storing
         // embeddings meets first, hence a test rather than only a README note.
         self::assertSame(
@@ -139,10 +140,10 @@ final class ExtensionTest extends IntegrationTestCase
     /**
      * Installs and loads an official extension, or skips.
      *
-     * `INSTALL` segfaults with liblbug 0.19.1 when a second C++ runtime is present in the
+     * `INSTALL` segfaults with liblbug 0.24.1 when a second C++ runtime is present in the
      * process, and a segfault cannot be caught — so the only safe response is to check first.
      *
-     * liblbug 0.19.1's Linux build exports its statically linked libstdc++, including 130
+     * liblbug 0.24.1's Linux build exports its statically linked libstdc++, including 132
      * STB_GNU_UNIQUE locale facet symbols. glibc binds those process-wide regardless of
      * RTLD_DEEPBIND, which Zend's DL_LOAD uses for every extension and for ext/ffi's dlopen —
      * so when a system libstdc++ is also loaded, liblbug's locale registry is split across two
@@ -170,7 +171,7 @@ final class ExtensionTest extends IntegrationTestCase
             && \extension_loaded('ladybug')
             && getenv('LADYBUG_TEST_EXTENSIONS') === false) {
             self::markTestSkipped(
-                "INSTALL crashes when a dynamically linked liblbug 0.19.1 is bound alongside the system "
+                "INSTALL crashes when a dynamically linked liblbug 0.24.1 is bound alongside the system "
                 . "libstdc++, so the {$name} extension cannot be tested in this process. Build the "
                 . 'extension with --enable-ladybug-static, or set LADYBUG_TEST_EXTENSIONS=1 to try anyway.',
             );
@@ -178,10 +179,18 @@ final class ExtensionTest extends IntegrationTestCase
 
         try {
             $this->connection->run("INSTALL {$name}");
-            $this->connection->run("LOAD {$name}");
-        } catch (\Throwable $e) {
-            // Offline, or the extension host is unreachable. Not a failing build.
-            self::markTestSkipped("Could not install the {$name} extension: {$e->getMessage()}");
+        } catch (QueryException $e) {
+            // Only an offline checkout is excused: liblbug's wording for "no HTTP response came
+            // back". An HTTP status is an answer from the server, and fails the test.
+            $offline = '/Failed to download extension: .*\(ERROR: (Could not establish connection|Connection timed out)\)/';
+            if (preg_match($offline, $e->getMessage()) !== 1) {
+                throw $e;
+            }
+
+            self::markTestSkipped("Could not download the {$name} extension: {$e->getMessage()}");
         }
+
+        // Never a transport problem: an undefined symbol or a wrong build has to fail here.
+        $this->connection->run("LOAD {$name}");
     }
 }

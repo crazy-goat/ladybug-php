@@ -269,7 +269,7 @@ final class TypeMappingTest extends IntegrationTestCase
 
     public function testAFixedSizeArrayArrivesAsLiblbugsOwnRendering(): void
     {
-        // liblbug 0.19.1's list accessors reject ARRAY: lbug_value_get_list_size() fails on a
+        // liblbug 0.24.1's list accessors reject ARRAY: lbug_value_get_list_size() fails on a
         // fixed-size array rather than returning its length. The value itself is intact, so
         // both connectors fall back to liblbug's rendering instead of throwing — before this
         // was handled, FFI silently returned [] and the extension corrupted the Zend heap.

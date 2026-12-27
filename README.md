@@ -127,7 +127,7 @@ Homebrew paths fail elsewhere. The `.so` is ~90 KB.
 For a self-contained extension, link the static archive instead:
 
 ```bash
-bash tools/fetch-liblbug.sh 0.19.1 --static
+bash tools/fetch-liblbug.sh 0.24.1 --static
 make ext-static
 ```
 
@@ -151,7 +151,7 @@ Download the shared library for your platform from the
 next to this package, or point `LADYBUG_LIBRARY` at it:
 
 ```bash
-curl -sL -o liblbug.tar.gz https://github.com/LadybugDB/ladybug/releases/download/v0.19.1/liblbug-osx-arm64.tar.gz
+curl -sL -o liblbug.tar.gz https://github.com/LadybugDB/ladybug/releases/download/v0.24.1/liblbug-osx-arm64.tar.gz
 mkdir -p lib && tar xzf liblbug.tar.gz -C lib
 ```
 
@@ -173,7 +173,7 @@ $database = Database::inMemory();          // discarded when the process ends
 $database = new Database($path, Config::readOnly());
 
 $database->connectorId();                  // 'ext' | 'ffi'
-$database->libraryVersion();               // '0.19.1'
+$database->libraryVersion();               // '0.24.1'
 $database->close();                        // optional; the destructor also releases
 ```
 
@@ -221,11 +221,10 @@ Rows may be associative (the first row's keys name the columns) or lists (the ta
 order; for a REL table, the FROM and TO primary keys first). An `iterable` is enough — a
 generator never has to be materialised.
 
-Two limits come from liblbug's CSV reader rather than from choice:
+Two limits apply:
 
-- **An empty string is refused.** liblbug reads an empty field as `NULL` and offers no
-  sentinel to separate the two, so copying `''` would silently store `NULL`. `copyInto()`
-  throws instead; pass `null` if that is what you mean, or insert that row with `CREATE`.
+- **An empty string is refused.** `copyInto()` throws instead of copying `''`. Pass `null` if
+  that is what you mean, or insert that row with `CREATE`.
 - **Only scalars, `null` and `DateTimeInterface`.** Lists, structs and maps have no CSV
   spelling; use `CREATE` with parameters for those.
 
@@ -280,7 +279,7 @@ get a `#2`, `#3` suffix. Use `fetchNumeric()` when positions matter.
 `TIMESTAMP_NS` is truncated to microseconds, PHP's finest resolution — read it as
 `CAST(col AS STRING)` when the extra digits matter.
 
-**`ARRAY` and `UNION` arrive as text.** liblbug 0.19.1's C accessors reject them —
+**`ARRAY` and `UNION` arrive as text.** liblbug 0.24.1's C accessors reject them —
 `lbug_value_get_list_size()` fails outright on a fixed-size array — so both connectors fall
 back to liblbug's own rendering rather than throwing. The value is intact, just not
 decomposed:
@@ -331,19 +330,15 @@ Two things worth knowing:
   (`'[1.000000,0.000000,0.000000]'`). Use `cast(d.emb AS FLOAT[])` for a PHP array of floats.
   Search itself is unaffected — the index reads the column, not your process.
 - **`INSTALL` downloads to `~/.lbdb`**, so it needs network access on first use.
-- **Known issue (2026-12-27): `INSTALL` fails with HTTP 404 on liblbug 0.19.x.** The upstream
-  server has no `json`, `fts` or `vector` extensions for this version. `LOAD` still works for
-  extensions that you downloaded before (`~/.lbdb/extension/0.19.0/<platform>/`). A later release
-  will move to a newer liblbug.
 - **`INSTALL` segfaults when PHP loads liblbug with `RTLD_DEEPBIND`** and a system libstdc++
   is already in the process. A segfault, not an exception, so there is nothing to catch.
 
-  liblbug 0.19.1's prebuilt Linux `.so` statically links libstdc++ and exports its symbols —
-  130 of them with `STB_GNU_UNIQUE` binding, locale facet ids such as
+  liblbug 0.24.1's prebuilt Linux `.so` statically links libstdc++ and exports its symbols —
+  132 of them with `STB_GNU_UNIQUE` binding, locale facet ids such as
   `std::moneypunct<char>::id` and their init guards:
 
   ```bash
-  nm -D --defined-only lib/liblbug.so | grep -c '^[0-9a-f]* u '     # 130
+  nm -D --defined-only lib/liblbug.so | grep -c '^[0-9a-f]* u '     # 132
   ```
 
   glibc binds `STB_GNU_UNIQUE` symbols process-wide and **ignores `RTLD_DEEPBIND` for them**,
@@ -509,10 +504,17 @@ warning says `LADYBUG_ALLOW_ANY_LIBRARY is in effect`, so you can search your lo
 - The extension raises one `E_CORE_WARNING` when the module starts. Under PHP-FPM, look in
   the log of the master process start, not in the request logs.
 
+### Upgrading a database from liblbug 0.19
+
+liblbug 0.24 opens a database that 0.19 wrote. The first read-write open changes the storage
+format, even if you only read, and 0.19 cannot open the file after that. Make a copy of the
+database before you upgrade. `Config::readOnly()` does not change the file.
+
 ### Which liblbug works with which release
 
 | ladybug-php | liblbug | notes |
 |---|---|---|
+| 0.7.x | 0.24.x | verified against 0.24.1 |
 | 0.6.x | 0.19.x | verified against 0.19.1 |
 | 0.5.x | 0.19.x | verified against 0.19.1 |
 | 0.4.x | 0.19.x | verified against 0.19.1 |
@@ -520,7 +522,7 @@ warning says `LADYBUG_ALLOW_ANY_LIBRARY is in effect`, so you can search your lo
 
 A liblbug **patch** release inside a supported series is accepted without a new ladybug-php
 release. A **minor** release is not: it needs `lib/` regenerated, `CdefMatchesHeaderTest` re-run
-and the constants bumped, which is a ladybug-php release of its own. So `0.20` will be refused
+and the constants bumped, which is a ladybug-php release of its own. So `0.25` will be refused
 by the version check until we ship support for it — deliberately, because the alternative is a
 struct read at the wrong offsets.
 
@@ -550,7 +552,7 @@ prepared statements and multi-statement results.
 
 CI covers **PHP 8.2, 8.3, 8.4 and 8.5 on Linux x86_64 only**, running the integration suite
 once per connector on each — plus a job that builds against the static archive and asserts the
-resulting `.so` carries no liblbug dependency. Against liblbug 0.19.1. macOS arm64 is not part
+resulting `.so` carries no liblbug dependency. Against liblbug 0.24.1. macOS arm64 is not part
 of CI: the test suite and AddressSanitizer are run by hand on a Mac before a release.
 
 Releases carry a built extension for each of PHP 8.2–8.5 on `linux-x86_64`, `linux-aarch64` and
@@ -612,7 +614,7 @@ itself. There are three ways to supply it, and the library uses whichever it fin
 Fetch the shared library and point the package at it:
 
 ```bash
-bash vendor/crazy-goat/ladybug-php/tools/fetch-liblbug.sh 0.19.1
+bash vendor/crazy-goat/ladybug-php/tools/fetch-liblbug.sh 0.24.1
 ```
 
 That unpacks into the package's own `lib/`, which is where the connector looks first (see
@@ -646,7 +648,7 @@ covered — those need option 3.
 ```bash
 git clone https://github.com/crazy-goat/ladybug-php && cd ladybug-php
 make liblbug && make ext                  # dynamic, ~90 KB
-bash tools/fetch-liblbug.sh 0.19.1 --static && make ext-static   # or self-contained
+bash tools/fetch-liblbug.sh 0.24.1 --static && make ext-static   # or self-contained
 ```
 
 See [Building the native extension](#building-the-native-extension) for the configure options.
@@ -675,7 +677,7 @@ Composer name to differ from any regular package's and reads only a repository r
 every release:
 
 ```bash
-bash tools/fetch-liblbug.sh 0.19.1 --static
+bash tools/fetch-liblbug.sh 0.24.1 --static
 pie install crazy-goat/ladybug-ext --enable-ladybug-static --with-liblbug="$PWD/lib"
 ```
 

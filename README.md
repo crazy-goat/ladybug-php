@@ -472,8 +472,8 @@ with the real library does not fail loudly — it corrupts memory. During develo
 one wrong return type (`lbug_value_create_null`, which returns an owned pointer instead of
 filling an out parameter) segfaulted the process.
 
-So `tests/Unit/Ffi/CdefMatchesHeaderTest` parses the shipped `lib/lbug.h` and compares all
-92 declarations against `Cdef`, and checks that every `lbug_data_type_id` in the header has
+So `tests/Unit/Ffi/CdefMatchesHeaderTest` parses the shipped `lib/lbug.h` and compares every function
+declaration in `Cdef` against it, and checks that every `lbug_data_type_id` in the header has
 a `DataType` case. Run it after any liblbug upgrade.
 
 That test runs at development time. Its runtime counterpart is the version check below.

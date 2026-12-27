@@ -32,6 +32,8 @@ requirement the package refuses to run without — see
 
 ### Changed
 
+- `QueryResult::fetchRow()` builds the list of unique column names once per result, not once
+  per row. (#19)
 - CI runs on Linux only. macOS arm64 still has prebuilt binaries, but it is tested by hand before
   a release, and so is the AddressSanitizer run. (#150)
 - The FFI connector reads each column's type once per result, and a list's element type once per

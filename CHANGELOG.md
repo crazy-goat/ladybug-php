@@ -24,6 +24,8 @@ requirement the package refuses to run without — see
 - **Breaking:** on Linux and other systems except macOS, `--enable-ladybug-static` now stops
   `./configure` with an error when the linker refuses `ext/ladybug.map`. Before, it built an
   extension that re-exported the C++ runtime and could crash PHP. (#74)
+- **Breaking:** `(string) $result` shows all rows, not only the remaining ones, and no longer
+  consumes them: the cursor stays where it was. (#68)
 
 ### Fixed
 
@@ -31,6 +33,15 @@ requirement the package refuses to run without — see
   supported on one connection.` before any `BEGIN`, and does not fail the outer transaction. Before, the
   caller saw liblbug's `BEGIN` error and the outer work was lost. When `COMMIT` fails,
   `transaction()` now tries `ROLLBACK` and rethrows the `COMMIT` error. (#71)
+- The extension binds a parameter value that is a PHP reference, for example after a
+  `foreach` by reference. It refused such a value before. Its error for an unsupported value
+  now names a resource the way the FFI connector does. (#198)
+- A prepared statement does not change a referenced variable any more: a `Stringable` object
+  in such a variable stays an object. This applied to both connectors. (#198)
+- The `parameters` of a result and of a `QueryException` hold the values that were sent. A
+  later write to a referenced variable does not change them any more. (#198)
+- The extension frees the version string that liblbug allocates. It leaked a small block on
+  each `ladybug_version()` and `phpinfo()` call, and once at load. (#223)
 - `count()` on a result throws `QueryException` when the row count does not fit in a PHP `int`.
   It no longer reports such a result as empty. (#81)
 - `fetchColumn()` and `fetchAllKeyedBy()` accept the `#2`, `#3` names that `fetchRow()` gives to

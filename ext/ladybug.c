@@ -462,21 +462,34 @@ static int ladybug_wrap_result(
     return SUCCESS;
 }
 
-/* Mirrors get_debug_type(), which is what the FFI connector's message uses. */
-static const char *ladybug_debug_type(zval *value)
+/* Throws the error for a value which cannot be bound. It names the type the way
+ * get_debug_type() does, which is what the FFI connector's message uses. */
+static void ladybug_throw_unsupported(zend_string *name, zval *value)
 {
+    const char *type;
+    const char *resource_type = NULL;
+
     switch (Z_TYPE_P(value)) {
-        case IS_NULL:     return "null";
-        case IS_TRUE:
-        case IS_FALSE:    return "bool";
-        case IS_LONG:     return "int";
-        case IS_DOUBLE:   return "float";
-        case IS_STRING:   return "string";
-        case IS_ARRAY:    return "array";
-        case IS_RESOURCE: return "resource";
-        case IS_OBJECT:   return ZSTR_VAL(Z_OBJCE_P(value)->name);
-        default:          return "mixed";
+        case IS_ARRAY:  type = "array"; break;
+        case IS_OBJECT: type = ZSTR_VAL(Z_OBJCE_P(value)->name); break;
+        case IS_RESOURCE:
+            /* A closed resource has no type name any more. */
+            resource_type = zend_rsrc_list_get_rsrc_type(Z_RES_P(value));
+            type = resource_type != NULL ? "resource" : "resource (closed)";
+            break;
+        default: type = "mixed"; break;
     }
+
+    ladybug_throw(
+        ladybug_query_error_ce,
+        "Cannot bind $%s: %s%s%s%s is not supported. Use scalars, null, "
+        "DateTimeInterface, Stringable, or pass a Cypher literal.",
+        ZSTR_VAL(name),
+        type,
+        resource_type != NULL ? " (" : "",
+        resource_type != NULL ? resource_type : "",
+        resource_type != NULL ? ")" : ""
+    );
 }
 
 /* Formats a DateTimeInterface the way the FFI connector binds it. */
@@ -542,13 +555,7 @@ static int ladybug_bind_parameter(zval *connection, zval *statement, zend_string
             }
             if (text == NULL) {
                 if (!EG(exception)) {
-                    ladybug_throw(
-                        ladybug_query_error_ce,
-                        "Cannot bind $%s: %s is not supported. Use scalars, null, "
-                        "DateTimeInterface, Stringable, or pass a Cypher literal.",
-                        ZSTR_VAL(name),
-                        ladybug_debug_type(value)
-                    );
+                    ladybug_throw_unsupported(name, value);
                 }
                 return FAILURE;
             }
@@ -567,15 +574,7 @@ static int ladybug_bind_parameter(zval *connection, zval *statement, zend_string
             zend_string_release(text);
             break;
         }
-        default:
-            ladybug_throw(
-                ladybug_query_error_ce,
-                "Cannot bind $%s: %s is not supported. Use scalars, null, "
-                "DateTimeInterface, Stringable, or pass a Cypher literal.",
-                ZSTR_VAL(name),
-                ladybug_debug_type(value)
-            );
-            return FAILURE;
+        default: ladybug_throw_unsupported(name, value); return FAILURE;
     }
 
     if (state != LbugSuccess) {
@@ -603,7 +602,12 @@ ZEND_FUNCTION(ladybug_version)
 {
     ZEND_PARSE_PARAMETERS_NONE();
 
-    RETURN_STRING(lbug_get_version());
+    zend_string *version = ladybug_take_string(lbug_get_version());
+
+    if (version == NULL) {
+        RETURN_EMPTY_STRING();
+    }
+    RETURN_STR(version);
 }
 
 ZEND_FUNCTION(ladybug_database_open)
@@ -912,8 +916,19 @@ ZEND_FUNCTION(ladybug_execute)
             zend_string *name =
                 key != NULL ? zend_string_copy(key) : zend_long_to_str((zend_long) index);
 
-            bind_failed = ladybug_bind_parameter(connection, statement, name, value) != SUCCESS;
+            /* A value can be a reference, for example after a foreach by reference. format()
+             * may change that variable, so the value is held here while it is bound. */
+            zval held;
+
+            ZVAL_COPY_DEREF(&held, value);
+            bind_failed = ladybug_bind_parameter(connection, statement, name, &held) != SUCCESS;
             zend_string_release(name);
+            zval_ptr_dtor(&held);
+            /* That may have run a destructor, which may throw or close a handle. */
+            if (!bind_failed) {
+                bind_failed = EG(exception) || ladybug_statement_of(statement) == NULL ||
+                              ladybug_connection_of(connection) == NULL;
+            }
             if (bind_failed) {
                 break;
             }
@@ -1288,7 +1303,7 @@ static bool ladybug_version_check_overridden(void)
 PHP_MINIT_FUNCTION(ladybug)
 {
     zend_class_entry ce;
-    const char *liblbug_version = lbug_get_version();
+    char *liblbug_version = lbug_get_version();
 
     /* Before any class is registered: a layout mismatch is silent data corruption, so the
      * only safe outcome is for the module not to load at all. */
@@ -1312,9 +1327,11 @@ PHP_MINIT_FUNCTION(ladybug)
         );
 
         if (!overridden) {
+            lbug_destroy_string(liblbug_version);
             return FAILURE;
         }
     }
+    lbug_destroy_string(liblbug_version);
 
     ladybug_database_ce = ladybug_register_handle_class(
         LADYBUG_DATABASE_CLASS,
@@ -1402,7 +1419,12 @@ PHP_MINFO_FUNCTION(ladybug)
     php_info_print_table_row(2, "ladybug support", "enabled");
     php_info_print_table_row(2, "extension version", PHP_LADYBUG_VERSION);
     php_info_print_table_row(2, "ABI version", "1");
-    php_info_print_table_row(2, "liblbug version", lbug_get_version());
+    {
+        char *version = lbug_get_version();
+
+        php_info_print_table_row(2, "liblbug version", version != NULL ? version : "(unreadable)");
+        lbug_destroy_string(version);
+    }
     php_info_print_table_row(2, "liblbug built against", LADYBUG_LIBLBUG_VERIFIED);
     php_info_print_table_row(2, "liblbug supported series", LADYBUG_LIBLBUG_SERIES ".x");
     {

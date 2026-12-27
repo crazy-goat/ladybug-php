@@ -475,10 +475,24 @@ static int ladybug_label_of(
 
 /* -- composites ---------------------------------------------------------------------- */
 
+static lbug_data_type_id ladybug_type_of(lbug_value *value)
+{
+    lbug_logical_type type;
+    lbug_data_type_id type_id;
+
+    lbug_value_get_data_type(value, &type);
+    type_id = lbug_data_type_get_id(&type);
+    lbug_data_type_destroy(&type);
+
+    return type_id;
+}
+
 static int ladybug_list_to_zval(lbug_value *value, zval *out)
 {
     uint64_t size = 0;
     uint64_t index;
+    /* Elements share the list's child type: ask the first non-null one only. */
+    lbug_data_type_id element_type = LBUG_ANY;
 
     if (lbug_value_get_list_size(value, &size) != LbugSuccess) {
         ladybug_throw(ladybug_exception_ce, "Could not read the size of a LIST value.");
@@ -498,7 +512,10 @@ static int ladybug_list_to_zval(lbug_value *value, zval *out)
             ZVAL_UNDEF(out);
             return FAILURE;
         }
-        if (ladybug_value_to_zval(&element, &converted) != SUCCESS) {
+        if (element_type == LBUG_ANY && !lbug_value_is_null(&element)) {
+            element_type = ladybug_type_of(&element);
+        }
+        if (ladybug_typed_value_to_zval(&element, element_type, &converted) != SUCCESS) {
             lbug_value_destroy(&element);
             zval_ptr_dtor(out);
             ZVAL_UNDEF(out);
@@ -928,17 +945,19 @@ failed:
 
 int ladybug_value_to_zval(lbug_value *value, zval *out)
 {
-    lbug_logical_type type;
-    lbug_data_type_id type_id;
+    return ladybug_typed_value_to_zval(value, LBUG_ANY, out);
+}
 
+int ladybug_typed_value_to_zval(lbug_value *value, lbug_data_type_id type_id, zval *out)
+{
     if (lbug_value_is_null(value)) {
         ZVAL_NULL(out);
         return SUCCESS;
     }
 
-    lbug_value_get_data_type(value, &type);
-    type_id = lbug_data_type_get_id(&type);
-    lbug_data_type_destroy(&type);
+    if (type_id == LBUG_ANY) {
+        type_id = ladybug_type_of(value);
+    }
 
     switch (type_id) {
         case LBUG_BOOL: {

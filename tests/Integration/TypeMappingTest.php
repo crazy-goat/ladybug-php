@@ -222,6 +222,37 @@ final class TypeMappingTest extends IntegrationTestCase
         );
     }
 
+    /** @return iterable<string, array{string, list<mixed>}> */
+    public static function columnsAndListsWithOneTypeForAllValues(): iterable
+    {
+        yield 'CASE with mixed branches' => [
+            'UNWIND [0, 1, 2] AS i RETURN CASE i WHEN 0 THEN NULL WHEN 1 THEN 1 ELSE 2.5 END AS v',
+            // liblbug binds the column as INT64, so 2.5 arrives rounded.
+            [null, 1, 2],
+        ];
+        yield 'COALESCE' => ['UNWIND [NULL, 1, 2] AS i RETURN coalesce(i, 0.5) AS v', [0.5, 1.0, 2.0]];
+        yield 'list that starts with NULL' => ['RETURN [NULL, 1, NULL, 2] AS v', [[null, 1, null, 2]]];
+        yield 'list of lists' => ['RETURN [[NULL], [1], []] AS v', [[[null], [1], []]]];
+        yield 'lists of different types in one value' => [
+            "RETURN {a: [1, 2], b: ['x'], c: [true]} AS v",
+            [['a' => [1, 2], 'b' => ['x'], 'c' => [true]]],
+        ];
+    }
+
+    /** @param list<mixed> $expected */
+    #[DataProvider('columnsAndListsWithOneTypeForAllValues')]
+    public function testValuesKeepTheTypeOfTheirColumnOrList(string $query, array $expected): void
+    {
+        $result = $this->connection->query($query);
+
+        $values = [];
+        while (($row = $result->fetchRow()) !== null) {
+            $values[] = $row['v'];
+        }
+
+        self::assertSame($expected, $values);
+    }
+
     public function testIntervalIsMappedToDateInterval(): void
     {
         $value = $this->connection->query('RETURN interval("1 year 2 days 3 hours 4 minutes") AS v')->fetchOne();

@@ -73,6 +73,8 @@ typedef struct _ladybug_result_object {
     lbug_query_result result;
     bool open;
     uint64_t columns;
+    /* One type per column, read once per result. Lives as long as the object: free_obj frees it. */
+    lbug_data_type_id *column_types;
     zval connection;
     zend_object std;
 } ladybug_result_object;
@@ -118,6 +120,10 @@ ZEND_EXTERN_MODULE_GLOBALS(ladybug)
 
 /* Converts one lbug_value into a zval. Returns FAILURE with an exception pending. */
 int ladybug_value_to_zval(lbug_value *value, zval *out);
+
+/* The same for a value whose type the caller already knows. LBUG_ANY (which names no concrete
+ * type) asks liblbug instead. */
+int ladybug_typed_value_to_zval(lbug_value *value, lbug_data_type_id type_id, zval *out);
 
 /* Throws Ladybug\Ext\Exception with a printf-style message. */
 void ladybug_throw(zend_class_entry *ce, const char *format, ...);

@@ -11,6 +11,11 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Changed
+
+- The FFI connector reads `DATE` values faster and allocates fewer temporary objects for every
+  temporal value. The returned values do not change. (#39)
+
 ### Fixed
 
 - The FFI connector no longer needs `ext-bcmath` to read `INT128`. Without it, every negative

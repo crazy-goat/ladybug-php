@@ -114,6 +114,26 @@ final class TypeMappingTest extends IntegrationTestCase
         self::assertSame('1969-07-20 20:17:40.500000', $value->format('Y-m-d H:i:s.u'));
     }
 
+    public function testFarDatesKeepTheirValueAndZone(): void
+    {
+        foreach (['0001-01-01', '1600-02-29', '9999-12-31'] as $date) {
+            $value = $this->connection->query("RETURN date('{$date}') AS v")->fetchOne();
+
+            self::assertInstanceOf(\DateTimeImmutable::class, $value);
+            self::assertSame("{$date} 00:00:00.000000", $value->format('Y-m-d H:i:s.u'));
+            self::assertSame('UTC', $value->getTimezone()->getName());
+        }
+    }
+
+    public function testEveryTemporalValueIsItsOwnObject(): void
+    {
+        [$first, $second] = $this->connection
+            ->query('RETURN [date("1970-01-01"), date("1970-01-01")] AS v')
+            ->fetchOne();
+
+        self::assertNotSame($first, $second);
+    }
+
     /** @return iterable<string, array{string, string}> */
     public static function timestampFlavourProvider(): iterable
     {

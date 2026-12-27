@@ -11,6 +11,12 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Known issues
+
+- As of 2026-12-27 the upstream server has no `json`, `fts` or `vector` extensions for liblbug
+  0.19.x, so `INSTALL` fails with HTTP 404. `LOAD` still works for extensions already downloaded
+  to `~/.lbdb/extension/`. A later release will move to a newer liblbug. (#8)
+
 ### Added
 
 - `PreparedStatement::isClosed()`, like `Connection::isClosed()` and `Database::isClosed()`. (#5)
@@ -39,6 +45,10 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- `tools/verify-static-so.sh`, which gates the release binaries, now fails when `INSTALL`,
+  `LOAD` or the JSON round-trip fails. It used to report "no verdict" for every failure that was
+  not a signal. Only an unreachable extension server, or the upstream 404 for 0.19 extensions,
+  is still no verdict, and the summary names what did not run. (#8)
 - The README no longer says that `ffi.enable=preload` counts as off for CLI scripts. It is enough
   for the CLI; ordinary scripts under a web SAPI need `ffi.enable=1`. (#10)
 - The extension accepts integer parameter keys like the FFI connector, so `$0` and `$1` can be

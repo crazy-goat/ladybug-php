@@ -331,6 +331,10 @@ Two things worth knowing:
   (`'[1.000000,0.000000,0.000000]'`). Use `cast(d.emb AS FLOAT[])` for a PHP array of floats.
   Search itself is unaffected — the index reads the column, not your process.
 - **`INSTALL` downloads to `~/.lbdb`**, so it needs network access on first use.
+- **Known issue (2026-12-27): `INSTALL` fails with HTTP 404 on liblbug 0.19.x.** The upstream
+  server has no `json`, `fts` or `vector` extensions for this version. `LOAD` still works for
+  extensions that you downloaded before (`~/.lbdb/extension/0.19.0/<platform>/`). A later release
+  will move to a newer liblbug.
 - **`INSTALL` segfaults when PHP loads liblbug with `RTLD_DEEPBIND`** and a system libstdc++
   is already in the process. A segfault, not an exception, so there is nothing to catch.
 

@@ -53,7 +53,7 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
         private readonly Connector $connector,
         private readonly Handle $handle,
         public readonly ?string $cypher = null,
-        /** @var array<string, mixed> */
+        /** @var array<array-key, mixed> */
         public readonly array $parameters = [],
         /**
          * The Connection (or PreparedStatement) this result came from. Held purely so PHP

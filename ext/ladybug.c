@@ -177,6 +177,9 @@ static HashTable *ladybug_result_gc(zend_object *std, zval **table, int *count)
 
 /* -- guards -------------------------------------------------------------------------- */
 
+/* Exception code the PHP client maps to its ConnectionException (ExtConnector). */
+#define LADYBUG_CODE_CONNECTION_CLOSED 1
+
 static ladybug_database_object *ladybug_database_of(zval *zv)
 {
     ladybug_database_object *object = LADYBUG_DATABASE_P(zv);
@@ -217,8 +220,10 @@ static ladybug_statement_object *ladybug_statement_of(zval *zv)
         return NULL;
     }
     if (!Z_ISUNDEF(object->connection) && !LADYBUG_CONNECTION_P(&object->connection)->open) {
-        ladybug_throw(
-            ladybug_exception_ce, "This statement handle is unusable: its connection was closed."
+        zend_throw_exception(
+            ladybug_exception_ce,
+            "This statement handle is unusable: its connection was closed.",
+            LADYBUG_CODE_CONNECTION_CLOSED
         );
         return NULL;
     }
@@ -237,8 +242,10 @@ static ladybug_result_object *ladybug_result_of(zval *zv)
     /* Rows are read lazily, so the connection must still be alive. Without this check the
      * read would reach freed memory instead of raising. */
     if (!Z_ISUNDEF(object->connection) && !LADYBUG_CONNECTION_P(&object->connection)->open) {
-        ladybug_throw(
-            ladybug_exception_ce, "This result handle is unusable: its connection was closed."
+        zend_throw_exception(
+            ladybug_exception_ce,
+            "This result handle is unusable: its connection was closed.",
+            LADYBUG_CODE_CONNECTION_CLOSED
         );
         return NULL;
     }
@@ -704,6 +711,7 @@ ZEND_FUNCTION(ladybug_execute)
     ladybug_statement_object *statement_object;
     lbug_query_result result;
     zend_string *key;
+    zend_ulong index;
     zval *value;
 
     ZEND_PARSE_PARAMETERS_START(2, 3)
@@ -725,19 +733,16 @@ ZEND_FUNCTION(ladybug_execute)
     if (parameters != NULL) {
         bool bind_failed = false;
 
-        ZEND_HASH_FOREACH_STR_KEY_VAL(parameters, key, value)
+        ZEND_HASH_FOREACH_KEY_VAL(parameters, index, key, value)
         {
-            if (key == NULL) {
-                /* An integer key cannot name a Cypher parameter. Report it rather than
-                 * silently dropping the binding. */
-                ladybug_throw(
-                    ladybug_query_error_ce, "Parameter names must be strings; got an integer key."
-                );
-                bind_failed = true;
-                break;
-            }
-            if (ladybug_bind_parameter(&statement_object->stmt, key, value) != SUCCESS) {
-                bind_failed = true;
+            /* $0 and $1 are valid Cypher names, and PHP turns the key '1' into the integer 1,
+             * so an integer key is bound as its decimal name. */
+            zend_string *name =
+                key != NULL ? zend_string_copy(key) : zend_long_to_str((zend_long) index);
+
+            bind_failed = ladybug_bind_parameter(&statement_object->stmt, name, value) != SUCCESS;
+            zend_string_release(name);
+            if (bind_failed) {
                 break;
             }
         }

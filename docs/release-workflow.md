@@ -46,6 +46,27 @@ In `CHANGELOG.md`:
 
 Open a PR titled `chore: release vX.Y.Z`, wait for `ci-ok`, squash merge.
 
+### Manual macOS check
+
+CI covers Linux only. Before you tag, run these commands on a Mac (arm64), on the commit that
+you will tag:
+
+```bash
+composer install
+make liblbug
+composer test:unit
+composer test:ffi
+make ext
+make test-ext
+make ext-test
+make ext-asan
+make test-asan
+```
+
+All commands must pass. AddressSanitizer cannot run on Linux with a distribution PHP (see the
+`Makefile`), so this is the only AddressSanitizer run. Run `make ext` afterwards to get an
+uninstrumented extension back.
+
 ## 4. Tag
 
 Tag the merge commit on the default branch with an **annotated** tag:
@@ -96,6 +117,7 @@ Make sure the next milestone `vX.Y.(Z+1)` (or the next minor) exists.
 - [ ] Milestone has no open issues, CI is green
 - [ ] CHANGELOG section `[X.Y.Z] - date` written, `[Unreleased]` is empty
 - [ ] Release PR merged
+- [ ] Test suite, `make ext-asan` and `make test-asan` passed on a Mac
 - [ ] Annotated tag `vX.Y.Z` pushed
 - [ ] GitHub Release exists with the CHANGELOG notes
 - [ ] Milestone closed, next milestone exists

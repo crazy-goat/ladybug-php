@@ -7,7 +7,6 @@ namespace Ladybug\Tests\Integration;
 use Ladybug\Config;
 use Ladybug\Database;
 use Ladybug\Exception\ConnectionException;
-use Ladybug\Exception\LadybugException;
 use PHPUnit\Framework\Attributes\CoversClass;
 
 /** Resource ownership: what happens on close, on double close, and when handles outlive their parent. */
@@ -174,7 +173,31 @@ final class LifecycleTest extends IntegrationTestCase
         $result = $this->connection->query('RETURN 1 AS a');
         $this->connection->close();
 
-        $this->expectException(LadybugException::class);
+        $this->expectException(ConnectionException::class);
         $result->fetchOne();
+    }
+
+    public function testAStreamingStatementResultIsUnusableOnceItsConnectionIsGone(): void
+    {
+        $result = $this->connection->prepare('UNWIND [$n, $n] AS a RETURN a')->execute(['n' => 1]);
+        self::assertSame(1, $result->fetchOne());
+        $this->connection->close();
+
+        $this->expectException(ConnectionException::class);
+        $result->fetchOne();
+    }
+
+    /** The public API closes statements first, so only the connector can reach this. */
+    public function testAStatementHandleIsUnusableOnceItsConnectionIsGone(): void
+    {
+        $connector = $this->database->connector();
+        $database = $connector->openDatabase('', new Config());
+        $connection = $connector->connect($database);
+        $statement = $connector->prepare($connection, 'RETURN 1');
+        $connector->closeConnection($connection);
+        $other = $connector->connect($database);
+
+        $this->expectException(ConnectionException::class);
+        $connector->execute($other, $statement);
     }
 }

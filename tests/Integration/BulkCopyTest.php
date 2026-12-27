@@ -641,10 +641,7 @@ final class BulkCopyTest extends IntegrationTestCase
     {
         yield 'injection attempt' => ["Bulk' (name) FROM '/etc/passwd"];
         yield 'quote' => ["Bul'k"];
-        yield 'space' => ['Bulk table'];
-        yield 'leading digit' => ['1Bulk'];
         yield 'empty' => [''];
-        yield 'semicolon' => ['Bulk; MATCH (n) DELETE n'];
     }
 
     #[DataProvider('unusableNames')]
@@ -655,6 +652,21 @@ final class BulkCopyTest extends IntegrationTestCase
         $this->expectException(InvalidArgumentException::class);
 
         $this->connection->copyInto($table, [['x']]);
+    }
+
+    public function testASemicolonInATableNameDoesNotStartAStatement(): void
+    {
+        $this->createPeople();
+        $this->connection->copyInto('Bulk', [['Ada', 36]]);
+
+        try {
+            $this->connection->copyInto('Bulk; MATCH (n) DELETE n', [['x']]);
+            self::fail('There is no table of this name.');
+        } catch (QueryException $e) {
+            self::assertStringContainsString('Bulk; MATCH (n) DELETE n does not exist', $e->getMessage());
+        }
+
+        self::assertSame(1, $this->connection->query('MATCH (b:Bulk) RETURN count(b)')->fetchOne());
     }
 
     public function testAnUnusableColumnNameIsRefused(): void
@@ -707,6 +719,190 @@ final class BulkCopyTest extends IntegrationTestCase
                 return $this->text;
             }
         };
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function namesThatNeedQuoting(): iterable
+    {
+        foreach (
+            [
+                'Order', 'order', 'My Table', 'a-b', 'a,b', 'a;b', 'a)b', 'a{b', 'a:b', 'a|b',
+                'a$b', '%', ' ', '1abc', 'zażółć', '日本',
+            ] as $name
+        ) {
+            yield $name => [$name];
+        }
+    }
+
+    #[DataProvider('namesThatNeedQuoting')]
+    public function testANameThatNeedsQuotingWorksForNodeAndRelTables(string $name): void
+    {
+        $this->createPeople();
+        $this->connection->copyInto('Bulk', [['Ada', 36], ['Alan', 41]]);
+        $this->connection->run("CREATE NODE TABLE `{$name}`(id INT64, `{$name}` STRING, PRIMARY KEY(id))");
+
+        self::assertSame(1, $this->connection->copyInto($name, [['id' => 1, $name => 'keyed']]));
+        self::assertSame(1, $this->connection->copyInto($name, [[2, 'positional']]));
+        self::assertSame(1, $this->connection->copyInto($name, [['columns', 3]], [$name, 'id']));
+        self::assertSame(
+            ['keyed', 'positional', 'columns'],
+            $this->connection->query("MATCH (n:`{$name}`) RETURN n.`{$name}` ORDER BY n.id")->fetchColumn(),
+        );
+
+        $this->connection->run("DROP TABLE `{$name}`");
+        $this->connection->run("CREATE REL TABLE `{$name}`(FROM Bulk TO Bulk, `{$name}` INT64)");
+
+        self::assertSame(1, $this->connection->copyInto($name, [['Ada', 'Alan', 1]]));
+        self::assertSame(1, $this->connection->copyInto($name, [['Alan', 'Ada', 2]], [$name]));
+        self::assertSame(
+            [1, 2],
+            $this->connection->query("MATCH ()-[r:`{$name}`]->() RETURN r.`{$name}` AS v ORDER BY v")->fetchColumn(),
+        );
+    }
+
+    /** liblbug cannot MATCH a label with a dot in it, so the rows are found by label() or counted. */
+    public function testADotInATableName(): void
+    {
+        $this->createPeople();
+        $this->connection->copyInto('Bulk', [['Ada', 36]]);
+        $this->connection->run('CREATE NODE TABLE `a.b`(`c.d` STRING, PRIMARY KEY(`c.d`))');
+
+        self::assertSame(1, $this->connection->copyInto('a.b', [['c.d' => 'x']]));
+        self::assertSame(['x'], $this->connection->query("MATCH (n) WHERE label(n) = 'a.b' RETURN n.`c.d`")->fetchColumn());
+
+        $this->connection->run('CREATE REL TABLE `e.f`(FROM Bulk TO Bulk, `g.h` INT64)');
+
+        self::assertSame(1, $this->connection->copyInto('e.f', [['Ada', 'Ada', 1]], ['g.h']));
+    }
+
+    /** The words that liblbug 0.24.1 refuses as a name without backticks. */
+    public function testEveryReservedWordIsAUsableName(): void
+    {
+        $words = 'ACYCLIC ALL AND ANY ASC ASCENDING CASE CAST COLUMN COMMIT_SKIP_CHECKPOINT CREATE CSR DBTYPE '
+            . 'DEFAULT DESC DESCENDING DISTINCT ELSE END ENDS EXISTS FALSE FOR GLOB GROUP HEADERS HINT IN INDEX '
+            . 'INSTALL JOIN MACRO MULTI_JOIN NONE NOT NULL ON ONLY OPTIONAL OPTIONS OR ORDER PRIMARY PROFILE '
+            . 'ROLLBACK_SKIP_CHECKPOINT SHORTEST SINGLE SORTED STARTS TABLE THEN TRAIL TRUE UNION UNWIND WHEN '
+            . 'WHERE WITH WSHORTEST XOR';
+
+        foreach (explode(' ', $words) as $word) {
+            $this->connection->run("CREATE NODE TABLE `{$word}`(`{$word}` STRING, PRIMARY KEY(`{$word}`))");
+
+            self::assertSame(1, $this->connection->copyInto($word, [[$word => 'a']]), $word);
+            self::assertSame(1, $this->connection->copyInto($word, [['b']], [$word]), $word);
+        }
+    }
+
+    public function testATableNameIsNotCaseSensitive(): void
+    {
+        $this->createPeople();
+
+        self::assertSame(1, $this->connection->copyInto('bULK', [['Ada', 36]]));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function refusedNames(): iterable
+    {
+        yield 'empty' => [''];
+        yield 'backtick' => ['Bulk` FROM'];
+        yield 'quote' => ["Bulk') RETURN * //"];
+        yield 'double quote' => ['a"b'];
+        yield 'backslash' => ['a\\b'];
+        yield 'final newline' => ["Bulk\n"];
+        yield 'tab' => ["a\tb"];
+        yield 'C1 control' => ["a\u{85}b"];
+        yield 'not UTF-8' => ["a\xff"];
+    }
+
+    #[DataProvider('refusedNames')]
+    public function testANameThatCouldChangeTheStatementIsRefused(string $name): void
+    {
+        $this->createPeople();
+
+        foreach ([[$name, null], ['Bulk', [$name]]] as [$table, $columns]) {
+            try {
+                $this->connection->copyInto($table, [['Ada', 36]], $columns);
+                self::fail('The name was accepted.');
+            } catch (InvalidArgumentException $e) {
+                self::assertStringStartsWith('Not a usable ', $e->getMessage());
+            }
+        }
+    }
+
+    public function testACopyErrorDoesNotShowTheTemporaryFile(): void
+    {
+        $this->connection->run('CREATE NODE TABLE Numbers(id INT64, PRIMARY KEY(id))');
+        $this->connection->run('CREATE REL TABLE Next(FROM Numbers TO Numbers)');
+
+        foreach ([false, true] as $inTransaction) {
+            $errors = [];
+            $copy = static function (Connection $c) use (&$errors): void {
+                try {
+                    $c->copyInto('Next', [['', '']]);
+                } catch (QueryException $e) {
+                    $errors[] = $e;
+                }
+            };
+
+            try {
+                $inTransaction ? $this->connection->transaction($copy) : $copy($this->connection);
+            } catch (QueryException $e) {
+                $errors[] = $e;
+                $errors[] = $e->getPrevious();
+            }
+
+            self::assertCount($inTransaction ? 3 : 1, $errors);
+            $shown = [];
+            foreach ($errors as $error) {
+                self::assertInstanceOf(QueryException::class, $error);
+                self::assertStringNotContainsString('ladybug-copy-', $error->getMessage() . $error->cypher);
+                $shown[] = (string) $error->cypher;
+            }
+            self::assertStringContainsString("FROM '<copyInto rows>'", $shown[0]);
+        }
+    }
+
+    /** PHP reads TMPDIR once, so the copy runs in a new process. */
+    public function testATemporaryDirectoryWithAQuoteABackslashAndASpace(): void
+    {
+        $connector = self::connectorUnderTest()->id();
+        $directory = \dirname($this->databasePath()) . "/q'uo te\\n";
+        self::assertTrue(mkdir($directory));
+        $root = \dirname(__DIR__, 2);
+        $code = 'require ' . var_export($root . '/vendor/autoload.php', true) . ';'
+            . '$database = new Ladybug\Database(":memory:", new Ladybug\Config(connector: '
+            . var_export($connector, true) . '));'
+            . <<<'PHP'
+                $connection = $database->connect();
+                $connection->run('CREATE NODE TABLE N(id INT64, PRIMARY KEY(id))');
+                echo sys_get_temp_dir(), "\n", $connection->copyInto('N', [[1], [2]]), "\n";
+                try {
+                    $connection->copyInto('N', [[1]]);
+                } catch (Ladybug\Exception\QueryException $e) {
+                    echo $e->getMessage(), "\n", $e->cypher;
+                }
+                $connection->close();
+                $database->close();
+                PHP;
+        // The extension under test is either the one built here or one that php.ini loads.
+        $built = $root . '/ext/modules/ladybug.so';
+        $load = $connector === 'ext' && is_file($built) ? ['-d', "extension={$built}"] : [];
+
+        $process = proc_open(
+            [\PHP_BINARY, ...$load, '-r', $code],
+            [1 => ['pipe', 'w']],
+            $pipes,
+            env_vars: ['TMPDIR' => $directory] + getenv(),
+        );
+        self::assertIsResource($process);
+        $output = (string) stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+
+        self::assertSame(0, proc_close($process), $output);
+        self::assertStringStartsWith("{$directory}\n2\n", $output);
+        self::assertStringContainsString("FROM '<copyInto rows>'", $output);
+        self::assertStringNotContainsString('ladybug-copy-', $output);
+        self::assertSame(1, substr_count($output, 'uo te'), 'only the line of sys_get_temp_dir()');
+        self::assertTrue(rmdir($directory));
     }
 
     private function createPeople(): void

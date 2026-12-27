@@ -46,7 +46,7 @@ final class ConnectionTest extends TestCase
         $queries = array_values(preg_grep('/^query\(/', $this->connector->calls) ?: []);
         self::assertCount(4, $queries);
         self::assertSame("query(CALL table_info('T') RETURN *)", $queries[0]);
-        self::assertStringStartsWith('query(COPY T FROM', $queries[1]);
+        self::assertStringStartsWith('query(COPY `T` FROM', $queries[1]);
         self::assertSame($queries[0], $queries[2]);
     }
 

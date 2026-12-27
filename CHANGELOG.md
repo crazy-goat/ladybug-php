@@ -29,6 +29,17 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- `copyInto()` works for a table or column name that is a reserved word, such as `Order`, and for
+  a name with a space, a dash, non-ASCII letters or a leading digit. It refuses a name that is
+  empty, is not UTF-8, or has a backtick, quote, backslash or control character. Before, it also
+  accepted `"Person\n"`. A table that does not exist, under a name that was refused before, such
+  as `Bulk table` or `1Bulk`, now gives `QueryException`, not `InvalidArgumentException`. (#201)
+- `copyInto()` works when the path of the temporary directory has an apostrophe or a backslash.
+  (#201)
+- A liblbug error from `copyInto()` shows `<copyInto rows>` in place of the path of the temporary
+  file. (#201)
+- The `parameters` of the `QueryException` that `query()` and `run()` throw in a failed
+  transaction do not change when the caller later writes to a referenced variable. (#201)
 - A `Database` no longer keeps an entry for every connection it has ever made, so memory does not
   grow in a long-running process that calls `connect()` often. (#75)
 - The FFI connector no longer stops PHP with a segmentation fault when the result of `BEGIN

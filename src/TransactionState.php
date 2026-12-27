@@ -79,7 +79,9 @@ final class TransactionState
         return new QueryException(
             'This transaction failed. Nothing else can run on this connection until transaction() ends.',
             $cypher,
-            $parameters,
+            // A value can be a reference to a variable of the caller, and the exception
+            // keeps what was sent.
+            array_map(static fn(mixed $value): mixed => $value, $parameters),
             $failure,
         );
     }

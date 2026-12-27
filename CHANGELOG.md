@@ -53,6 +53,9 @@ requirement the package refuses to run without — see
   landed with `NULL` on both connectors. Text now reaches the copy file through a single encoder,
   whatever the caller passed, so the guard has no way around it. Non-empty `Stringable`s are
   written exactly as before. Closes #28.
+- The README and CONTRIBUTING now agree that `AsyncConnection`, user-defined functions and
+  Windows are out of scope, and CONTRIBUTING no longer says that liblbug exposes the first two.
+  (#36)
 
 ## [0.6.0] - 2026-12-27
 

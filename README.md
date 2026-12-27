@@ -569,8 +569,10 @@ liblbug moved off the machine entirely.
 Not done yet:
 
 - Arrow and bulk-copy ingestion (`lbug_connection_create_arrow_table` and friends)
-- user-defined functions (`create_function` in the Python client) and `AsyncConnection`
-- Windows — see [Platforms](#platforms) for what that means exactly
+
+Out of scope, deliberately: user-defined functions (`create_function` in the Python client),
+`AsyncConnection` and Windows. [CONTRIBUTING.md](CONTRIBUTING.md#scope) gives the reasons, and
+[Platforms](#platforms) says what the Windows case means exactly.
 
 ## What counts as public API
 

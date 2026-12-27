@@ -27,6 +27,9 @@ final class ValueReader
 {
     private const OK = 0;
 
+    /** @var array<string, CData> one reusable out parameter per C type, see out() */
+    private array $outs = [];
+
     public function __construct(private readonly \FFI $ffi) {}
 
     /**
@@ -61,6 +64,17 @@ final class ValueReader
         }
 
         return $data;
+    }
+
+    /**
+     * The out parameter for a getter of a scalar, a pointer or a plain struct, reused between
+     * calls because FFI::new() is expensive. There is only one per type, so the caller must
+     * copy the result into PHP before reading anything else. Never use it for an lbug_value,
+     * which stays live while its children are read.
+     */
+    private function out(string $type): CData
+    {
+        return $this->outs[$type] ??= $this->alloc($type);
     }
 
     /**
@@ -140,7 +154,7 @@ final class ValueReader
 
     private function scalar(CData $value, string $getter, string $ctype): mixed
     {
-        $out = $this->alloc($ctype);
+        $out = $this->out($ctype);
         $this->checked(
             $this->ffi->{$getter}(\FFI::addr($value), \FFI::addr($out)),
             "Could not read a {$ctype} value from the result.",
@@ -152,7 +166,7 @@ final class ValueReader
     /** UINT64 above PHP_INT_MAX cannot be a PHP int, so it degrades to a numeric string. */
     private function unsigned64(CData $value): int|string
     {
-        $out = $this->alloc('uint64_t');
+        $out = $this->out('uint64_t');
         $this->checked(
             $this->ffi->lbug_value_get_uint64(\FFI::addr($value), \FFI::addr($out)),
             'Could not read a UINT64 value from the result.',
@@ -165,7 +179,7 @@ final class ValueReader
     /** INT128 always comes back as a numeric string; bcmath does the assembly when present. */
     private function int128(CData $value): string
     {
-        $out = $this->alloc('lbug_int128_t');
+        $out = $this->out('lbug_int128_t');
         $this->checked(
             $this->ffi->lbug_value_get_int128(\FFI::addr($value), \FFI::addr($out)),
             'Could not read an INT128 value from the result.',
@@ -189,7 +203,7 @@ final class ValueReader
 
     private function string(CData $value, string $getter): string
     {
-        $out = $this->alloc('char*');
+        $out = $this->out('char*');
         $this->checked(
             $this->ffi->{$getter}(\FFI::addr($value), \FFI::addr($out)),
             'Could not read a string value from the result.',
@@ -203,8 +217,8 @@ final class ValueReader
 
     private function blob(CData $value): string
     {
-        $out = $this->alloc('uint8_t*');
-        $len = $this->alloc('uint64_t');
+        $out = $this->out('uint8_t*');
+        $len = $this->out('uint64_t');
         $this->checked(
             $this->ffi->lbug_value_get_blob(\FFI::addr($value), \FFI::addr($out), \FFI::addr($len)),
             'Could not read a BLOB value from the result.',
@@ -230,7 +244,7 @@ final class ValueReader
 
     private function date(CData $value): \DateTimeImmutable
     {
-        $out = $this->alloc('lbug_date_t');
+        $out = $this->out('lbug_date_t');
         $this->checked(
             $this->ffi->lbug_value_get_date(\FFI::addr($value), \FFI::addr($out)),
             'Could not read a DATE value from the result.',
@@ -247,7 +261,7 @@ final class ValueReader
      */
     private function timestamp(CData $value, string $getter, string $ctype, int $perSecond): \DateTimeImmutable
     {
-        $out = $this->alloc($ctype);
+        $out = $this->out($ctype);
         $this->checked(
             $this->ffi->{$getter}(\FFI::addr($value), \FFI::addr($out)),
             'Could not read a timestamp value from the result.',
@@ -277,7 +291,7 @@ final class ValueReader
 
     private function interval(CData $value): \DateInterval
     {
-        $out = $this->alloc('lbug_interval_t');
+        $out = $this->out('lbug_interval_t');
         $this->checked(
             $this->ffi->lbug_value_get_interval(\FFI::addr($value), \FFI::addr($out)),
             'Could not read an INTERVAL value from the result.',
@@ -306,7 +320,7 @@ final class ValueReader
     /** @return array{tableId: int, offset: int} */
     private function readInternalId(CData $value): array
     {
-        $out = $this->alloc('lbug_internal_id_t');
+        $out = $this->out('lbug_internal_id_t');
         $this->checked(
             $this->ffi->lbug_value_get_internal_id(\FFI::addr($value), \FFI::addr($out)),
             'Could not read an INTERNAL_ID value from the result.',
@@ -320,17 +334,20 @@ final class ValueReader
     /** @return list<mixed> */
     private function list(CData $value): array
     {
-        $size = $this->alloc('uint64_t');
+        $out = $this->out('uint64_t');
         $this->checked(
-            $this->ffi->lbug_value_get_list_size(\FFI::addr($value), \FFI::addr($size)),
+            $this->ffi->lbug_value_get_list_size(\FFI::addr($value), \FFI::addr($out)),
             'Could not read the size of a LIST value.',
         );
+        // Copied before the elements are read: a nested value overwrites the out parameter.
+        $size = $out->cdata;
 
         $items = [];
         // Elements share the list's child type: probe the first non-null one only.
         $type = null;
-        for ($i = 0; $i < $size->cdata; ++$i) {
-            $element = $this->alloc('lbug_value');
+        // One handle for all elements; each is destroyed before the next one is fetched.
+        $element = $this->alloc('lbug_value');
+        for ($i = 0; $i < $size; ++$i) {
             $this->checked(
                 $this->ffi->lbug_value_get_list_element(\FFI::addr($value), $i, \FFI::addr($element)),
                 "Could not read element {$i} of a LIST value.",
@@ -351,15 +368,17 @@ final class ValueReader
     /** @return array<string, mixed> */
     private function struct(CData $value): array
     {
-        $count = $this->alloc('uint64_t');
+        $out = $this->out('uint64_t');
         $this->checked(
-            $this->ffi->lbug_value_get_struct_num_fields(\FFI::addr($value), \FFI::addr($count)),
+            $this->ffi->lbug_value_get_struct_num_fields(\FFI::addr($value), \FFI::addr($out)),
             'Could not read the field count of a STRUCT value.',
         );
+        $count = $out->cdata;
 
         $fields = [];
-        for ($i = 0; $i < $count->cdata; ++$i) {
-            $name = $this->alloc('char*');
+        $field = $this->alloc('lbug_value');
+        for ($i = 0; $i < $count; ++$i) {
+            $name = $this->out('char*');
             $this->checked(
                 $this->ffi->lbug_value_get_struct_field_name(\FFI::addr($value), $i, \FFI::addr($name)),
                 "Could not read field name {$i} of a STRUCT value.",
@@ -370,7 +389,6 @@ final class ValueReader
                 $this->ffi->lbug_destroy_string($name);
             }
 
-            $field = $this->alloc('lbug_value');
             $this->checked(
                 $this->ffi->lbug_value_get_struct_field_value(\FFI::addr($value), $i, \FFI::addr($field)),
                 "Could not read field {$i} of a STRUCT value.",
@@ -393,16 +411,18 @@ final class ValueReader
     /** @return array<array-key, mixed>|list<array{key: mixed, value: mixed}> */
     private function map(CData $value): array
     {
-        $size = $this->alloc('uint64_t');
+        $out = $this->out('uint64_t');
         $this->checked(
-            $this->ffi->lbug_value_get_map_size(\FFI::addr($value), \FFI::addr($size)),
+            $this->ffi->lbug_value_get_map_size(\FFI::addr($value), \FFI::addr($out)),
             'Could not read the size of a MAP value.',
         );
+        $size = $out->cdata;
 
         $pairs = [];
         $usableKeys = true;
-        for ($i = 0; $i < $size->cdata; ++$i) {
-            $keyValue = $this->alloc('lbug_value');
+        $keyValue = $this->alloc('lbug_value');
+        $entryValue = $this->alloc('lbug_value');
+        for ($i = 0; $i < $size; ++$i) {
             $this->checked(
                 $this->ffi->lbug_value_get_map_key(\FFI::addr($value), $i, \FFI::addr($keyValue)),
                 "Could not read key {$i} of a MAP value.",
@@ -413,7 +433,6 @@ final class ValueReader
                 $this->ffi->lbug_value_destroy(\FFI::addr($keyValue));
             }
 
-            $entryValue = $this->alloc('lbug_value');
             $this->checked(
                 $this->ffi->lbug_value_get_map_value(\FFI::addr($value), $i, \FFI::addr($entryValue)),
                 "Could not read value {$i} of a MAP value.",
@@ -495,29 +514,33 @@ final class ValueReader
 
     private function node(CData $value): Node
     {
+        // The id and the label are read one after the other through one handle.
+        $part = $this->alloc('lbug_value');
+
         return new Node(
-            id: $this->idOf($value, 'lbug_node_val_get_id_val') ?? new InternalId(0, 0),
-            label: $this->labelOf($value, 'lbug_node_val_get_label_val'),
+            id: $this->idOf($value, 'lbug_node_val_get_id_val', $part) ?? new InternalId(0, 0),
+            label: $this->labelOf($value, 'lbug_node_val_get_label_val', $part),
             properties: $this->properties($value, 'lbug_node_val_get_property_size', 'lbug_node_val_get_property_name_at', 'lbug_node_val_get_property_value_at'),
         );
     }
 
     private function rel(CData $value): Rel
     {
+        $part = $this->alloc('lbug_value');
+
         return new Rel(
             // A rel reached through a recursive path may carry no identity of its own.
-            id: $this->idOf($value, 'lbug_rel_val_get_id_val'),
-            label: $this->labelOf($value, 'lbug_rel_val_get_label_val'),
-            src: $this->idOf($value, 'lbug_rel_val_get_src_id_val') ?? new InternalId(0, 0),
-            dst: $this->idOf($value, 'lbug_rel_val_get_dst_id_val') ?? new InternalId(0, 0),
+            id: $this->idOf($value, 'lbug_rel_val_get_id_val', $part),
+            label: $this->labelOf($value, 'lbug_rel_val_get_label_val', $part),
+            src: $this->idOf($value, 'lbug_rel_val_get_src_id_val', $part) ?? new InternalId(0, 0),
+            dst: $this->idOf($value, 'lbug_rel_val_get_dst_id_val', $part) ?? new InternalId(0, 0),
             properties: $this->properties($value, 'lbug_rel_val_get_property_size', 'lbug_rel_val_get_property_name_at', 'lbug_rel_val_get_property_value_at'),
         );
     }
 
     /** Reads an INTERNAL_ID sub-value, freeing the intermediate lbug_value either way. */
-    private function idOf(CData $value, string $getter): ?InternalId
+    private function idOf(CData $value, string $getter, CData $out): ?InternalId
     {
-        $out = $this->alloc('lbug_value');
         if ($this->ffi->{$getter}(\FFI::addr($value), \FFI::addr($out)) !== 0) {
             return null;
         }
@@ -532,9 +555,8 @@ final class ValueReader
         }
     }
 
-    private function labelOf(CData $value, string $getter): string
+    private function labelOf(CData $value, string $getter, CData $label): string
     {
-        $label = $this->alloc('lbug_value');
         $this->checked(
             $this->ffi->{$getter}(\FFI::addr($value), \FFI::addr($label)),
             'Could not read the label of a graph value.',
@@ -549,15 +571,17 @@ final class ValueReader
     /** @return array<string, mixed> */
     private function properties(CData $value, string $sizeGetter, string $nameGetter, string $valueGetter): array
     {
-        $count = $this->alloc('uint64_t');
+        $out = $this->out('uint64_t');
         $this->checked(
-            $this->ffi->{$sizeGetter}(\FFI::addr($value), \FFI::addr($count)),
+            $this->ffi->{$sizeGetter}(\FFI::addr($value), \FFI::addr($out)),
             'Could not read the property count of a graph value.',
         );
+        $count = $out->cdata;
 
         $properties = [];
-        for ($i = 0; $i < $count->cdata; ++$i) {
-            $name = $this->alloc('char*');
+        $property = $this->alloc('lbug_value');
+        for ($i = 0; $i < $count; ++$i) {
+            $name = $this->out('char*');
             $this->checked(
                 $this->ffi->{$nameGetter}(\FFI::addr($value), $i, \FFI::addr($name)),
                 "Could not read property name {$i} of a graph value.",
@@ -568,7 +592,6 @@ final class ValueReader
                 $this->ffi->lbug_destroy_string($name);
             }
 
-            $property = $this->alloc('lbug_value');
             $this->checked(
                 $this->ffi->{$valueGetter}(\FFI::addr($value), $i, \FFI::addr($property)),
                 "Could not read property {$i} of a graph value.",

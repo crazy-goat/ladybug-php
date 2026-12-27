@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Ladybug\Tests\Integration;
 
 use Ladybug\QueryResult;
+use Ladybug\Type\Node;
+use Ladybug\Type\Rel;
 use PHPUnit\Framework\Attributes\CoversClass;
 
 #[CoversClass(QueryResult::class)]
@@ -94,5 +96,65 @@ final class ResultApiTest extends IntegrationTestCase
         $rendered = (string) $this->connection->query('MATCH (p:Person) RETURN p.name, p.age ORDER BY p.name');
 
         self::assertSame("p.name | p.age\nAda | 36\nPiotr | 40", $rendered);
+    }
+
+    public function testNestedValuesOfDifferentSizesKeepEveryElement(): void
+    {
+        $row = $this->connection->query(
+            "RETURN [[1, 2, 3], [4], [], [5, 6]] AS lists, "
+            . "[{a: [1, 2], b: 'x'}, {a: [3], b: 'y'}] AS structs, "
+            . "map(['k', 'l'], [[1], [2, 3]]) AS m",
+        )->fetchNumeric();
+
+        self::assertSame([
+            [[1, 2, 3], [4], [], [5, 6]],
+            [['a' => [1, 2], 'b' => 'x'], ['a' => [3], 'b' => 'y']],
+            ['k' => [1], 'l' => [2, 3]],
+        ], $row);
+    }
+
+    public function testInterleavedResultsAndKeptValuesAreNotOverwritten(): void
+    {
+        $query = static fn(int $from): string => "UNWIND range({$from}, {$from} + 1) AS i "
+            . "RETURN i, 'row-' + cast(i AS STRING), date('2024-01-01') + i, [i, i + 1], {n: i}";
+        $first = $this->connection->query($query(1));
+        $second = $this->connection->query($query(10));
+
+        $rows = [$first->fetchNumeric(), $second->fetchNumeric(), $first->fetchNumeric(), $second->fetchNumeric()];
+
+        foreach ([1, 10, 2, 11] as $at => $i) {
+            $row = (array) $rows[$at];
+            self::assertInstanceOf(\DateTimeImmutable::class, $row[2]);
+            $row[2] = $row[2]->format('Y-m-d');
+            self::assertSame(
+                [$i, "row-{$i}", \sprintf('2024-01-%02d', $i + 1), [$i, $i + 1], ['n' => $i]],
+                $row,
+            );
+        }
+    }
+
+    /** A one-element list ahead of further properties: its size must not end the property loop. */
+    public function testAShortListPropertyDoesNotTruncateNodeProperties(): void
+    {
+        $this->connection->run('CREATE NODE TABLE Tagged(id INT64, tags INT64[], a INT64, b INT64, PRIMARY KEY(id))');
+        $this->connection->run('CREATE (:Tagged {id: 1, tags: [2], a: 3, b: 4})');
+
+        $node = $this->connection->query('MATCH (t:Tagged) RETURN t')->fetchOne();
+
+        self::assertInstanceOf(Node::class, $node);
+        self::assertSame(['id' => 1, 'tags' => [2], 'a' => 3, 'b' => 4], $node->properties);
+    }
+
+    public function testAShortListPropertyDoesNotTruncateRelProperties(): void
+    {
+        $this->connection->run('CREATE REL TABLE Tagged(FROM Person TO Person, tags INT64[], a INT64, b INT64)');
+        $this->connection->run(
+            "MATCH (x:Person {name: 'Ada'}), (y:Person {name: 'Piotr'}) CREATE (x)-[:Tagged {tags: [2], a: 3, b: 4}]->(y)",
+        );
+
+        $rel = $this->connection->query('MATCH ()-[t:Tagged]->() RETURN t')->fetchOne();
+
+        self::assertInstanceOf(Rel::class, $rel);
+        self::assertSame(['tags' => [2], 'a' => 3, 'b' => 4], $rel->properties);
     }
 }

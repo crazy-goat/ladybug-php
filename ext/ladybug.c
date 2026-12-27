@@ -711,6 +711,7 @@ ZEND_FUNCTION(ladybug_execute)
     ladybug_statement_object *statement_object;
     lbug_query_result result;
     zend_string *key;
+    zend_ulong index;
     zval *value;
 
     ZEND_PARSE_PARAMETERS_START(2, 3)
@@ -732,19 +733,16 @@ ZEND_FUNCTION(ladybug_execute)
     if (parameters != NULL) {
         bool bind_failed = false;
 
-        ZEND_HASH_FOREACH_STR_KEY_VAL(parameters, key, value)
+        ZEND_HASH_FOREACH_KEY_VAL(parameters, index, key, value)
         {
-            if (key == NULL) {
-                /* An integer key cannot name a Cypher parameter. Report it rather than
-                 * silently dropping the binding. */
-                ladybug_throw(
-                    ladybug_query_error_ce, "Parameter names must be strings; got an integer key."
-                );
-                bind_failed = true;
-                break;
-            }
-            if (ladybug_bind_parameter(&statement_object->stmt, key, value) != SUCCESS) {
-                bind_failed = true;
+            /* $0 and $1 are valid Cypher names, and PHP turns the key '1' into the integer 1,
+             * so an integer key is bound as its decimal name. */
+            zend_string *name =
+                key != NULL ? zend_string_copy(key) : zend_long_to_str((zend_long) index);
+
+            bind_failed = ladybug_bind_parameter(&statement_object->stmt, name, value) != SUCCESS;
+            zend_string_release(name);
+            if (bind_failed) {
                 break;
             }
         }
@@ -1113,15 +1111,18 @@ PHP_MINIT_FUNCTION(ladybug)
 
         zend_error(
             E_CORE_WARNING,
-            "ladybug: liblbug %s is not supported by this extension, which needs %s.x "
+            "ladybug: %s%sliblbug %s is not supported by this extension, which needs %s.x "
             "(built against %s). liblbug changes struct layouts between minor releases, so "
             "continuing would risk wrong results or a crash rather than an error. Rebuild "
-            "the extension against a supported liblbug, or set %s=1 to load anyway at your "
-            "own risk.",
+            "the extension against a supported liblbug%s.",
+            overridden ? LADYBUG_ALLOW_ANY_LIBRARY_ENV : "",
+            overridden ? " is in effect, the version check is overridden: " : "",
             liblbug_version != NULL ? liblbug_version : "(unreadable)",
             LADYBUG_LIBLBUG_SERIES,
             LADYBUG_LIBLBUG_VERIFIED,
-            LADYBUG_ALLOW_ANY_LIBRARY_ENV
+            overridden ? ""
+                       : ", or set " LADYBUG_ALLOW_ANY_LIBRARY_ENV
+                         "=1 to load anyway at your own risk"
         );
 
         if (!overridden) {

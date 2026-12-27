@@ -11,6 +11,12 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Known issues
+
+- As of 2026-12-27 the upstream server has no `json`, `fts` or `vector` extensions for liblbug
+  0.19.x, so `INSTALL` fails with HTTP 404. `LOAD` still works for extensions already downloaded
+  to `~/.lbdb/extension/`. A later release will move to a newer liblbug. (#8)
+
 ### Added
 
 - `PreparedStatement::isClosed()`, like `Connection::isClosed()` and `Database::isClosed()`. (#5)
@@ -26,6 +32,10 @@ requirement the package refuses to run without — see
 
 ### Changed
 
+- `QueryResult::fetchRow()` builds the list of unique column names once per result, not once
+  per row. (#19)
+- CI runs on Linux only. macOS arm64 still has prebuilt binaries, but it is tested by hand before
+  a release, and so is the AddressSanitizer run. (#150)
 - The FFI connector reads each column's type once per result, and a list's element type once per
   list, instead of asking liblbug again for every value. Returned values are unchanged. (#14)
 - The FFI connector reuses its value handles and out parameters instead of allocating new ones
@@ -39,6 +49,16 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- When `LADYBUG_ALLOW_ANY_LIBRARY` lets an unsupported liblbug through, the warning on both
+  connectors now says that the override is in effect, and no longer tells you to set it. (#21)
+- `tools/verify-static-so.sh`, which gates the release binaries, now fails when `INSTALL`,
+  `LOAD` or the JSON round-trip fails. It used to report "no verdict" for every failure that was
+  not a signal. Only an unreachable extension server, or the upstream 404 for 0.19 extensions,
+  is still no verdict, and the summary names what did not run. (#8)
+- The README no longer says that `ffi.enable=preload` counts as off for CLI scripts. It is enough
+  for the CLI; ordinary scripts under a web SAPI need `ffi.enable=1`. (#10)
+- The extension accepts integer parameter keys like the FFI connector, so `$0` and `$1` can be
+  bound. It used to throw a `QueryException`. (#4)
 - `make mirror-ext PUSH=vX.Y.Z` refuses to publish when the working tree has untracked files,
   not only modified or staged ones, and lists what is in the way. Only the `.phpt` files of
   `ext/tests/` go into the mirror, so ignored test output is no longer published. (#6)
@@ -330,7 +350,7 @@ First release. Two backends behind one API, held to the same integration suite.
   meaningful liblbug C call, with value conversion inside the connector and errors as
   exceptions.
 - `Connector\Ffi\FfiConnector`: talks to `liblbug` through PHP's FFI, no compilation
-  required. `Cdef` transcribes the header by hand; `CdefMatchesHeaderTest` compares all 92
+  required. `Cdef` transcribes the header by hand; `CdefMatchesHeaderTest` compares all 94
   declarations against the shipped `lbug.h`, because a wrong declaration corrupts memory
   rather than failing.
 - `ext/`: a native extension exposing the same ABI, converting values in C. Shared linkage

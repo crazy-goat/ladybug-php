@@ -40,7 +40,7 @@ final class PreparedStatement
      * statement: a parameter bound by an earlier execution and omitted now fails with
      * liblbug's "Parameter ... not found." instead of silently reusing the old value.
      *
-     * @param array<string, mixed> $parameters keyed without the leading '$'
+     * @param array<array-key, mixed> $parameters keyed without the leading '$'
      */
     public function execute(array $parameters = []): QueryResult
     {

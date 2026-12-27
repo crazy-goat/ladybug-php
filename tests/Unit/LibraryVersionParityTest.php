@@ -6,13 +6,15 @@ namespace Ladybug\Tests\Unit;
 
 use Ladybug\Connector\LibraryVersion;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The supported liblbug version is stated in four places that cannot share a constant: the
- * PHP class, the extension's C header, the download script and the CI matrix. If they drift
- * apart, one connector rejects a library the other accepts — or worse, CI installs a version
- * nothing was verified against and the whole check becomes decorative.
+ * The supported liblbug version is stated in six places that cannot share a constant: the
+ * PHP class, the extension's C header, the download script, the CI and release workflows and
+ * the Dockerfile. If they drift apart, one connector rejects a library the other accepts — or
+ * worse, CI or a release installs a version nothing was verified against and the whole check
+ * becomes decorative.
  *
  * @see LibraryVersion
  */
@@ -82,15 +84,23 @@ final class LibraryVersionParityTest extends TestCase
         }
     }
 
-    public function testCiInstallsTheVerifiedVersion(): void
+    #[TestWith(['.github/workflows/ci.yml'])]
+    #[TestWith(['.github/workflows/release.yaml'])]
+    public function testTheWorkflowInstallsTheVerifiedVersion(string $path): void
     {
-        $workflow = $this->read('.github/workflows/ci.yml');
+        // Every definition, so that a job-level `env:` cannot override the checked one.
+        preg_match_all('/^\s*LIBLBUG_VERSION:[ \t]*[\'"]?([^\'"\s#]+)/m', $this->read($path), $m);
 
-        if (preg_match("/LIBLBUG_VERSION:\s*'([^']+)'/", $workflow, $m) !== 1) {
-            self::fail('Could not find LIBLBUG_VERSION in the CI workflow.');
-        }
+        self::assertNotEmpty($m[1], "Could not find LIBLBUG_VERSION in {$path}.");
+        self::assertSame([LibraryVersion::VERIFIED], array_values(array_unique($m[1])), $path);
+    }
 
-        self::assertSame(LibraryVersion::VERIFIED, $m[1]);
+    public function testTheDockerfileFetchesTheVerifiedVersion(): void
+    {
+        preg_match_all('/fetch-liblbug\.sh[ \t]+(\S+)/', $this->read('Dockerfile'), $m);
+
+        self::assertNotEmpty($m[1], 'Could not find a fetch-liblbug.sh call in the Dockerfile.');
+        self::assertSame([LibraryVersion::VERIFIED], array_values(array_unique($m[1])), 'Dockerfile');
     }
 
     public function testTheSupportedSeriesContainsTheVerifiedVersion(): void

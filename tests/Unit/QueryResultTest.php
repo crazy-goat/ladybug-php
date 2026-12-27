@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Ladybug\Tests\Unit;
 
+use Ladybug\Exception\ConnectorException;
+use Ladybug\Exception\LadybugException;
 use Ladybug\Exception\QueryException;
+use Ladybug\Exception\TypeException;
 use Ladybug\QueryResult;
 use Ladybug\Tests\Fake\FakeConnector;
 use Ladybug\Tests\Fake\FakeHandle;
@@ -316,38 +319,42 @@ final class QueryResultTest extends TestCase
         self::assertSame([1, 2, 3], $seen);
     }
 
-    public function testACastThatFailsInTheMiddleKeepsTheCursor(): void
+    /** @return iterable<string, array{int, int, \RuntimeException}> */
+    public static function failingRows(): iterable
     {
-        $result = $this->resultOf([[1], [2], [3]], ['a']);
-        $result->fetchRow();
-        $this->connector->failingRow = 2;
+        foreach ([new ConnectorException('Bad row.'), new TypeException('Bad row.')] as $error) {
+            $class = $error::class;
 
-        try {
-            self::fail('Cast with a failing row: ' . $result);
-        } catch (QueryException $e) {
-            self::assertSame('Bad row.', $e->getMessage());
+            yield "first row, cursor at the start, {$class}" => [0, 0, $error];
+            yield "later row, cursor at the start, {$class}" => [0, 1, $error];
+            yield "row after the cursor, {$class}" => [1, 2, $error];
+            yield "row before the cursor, {$class}" => [2, 0, $error];
+            yield "row before the end, {$class}" => [3, 1, $error];
         }
-
-        self::assertSame(2, $result->fetchOne());
     }
 
-    public function testARowThatFailsToConvertCountsAsPassed(): void
+    #[DataProvider('failingRows')]
+    public function testACastThatFailsKeepsTheCursor(int $fetched, int $failingRow, \RuntimeException $error): void
     {
         $result = $this->resultOf([[1], [2], [3]], ['a']);
-        $this->connector->failingRow = 0;
-
-        try {
-            $result->fetchRow();
-            self::fail('The row did not fail.');
-        } catch (QueryException) {
+        $this->connector->failingRow = $failingRow;
+        $this->connector->rowError = $error;
+        for ($i = 0; $i < $fetched; ++$i) {
+            try {
+                $result->fetchRow();
+            } catch (LadybugException) {
+                // The cursor passes the row that fails.
+            }
         }
 
         try {
             self::fail('Cast with a failing row: ' . $result);
-        } catch (QueryException) {
+        } catch (LadybugException $e) {
+            self::assertSame($error, $e);
         }
 
-        self::assertSame(2, $result->fetchOne());
+        $this->connector->failingRow = null;
+        self::assertSame(\array_slice([1, 2, 3], $fetched), $result->fetchColumn());
     }
 
     public function testASecondForeachIsEmpty(): void

@@ -6,6 +6,7 @@ namespace Ladybug;
 
 use Ladybug\Connector\Connector;
 use Ladybug\Connector\Handle;
+use Ladybug\Exception\LadybugException;
 use Ladybug\Exception\QueryException;
 use Ladybug\Type\DataType;
 
@@ -329,8 +330,8 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
 
     /**
      * The column names and all rows as a text table, for debugging. The cursor does not move:
-     * liblbug cannot tell its position and only reads forward, so a cast reads the result up to
-     * three times.
+     * liblbug cannot tell its position and only reads forward, so a cast reads the result two
+     * times.
      */
     public function __toString(): string
     {
@@ -369,7 +370,7 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
                 if ($this->connector->fetch($this->handle) === null) {
                     break;
                 }
-            } catch (QueryException) {
+            } catch (LadybugException) {
                 // A row that fails to convert also moves the cursor; printing it reports the error.
             }
         }

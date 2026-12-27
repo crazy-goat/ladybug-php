@@ -386,7 +386,7 @@ statement. `queryMultiple()` uses it to collect all the results.
 The cursor of a result only moves forward. A second `foreach` over the same result yields no
 rows; call `reset()` first. A `reset()` inside a `foreach` over the same result starts the rows
 again. A string cast shows all rows, also after a fetch, and does not move the cursor. It reads
-the result up to three times, so do not cast a large result in every iteration.
+the result two times, so do not cast a large result in every iteration.
 
 Duplicate column names (`RETURN p.name, p.name`) would collide as array keys, so repeats
 get a `#2`, `#3` suffix. The first occurrence keeps its name, and a suffix never takes the

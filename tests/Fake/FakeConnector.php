@@ -7,7 +7,7 @@ namespace Ladybug\Tests\Fake;
 use Ladybug\Config;
 use Ladybug\Connector\Connector;
 use Ladybug\Connector\Handle;
-use Ladybug\Exception\QueryException;
+use Ladybug\Exception\ConnectorException;
 use Ladybug\Type\DataType;
 
 /**
@@ -37,6 +37,9 @@ class FakeConnector implements Connector
 
     /** The index of a row that fetch() cannot convert; it still moves the cursor. */
     public ?int $failingRow = null;
+
+    /** What fetch() throws for that row; the connectors report a failed conversion this way. */
+    public ?\RuntimeException $rowError = null;
 
     /** How many further result sets nextResultSet() hands out. */
     public int $nextResultSets = 0;
@@ -178,7 +181,7 @@ class FakeConnector implements Connector
     {
         $row = $this->cursor++;
         if ($row === $this->failingRow) {
-            throw new QueryException('Bad row.');
+            throw $this->rowError ?? new ConnectorException('Bad row.');
         }
 
         return $this->rows[$row] ?? null;

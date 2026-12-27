@@ -25,8 +25,8 @@ requirement the package refuses to run without — see
   all default liblbug search directories. (#47)
 - The FFI connector builds the error message of a failed value getter only when the getter fails.
   Reading rows is faster, most for lists and other composite values. (#59)
-- `fetch()` on the extension connector has less PHP overhead for each row, so reading large results
-  is faster. (#60)
+- The extension connector does not validate the result handle again for each row. Reading integer
+  rows one at a time with `fetchRow()` took about 40 to 47 % less time in our measurement. (#60)
 
 ### Fixed
 

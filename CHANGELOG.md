@@ -11,6 +11,15 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Fixed
+
+- `Connection::copyInto()` no longer silently stores `NULL` for a `Stringable` that returns an
+  empty string. Such a value was written as a raw field of its own, so it missed the guard that
+  refuses an empty string — the very change of value liblbug's CSV reader forces — and the row
+  landed with `NULL` on both connectors. Text now reaches the copy file through a single encoder,
+  whatever the caller passed, so the guard has no way around it. Non-empty `Stringable`s are
+  written exactly as before. Closes #28.
+
 ## [0.6.0] - 2026-12-27
 
 Supports liblbug 0.19.x. Fixes from the full code review after 0.5.0: handles, parameters and
@@ -54,12 +63,6 @@ the statement cache behave the same on both connectors, and the FFI connector re
 
 ### Fixed
 
-- `Connection::copyInto()` no longer silently stores `NULL` for a `Stringable` that returns an
-  empty string. Such a value was written as a raw field of its own, so it missed the guard that
-  refuses an empty string — the very change of value liblbug's CSV reader forces — and the row
-  landed with `NULL` on both connectors. Text now reaches the copy file through a single encoder,
-  whatever the caller passed, so the guard has no way around it. Non-empty `Stringable`s are
-  written exactly as before. Closes #28.
 - When `LADYBUG_ALLOW_ANY_LIBRARY` lets an unsupported liblbug through, the warning on both
   connectors now says that the override is in effect, and no longer tells you to set it. (#21)
 - `tools/verify-static-so.sh`, which gates the release binaries, now fails when `INSTALL`,

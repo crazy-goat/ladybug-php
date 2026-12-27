@@ -23,11 +23,11 @@ final class LibraryVersionTest extends TestCase
      */
     public static function versions(): iterable
     {
-        yield 'release' => ['0.19.1', '0.19'];
-        yield 'no patch' => ['0.19', '0.19'];
-        yield 'pre-release' => ['0.20.0-rc.1', '0.20'];
+        yield 'release' => ['0.24.1', '0.24'];
+        yield 'no patch' => ['0.24', '0.24'];
+        yield 'pre-release' => ['0.25.0-rc.1', '0.25'];
         yield 'build metadata' => ['1.0.0+build.5', '1.0'];
-        yield 'padded' => ["  0.19.1\n", '0.19'];
+        yield 'padded' => ["  0.24.1\n", '0.24'];
         yield 'garbage' => ['not-a-version', ''];
         yield 'major only' => ['1', ''];
         yield 'empty' => ['', ''];
@@ -47,13 +47,13 @@ final class LibraryVersionTest extends TestCase
     public function testAPatchReleaseInTheSameSeriesIsSupported(): void
     {
         // Same series means the same struct layouts, which is all the connectors depend on.
-        self::assertTrue(LibraryVersion::isSupported('0.19.999'));
+        self::assertTrue(LibraryVersion::isSupported('0.24.999'));
     }
 
     public function testANewMinorIsNotSupportedUntilItIsVerified(): void
     {
-        self::assertFalse(LibraryVersion::isSupported('0.20.0'));
-        self::assertFalse(LibraryVersion::isSupported('0.18.2'));
+        self::assertFalse(LibraryVersion::isSupported('0.25.0'));
+        self::assertFalse(LibraryVersion::isSupported('0.19.1'));
         self::assertFalse(LibraryVersion::isSupported('1.0.0'));
     }
 
@@ -73,15 +73,15 @@ final class LibraryVersionTest extends TestCase
     public function testAssertSupportedThrowsWithAnActionableMessage(): void
     {
         try {
-            LibraryVersion::assertSupported('0.20.0', 'FFI');
+            LibraryVersion::assertSupported('0.25.0', 'FFI');
             self::fail('Expected an IncompatibleLibraryException.');
         } catch (IncompatibleLibraryException $e) {
             $message = $e->getMessage();
         }
 
-        self::assertStringContainsString('0.20.0', $message);
+        self::assertStringContainsString('0.25.0', $message);
         self::assertStringContainsString('FFI', $message);
-        self::assertStringContainsString('0.19.x', $message);
+        self::assertStringContainsString('0.24.x', $message);
         self::assertStringContainsString(LibraryVersion::OVERRIDE_ENV, $message);
     }
 
@@ -102,13 +102,13 @@ final class LibraryVersionTest extends TestCase
         }, E_USER_WARNING);
 
         try {
-            LibraryVersion::assertSupported('0.20.0', 'FFI');
+            LibraryVersion::assertSupported('0.25.0', 'FFI');
         } finally {
             restore_error_handler();
         }
 
         self::assertIsString($warning);
-        self::assertStringContainsString('0.20.0', $warning);
+        self::assertStringContainsString('0.25.0', $warning);
     }
 
     public function testTheOverrideWarnsOnEveryCallAndSaysThatItIsInEffect(): void
@@ -123,8 +123,8 @@ final class LibraryVersionTest extends TestCase
         }, E_USER_WARNING);
 
         try {
-            LibraryVersion::assertSupported('0.20.0', 'FFI');
-            LibraryVersion::assertSupported('0.20.0', 'FFI');
+            LibraryVersion::assertSupported('0.25.0', 'FFI');
+            LibraryVersion::assertSupported('0.25.0', 'FFI');
         } finally {
             restore_error_handler();
         }

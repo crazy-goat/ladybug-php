@@ -59,7 +59,8 @@ composer ci             # bin/lint.sh (PHP style, PHPStan level 8, Rector, clang
 ```
 
 PHPStan runs at level 8 with no baseline. The only ignores are the `ignoreErrors` entries in
-`phpstan.neon`, scoped to FFI's magic access in `src/Connector/Ffi/`, and a few inline
+`phpstan.neon`, scoped to FFI's magic access in `src/Connector/Ffi/` (the call ignore also covers
+`tests/Integration/ColumnTypeTest.php`), and a few inline
 `@phpstan-ignore` comments for code that is odd on purpose (the write-only `$owner`
 properties, a test that passes a wrong type). Please keep it that way: if PHPStan
 complains, it is usually right.
@@ -89,6 +90,10 @@ also:
   **by value**; a field added in the middle means every following field is read from the
   wrong offset, and nothing fails loudly
 - add the new series to `SUPPORTED_SERIES` and `LADYBUG_LIBLBUG_SERIES`
+- run `tests/Integration/ColumnTypeTest` — the FFI connector reads the column types once per
+  result, so every value of a column must still have that type
+- run `INSTALL` and `LOAD` for `json`, `fts` and `vector` with an empty `HOME`, and read the
+  upstream release notes for changed defaults, Cypher behaviour and the storage version
 
 ## Scope
 

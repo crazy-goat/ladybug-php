@@ -96,7 +96,7 @@ final class FetchLiblbugScriptTest extends TestCase
     {
         $pipes = [];
         $process = proc_open(
-            ['bash', '-s', '0.19.1', '--static'],
+            ['bash', '-s', '0.24.1', '--static'],
             [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
             $workingDirectory,

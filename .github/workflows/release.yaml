@@ -28,7 +28,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  LIBLBUG_VERSION: '0.19.1'
+  LIBLBUG_VERSION: '0.24.1'
   COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ secrets.GITHUB_TOKEN }}"}}'
 
 jobs:

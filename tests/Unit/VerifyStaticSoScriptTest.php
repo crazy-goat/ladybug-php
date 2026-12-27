@@ -56,10 +56,8 @@ final class VerifyStaticSoScriptTest extends TestCase
         $status = static fn(int $code, string $version): string => "IO exception: HTTP Returns: {$code}, "
             . 'Failed to download extension: "json" from '
             . "https://extension.ladybugdb.com/{$version}/osx_arm64/json/libjson.lbug_extension.";
-        $gone = $status(404, 'v0.19.0');
         $passed = 'verify-static-so: all checks passed';
-        $unreachable = 'verify-static-so: NOT VERIFIED: INSTALL/LOAD (extension server unreachable)';
-        $upstream = 'verify-static-so: NOT VERIFIED: INSTALL/LOAD (upstream 404';
+        $unreachable = '::warning::verify-static-so: NOT VERIFIED: INSTALL/LOAD (extension server unreachable)';
         $failed = 'FAIL  INSTALL, LOAD or the JSON round-trip failed (exit 255';
 
         yield 'everything works' => [[], 0, ['ok    INSTALL and LOAD run', $passed]];
@@ -73,26 +71,8 @@ final class VerifyStaticSoScriptTest extends TestCase
             0,
             [$unreachable],
         ];
-        yield '404 for 0.19 skips the LOAD of what did not install' => [
-            ['INSTALL json' => $gone, 'LOAD json' => 'not installed'],
-            0,
-            [
-                '::warning::NOT VERIFIED: INSTALL/LOAD json: upstream has no extensions for 0.19 (404)',
-                $upstream,
-            ],
-        ];
-        yield '404 for every extension' => [
-            ['INSTALL json' => $gone, 'INSTALL fts' => $gone, 'INSTALL vector' => $gone],
-            0,
-            ['NOT VERIFIED: INSTALL/LOAD json, fts, vector:', $upstream],
-        ];
-        yield 'LOAD still fails after a 404' => [
-            ['INSTALL json' => $gone, 'LOAD vector' => 'IO exception: undefined symbol: _ZN4lbug'],
-            1,
-            [$failed],
-        ];
-        yield '404 for another version' => [['INSTALL json' => $status(404, 'v0.20.0')], 1, [$failed]];
-        yield 'server error' => [['INSTALL json' => $status(503, 'v0.19.0')], 1, [$failed]];
+        yield '404 from the extension server' => [['INSTALL json' => $status(404, 'v0.24.0')], 1, [$failed]];
+        yield 'server error' => [['INSTALL json' => $status(503, 'v0.24.0')], 1, [$failed]];
         yield 'undefined symbol on LOAD' => [['LOAD json' => 'IO exception: undefined symbol: _ZN4lbug'], 1, [$failed]];
         yield 'a LOAD failure is never offline' => [
             ['LOAD vector' => "{$download} (ERROR: Could not establish connection)"],
@@ -108,6 +88,26 @@ final class VerifyStaticSoScriptTest extends TestCase
     #[DataProvider('outcomes')]
     public function testInstallAndLoadVerdict(array $failures, int $expected, array $lines): void
     {
+        $this->assertVerdict($failures, $expected, $lines);
+    }
+
+    public function testABareLibraryIsReportedAsNotVerified(): void
+    {
+        // Outside a checkout nothing runs INSTALL or LOAD; the empty stand-in does not load either.
+        $this->assertVerdict(
+            [],
+            1,
+            ['::warning::verify-static-so: NOT VERIFIED: INSTALL/LOAD (no vendor/autoload.php, not run)'],
+            checkout: false,
+        );
+    }
+
+    /**
+     * @param array<string, string> $failures
+     * @param list<string> $lines
+     */
+    private function assertVerdict(array $failures, int $expected, array $lines, bool $checkout = true): void
+    {
         $directory = sys_get_temp_dir() . '/ladybug-verify-' . bin2hex(random_bytes(6));
         $files = [
             'bin/uname' => "#!/bin/sh\necho Darwin\n",
@@ -115,6 +115,9 @@ final class VerifyStaticSoScriptTest extends TestCase
             'vendor/autoload.php' => self::FAKE_AUTOLOAD,
             'ladybug.so' => '',
         ];
+        if (!$checkout) {
+            unset($files['vendor/autoload.php']);
+        }
 
         try {
             self::assertTrue(mkdir($directory . '/bin', 0o777, true) && mkdir($directory . '/vendor'));

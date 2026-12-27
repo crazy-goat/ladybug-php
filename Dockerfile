@@ -85,9 +85,9 @@ RUN composer dump-autoload --dev --no-interaction \
 # is fetched as well, because the FFI connector still needs it and the same image runs both
 # halves of the suite.
 ARG LIBLBUG_VARIANT=shared
-RUN bash tools/fetch-liblbug.sh 0.19.1 \
+RUN bash tools/fetch-liblbug.sh 0.24.1 \
     && if [ "$LIBLBUG_VARIANT" = "static" ]; then \
-           bash tools/fetch-liblbug.sh 0.19.1 --static && make ext-static; \
+           bash tools/fetch-liblbug.sh 0.24.1 --static && make ext-static; \
        else \
            make ext; \
        fi

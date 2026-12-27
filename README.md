@@ -230,6 +230,17 @@ next `prepare()` or `query()` with the same text. When the 65th statement pushes
 of the cache, that one is not closed: whoever still holds it (or a result from it) can keep
 using it, and it is freed when nothing refers to it any more, or when the connection closes.
 
+### NUL bytes
+
+liblbug takes text as a C string, which ends at the first NUL byte. So both connectors refuse a
+NUL byte before liblbug sees it:
+
+- in a bound string or `Stringable` value: `TypeException`;
+- in query text, a parameter name or a database path: `InvalidArgumentException`.
+
+The same limit applies to reading. liblbug can store a string with a NUL byte (for example one
+that a query builds), but both connectors return it cut at the NUL, without an error.
+
 ### Bulk loading
 
 `copyInto()` spools the rows to a temporary CSV and hands them to liblbug's own `COPY FROM`,

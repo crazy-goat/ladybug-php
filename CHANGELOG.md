@@ -11,6 +11,13 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Security
+
+- Both connectors refuse a NUL byte that liblbug would have cut off without an error. A bound
+  string or `Stringable` value throws `TypeException`; query text, a parameter name and a database
+  path throw `InvalidArgumentException`. Strings that are read back are still cut at the first NUL;
+  the README says so. (#62)
+
 ### Added
 
 - A release also carries prebuilt extension binaries for PHP 8.6 on `linux-x86_64`,

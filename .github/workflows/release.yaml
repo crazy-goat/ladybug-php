@@ -41,6 +41,8 @@ jobs:
       # until all twelve exist, because a published SHA256SUMS is never replaced.
       fail-fast: false
       matrix:
+        # No 8.6 binaries yet, on purpose: tools/publish-release.sh requires an exact set of twelve
+        # archives, and #187 adds 8.6 to both places.
         php: ['8.2', '8.3', '8.4', '8.5']
         # A dimension rather than `include:` entries — an include that introduces only new keys
         # is merged into every existing combination, so three of them would leave four builds

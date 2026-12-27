@@ -36,7 +36,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends libicu-dev \
     && docker-php-ext-install -j"$(nproc)" ffi ${EXTRA_PHP_EXTS}
 
 # PHPUnit needs mbstring. The PHP 8.6 image no longer has it built in.
-RUN php -m | grep -qx mbstring \
+RUN php -r 'exit(extension_loaded("mbstring") ? 0 : 1);' \
     || { apt-get update && apt-get install -y --no-install-recommends libonig-dev \
          && rm -rf /var/lib/apt/lists/* && docker-php-ext-install -j"$(nproc)" mbstring; }
 

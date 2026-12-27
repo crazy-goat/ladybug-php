@@ -11,6 +11,13 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Fixed
+
+- The FFI connector no longer stops PHP with a segmentation fault when the result of `BEGIN
+  TRANSACTION`, or of a write statement without `RETURN`, is released after its database was
+  closed. A connection or database that closes now frees its live results and statements first,
+  as the extension does. This removes the known issue of 0.8.0. (#207)
+
 ## [0.8.0] - 2026-12-27
 
 Supports liblbug 0.24.x. liblbug 0.19.x is refused.

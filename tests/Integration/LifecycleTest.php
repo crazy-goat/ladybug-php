@@ -289,19 +289,16 @@ final class LifecycleTest extends IntegrationTestCase
     #[TestWith(['echo "ok"; exit;'])]
     public function testATransactionResultOutlivesAClosedDatabase(string $then): void
     {
-        if (!self::connectorUnderTest() instanceof ExtConnector) {
-            self::markTestSkipped('The FFI connector has the same crash, which is not fixed yet.');
-        }
-
+        $connector = self::connectorUnderTest();
         $root = \dirname(__DIR__, 2);
         $code = 'require ' . var_export($root . '/vendor/autoload.php', true) . ';'
-            . ('$database = ' . Database::class . '::inMemory(new Ladybug\Config(connector: "ext"));')
+            . ('$database = ' . Database::class . '::inMemory(new Ladybug\Config(connector: "' . $connector->id() . '"));')
             . '$result = $database->connect()->query("BEGIN TRANSACTION");'
             . '$database->close();'
             . $then;
         // The extension under test is either the one built here or one that php.ini loads.
         $built = $root . '/ext/modules/ladybug.so';
-        $load = is_file($built) ? ['-d', "extension={$built}"] : [];
+        $load = $connector instanceof ExtConnector && is_file($built) ? ['-d', "extension={$built}"] : [];
 
         $process = proc_open([PHP_BINARY, ...$load, '-r', $code], [1 => ['pipe', 'w']], $pipes);
         self::assertIsResource($process);

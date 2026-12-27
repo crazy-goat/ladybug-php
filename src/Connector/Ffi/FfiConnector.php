@@ -107,10 +107,8 @@ final readonly class FfiConnector implements Connector
     public function closeDatabase(Handle $database): void
     {
         $handle = $this->handle($database, 'database');
-        $data = $handle->data();
-        if ($handle->markClosed()) {
-            $this->ffi->lbug_database_destroy(\FFI::addr($data));
-        }
+        $handle->data(); // refuses a second close
+        $this->close($handle);
     }
 
     // -- connection -------------------------------------------------------------------
@@ -129,20 +127,7 @@ final readonly class FfiConnector implements Connector
 
     public function closeConnection(Handle $connection): void
     {
-        $handle = $this->handle($connection, 'connection');
-        // A deliberate leak: unlike results and statements, liblbug's connection destructor
-        // uses the database (it rolls back an open transaction), so after closeDatabase()
-        // destroying it can be a use-after-free. Database::close() closes connections first.
-        if (!$handle->isOpen()) {
-            $handle->markClosed();
-
-            return;
-        }
-
-        $data = $handle->data();
-        if ($handle->markClosed()) {
-            $this->ffi->lbug_connection_destroy(\FFI::addr($data));
-        }
+        $this->close($this->handle($connection, 'connection'));
     }
 
     public function setMaxThreads(Handle $connection, int $threads): void
@@ -220,15 +205,18 @@ final readonly class FfiConnector implements Connector
 
     public function closeStatement(Handle $statement): void
     {
-        // Safe after the connection and the database: a statement owns all of its memory.
-        $data = $this->handle($statement, 'statement')->release();
-        if ($data instanceof CData) {
-            $this->ffi->lbug_prepared_statement_destroy(\FFI::addr($data));
-        }
+        $this->close($this->handle($statement, 'statement'));
     }
 
     private function bind(FfiHandle $statement, string $name, mixed $value): void
     {
+        // format() and __toString() are userland and may close a handle: call them before data().
+        if ($value instanceof \DateTimeInterface) {
+            $value = $value->format('Y-m-d H:i:s.u');
+        } elseif ($value instanceof \Stringable) {
+            $value = (string) $value;
+        }
+
         $address = \FFI::addr($statement->data());
 
         $state = match (true) {
@@ -237,12 +225,6 @@ final readonly class FfiConnector implements Connector
             \is_int($value) => $this->ffi->lbug_prepared_statement_bind_int64($address, $name, $value),
             \is_float($value) => $this->ffi->lbug_prepared_statement_bind_double($address, $name, $value),
             \is_string($value) => $this->ffi->lbug_prepared_statement_bind_string($address, $name, $value),
-            $value instanceof \DateTimeInterface => $this->ffi->lbug_prepared_statement_bind_string(
-                $address,
-                $name,
-                $value->format('Y-m-d H:i:s.u'),
-            ),
-            $value instanceof \Stringable => $this->ffi->lbug_prepared_statement_bind_string($address, $name, (string) $value),
             default => throw new QueryException(\sprintf(
                 'Cannot bind $%s: %s is not supported. Use scalars, null, DateTimeInterface, Stringable, or pass a Cypher literal.',
                 $name,
@@ -332,6 +314,9 @@ final readonly class FfiConnector implements Connector
             throw new QueryException('Failed to read the next row from the query result.');
         }
 
+        // Converting a value can run PHP code (an autoloader, an error handler, a destructor) that
+        // closes a handle, so nothing is destroyed until the row is read.
+        ++FfiHandle::$reading;
         try {
             // liblbug builds the tuple's values from the column types, so they cannot differ
             // from row to row and need to be asked for only once.
@@ -353,6 +338,11 @@ final readonly class FfiConnector implements Connector
             return $row;
         } finally {
             $this->ffi->lbug_flat_tuple_destroy(\FFI::addr($tuple));
+            if (--FfiHandle::$reading === 0 && FfiHandle::$deferred !== []) {
+                while (($closed = array_shift(FfiHandle::$deferred)) instanceof FfiHandle) {
+                    $this->destroy($closed);
+                }
+            }
         }
     }
 
@@ -376,7 +366,10 @@ final readonly class FfiConnector implements Connector
             throw new QueryException('Failed to advance to the next result in the statement chain.');
         }
 
-        return $this->checkedResult($next, $handle->parent(), null);
+        $connection = $handle->parent();
+        \assert($connection instanceof FfiHandle);
+
+        return $this->checkedResult($next, $connection, null);
     }
 
     public function summary(Handle $result): array
@@ -399,22 +392,64 @@ final readonly class FfiConnector implements Connector
 
     public function closeResult(Handle $result): void
     {
-        // Safe after the connection and the database: liblbug's result destructor checks
-        // whether the database is gone and then leaves its buffers alone.
-        $data = $this->handle($result, 'result')->release();
-        if ($data instanceof CData) {
-            $this->ffi->lbug_query_result_destroy(\FFI::addr($data));
-        }
+        $this->close($this->handle($result, 'result'));
     }
 
     // -- internals --------------------------------------------------------------------
+
+    /**
+     * Closes a handle and frees its native memory, after that of its live children: liblbug
+     * crashes when a result or a connection is destroyed after its database. The same order as
+     * the node tree of the extension.
+     */
+    private function close(FfiHandle $handle): void
+    {
+        if (!$handle->markClosed()) {
+            return;
+        }
+
+        // After a fatal error the fetch() that reads never continues.
+        if (FfiHandle::$reading > 0 && !$this->afterFatalError()) {
+            FfiHandle::$deferred[] = $handle;
+
+            return;
+        }
+
+        $this->destroy($handle);
+    }
+
+    private function destroy(FfiHandle $handle): void
+    {
+        foreach ($handle->children() as $child) {
+            $this->destroy($child);
+        }
+
+        $data = $handle->takeForDestroy();
+        if (!$data instanceof CData) {
+            return;
+        }
+
+        match ($handle->kind()) {
+            'database' => $this->ffi->lbug_database_destroy(\FFI::addr($data)),
+            'connection' => $this->ffi->lbug_connection_destroy(\FFI::addr($data)),
+            'statement' => $this->ffi->lbug_prepared_statement_destroy(\FFI::addr($data)),
+            default => $this->ffi->lbug_query_result_destroy(\FFI::addr($data)),
+        };
+    }
+
+    private function afterFatalError(): bool
+    {
+        $fatal = \E_ERROR | \E_CORE_ERROR | \E_COMPILE_ERROR | \E_USER_ERROR | \E_RECOVERABLE_ERROR;
+
+        return ((error_get_last()['type'] ?? 0) & $fatal) !== 0;
+    }
 
     /**
      * Turns a freshly produced lbug_query_result into a handle, converting a failed
      * result into a QueryException and freeing it before the throw.
      */
     /** @param array<array-key, mixed> $parameters */
-    private function checkedResult(CData $result, ?Handle $parent, ?string $cypher, array $parameters = []): FfiHandle
+    private function checkedResult(CData $result, ?FfiHandle $parent, ?string $cypher, array $parameters = []): FfiHandle
     {
         if (!$this->ffi->lbug_query_result_is_success(\FFI::addr($result))) {
             $message = $this->takeString($this->ffi->lbug_query_result_get_error_message(\FFI::addr($result)));

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Ladybug\Tests\Integration;
 
 use Ladybug\QueryResult;
+use Ladybug\Type\Node;
+use Ladybug\Type\Rel;
 use PHPUnit\Framework\Attributes\CoversClass;
 
 #[CoversClass(QueryResult::class)]
@@ -101,13 +103,13 @@ final class ResultApiTest extends IntegrationTestCase
         $row = $this->connection->query(
             "RETURN [[1, 2, 3], [4], [], [5, 6]] AS lists, "
             . "[{a: [1, 2], b: 'x'}, {a: [3], b: 'y'}] AS structs, "
-            . "map(['k', 'l'], [[1, 2, 3], [4]]) AS m",
+            . "map(['k', 'l'], [[1], [2, 3]]) AS m",
         )->fetchNumeric();
 
         self::assertSame([
             [[1, 2, 3], [4], [], [5, 6]],
             [['a' => [1, 2], 'b' => 'x'], ['a' => [3], 'b' => 'y']],
-            ['k' => [1, 2, 3], 'l' => [4]],
+            ['k' => [1], 'l' => [2, 3]],
         ], $row);
     }
 
@@ -129,5 +131,30 @@ final class ResultApiTest extends IntegrationTestCase
                 $row,
             );
         }
+    }
+
+    /** A one-element list ahead of further properties: its size must not end the property loop. */
+    public function testAShortListPropertyDoesNotTruncateNodeProperties(): void
+    {
+        $this->connection->run('CREATE NODE TABLE Tagged(id INT64, tags INT64[], a INT64, b INT64, PRIMARY KEY(id))');
+        $this->connection->run('CREATE (:Tagged {id: 1, tags: [2], a: 3, b: 4})');
+
+        $node = $this->connection->query('MATCH (t:Tagged) RETURN t')->fetchOne();
+
+        self::assertInstanceOf(Node::class, $node);
+        self::assertSame(['id' => 1, 'tags' => [2], 'a' => 3, 'b' => 4], $node->properties);
+    }
+
+    public function testAShortListPropertyDoesNotTruncateRelProperties(): void
+    {
+        $this->connection->run('CREATE REL TABLE Tagged(FROM Person TO Person, tags INT64[], a INT64, b INT64)');
+        $this->connection->run(
+            "MATCH (x:Person {name: 'Ada'}), (y:Person {name: 'Piotr'}) CREATE (x)-[:Tagged {tags: [2], a: 3, b: 4}]->(y)",
+        );
+
+        $rel = $this->connection->query('MATCH ()-[t:Tagged]->() RETURN t')->fetchOne();
+
+        self::assertInstanceOf(Rel::class, $rel);
+        self::assertSame(['tags' => [2], 'a' => 3, 'b' => 4], $rel->properties);
     }
 }

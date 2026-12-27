@@ -257,12 +257,39 @@ $connection->query($cypher, $parameters);  // → QueryResult
 $connection->run($cypher, $parameters);    // → int rows, result freed immediately
 $connection->queryMultiple('…; …; …');     // → list<QueryResult>
 $connection->prepare($cypher);             // → PreparedStatement (cached, LRU of 64)
-$connection->transaction(fn () => …);      // commit on return, rollback on throw
+$connection->transaction(fn () => …);      // commit on return, rollback on throw or query error
 $connection->setMaxThreads(4)->setQueryTimeout(30_000);
 $connection->interrupt();
 ```
 
 A negative value for `setMaxThreads()` or `setQueryTimeout()` throws a `ConnectorException`.
+
+### Transactions
+
+`transaction()` sends `BEGIN TRANSACTION`, calls your function, and sends `COMMIT`. When the
+function throws, it sends `ROLLBACK` and rethrows.
+
+liblbug rolls a transaction back on a binder or runtime error. So one query error fails the
+whole `transaction()`, also when your function catches it:
+
+- Every later `query()`, `run()`, `queryMultiple()` and statement `execute()` on this
+  connection throws a `QueryException`: `This transaction failed. Nothing else can run on this
+  connection until transaction() ends.`
+- `copyInto()` with rows to copy throws the same exception. With no rows it returns 0. It can
+  refuse a bad row or name with `InvalidArgumentException` or `TypeException` first. In each case
+  it writes nothing.
+- When the function then returns normally, `transaction()` rolls back and throws that same
+  `QueryException`.
+- `getPrevious()` of the exception is the first query error.
+
+This applies to every `QueryException` that `prepare()` or the execution of a query raises, also
+to a parser error, after which liblbug itself does not roll back. It does not apply to an
+`InvalidArgumentException` or `TypeException` for a value that was refused before liblbug ran
+anything, or to an error on another connection.
+
+The protection covers `transaction()` only. After a manual `BEGIN TRANSACTION`, a failed query
+can roll the transaction back, and later writes are then committed one by one. For the same
+reason, do not send `BEGIN`, `COMMIT` or `ROLLBACK` inside `transaction()`.
 
 `query()` without parameters uses liblbug's direct path; with parameters it prepares and
 caches the statement, so a loop over bound values re-plans nothing. Each execution sees only

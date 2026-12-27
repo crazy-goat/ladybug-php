@@ -46,8 +46,8 @@ make ext                   # build ext/modules/ladybug.so
 make test-ext              # integration suite on the extension
 make ext-test              # the extension's own .phpt tests
 make test-both             # both backends
-make ext-asan && make test-asan   # AddressSanitizer build (see CONTRIBUTING.md)
-make docker-test           # the whole suite on Linux, from a macOS workstation
+make ext-asan && make test-asan   # AddressSanitizer build, skips .phpt (see CONTRIBUTING.md)
+make docker-test           # unit, both integration runs and .phpt on Linux, from a macOS workstation
 ```
 
 Required tools for `bin/lint.sh`: `clang-format` 23 (CI pins `clang-format==23.1.2`),

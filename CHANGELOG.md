@@ -35,6 +35,8 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- The extension accepts integer parameter keys like the FFI connector, so `$0` and `$1` can be
+  bound. It used to throw a `QueryException`. (#4)
 - A `QueryException` from a failed prepared-statement execution (and so from `Connection::query()`
   with parameters) or from a later statement of `queryMultiple()` now carries the Cypher text, on both connectors. It was `null`. (#134)
 - `tools/fetch-liblbug.sh` verifies the archive against a pinned SHA-256 before unpacking it, and

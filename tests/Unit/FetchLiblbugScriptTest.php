@@ -25,6 +25,7 @@ final class FetchLiblbugScriptTest extends TestCase
                 esac
                 ;;
             curl)
+                [ -z "${MOCK_CURL_FAIL:-}" ] || exit 22
                 while [ "$#" -gt 0 ]; do
                     if [ "$1" = '-o' ]; then
                         : > "$2"
@@ -35,7 +36,7 @@ final class FetchLiblbugScriptTest extends TestCase
                 exit 2
                 ;;
             sha256sum)
-                printf '%s  %s\n' "$LIBLBUG_SHA256" "$1"
+                printf '%s  %s\n' "${MOCK_SHA256:-$LIBLBUG_SHA256}" "$1"
                 ;;
             tar)
                 case "$1" in
@@ -143,9 +144,13 @@ final class FetchLiblbugScriptTest extends TestCase
             $this->fetch($directory, $environment, '0.24.1', '--static');
             touch($directory . '/lib/lbug.hpp');
             touch($directory . '/lib/other.txt');
-            [$exitCode, , $stderr] = $this->fetch($directory, $environment, '9.9.9');
+            [$exitCode, $stdout, $stderr] = $this->fetch($directory, $environment, '9.9.9');
 
             self::assertSame(0, $exitCode, $stderr);
+            self::assertStringContainsString(
+                "Removing from {$directory}/lib, because it holds version 0.24.1: lbug.h lbug.hpp liblbug.a\n",
+                $stdout,
+            );
             self::assertFileDoesNotExist($directory . '/lib/liblbug.a');
             self::assertFileDoesNotExist($directory . '/lib/lbug.hpp');
             self::assertFileExists($directory . '/lib/liblbug.so');
@@ -158,10 +163,58 @@ final class FetchLiblbugScriptTest extends TestCase
         $this->inSandbox(function (string $directory, array $environment): void {
             mkdir($directory . '/lib');
             touch($directory . '/lib/liblbug.a');
-            [$exitCode, , $stderr] = $this->fetch($directory, $environment, '0.24.1');
+            [$exitCode, $stdout, $stderr] = $this->fetch($directory, $environment, '0.24.1');
 
             self::assertSame(0, $exitCode, $stderr);
+            self::assertStringContainsString('because it records no version: liblbug.a', $stdout);
             self::assertFileDoesNotExist($directory . '/lib/liblbug.a');
+        });
+    }
+
+    #[TestWith(['.liblbug-version'])]
+    #[TestWith(['liblbug-backup'])]
+    public function testADirectoryInTheWayStopsBeforeAnyChange(string $name): void
+    {
+        $this->inSandbox(function (string $directory, array $environment) use ($name): void {
+            mkdir($directory . '/lib/' . $name, 0o777, true);
+            touch($directory . '/lib/lbug.h');
+            touch($directory . '/lib/liblbug.a');
+            [$exitCode, , $stderr] = $this->fetch($directory, $environment, '0.24.1');
+
+            self::assertSame(1, $exitCode);
+            self::assertStringContainsString("{$directory}/lib/{$name} is a directory", $stderr);
+            self::assertFileExists($directory . '/lib/lbug.h');
+            self::assertFileExists($directory . '/lib/liblbug.a');
+            self::assertFileDoesNotExist($directory . '/lib/liblbug.so');
+        });
+    }
+
+    public function testAFailedMoveLeavesNoStamp(): void
+    {
+        $this->inSandbox(function (string $directory, array $environment): void {
+            $this->fetch($directory, $environment, '0.24.1');
+            file_put_contents($directory . '/bin/mv', "#!/bin/sh\nexit 1\n");
+            chmod($directory . '/bin/mv', 0o755);
+            [$exitCode, $stdout] = $this->fetch($directory, $environment, '0.24.1', '--static');
+
+            self::assertNotSame(0, $exitCode, $stdout);
+            self::assertStringNotContainsString('Unpacked into', $stdout);
+            self::assertFileDoesNotExist($directory . '/lib/.liblbug-version');
+        });
+    }
+
+    #[TestWith(['MOCK_CURL_FAIL'])]
+    #[TestWith(['MOCK_SHA256'])]
+    public function testAFailedDownloadOrChecksumKeepsTheOldFiles(string $failure): void
+    {
+        $this->inSandbox(function (string $directory, array $environment) use ($failure): void {
+            $this->fetch($directory, $environment, '0.24.1');
+            [$exitCode] = $this->fetch($directory, [...$environment, $failure => 'wrong'], '9.9.9');
+
+            self::assertNotSame(0, $exitCode);
+            self::assertFileExists($directory . '/lib/lbug.h');
+            self::assertFileExists($directory . '/lib/liblbug.so');
+            self::assertSame("0.24.1\n", file_get_contents($directory . '/lib/.liblbug-version'));
         });
     }
 

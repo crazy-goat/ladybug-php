@@ -173,8 +173,17 @@ for liblbug, in this order: `..`, `../lib` (both relative to the extension sourc
 
 [`tools/fetch-liblbug.sh`](tools/fetch-liblbug.sh) downloads the shared library for your
 platform, checks it against a pinned SHA-256 and unpacks it into `lib/` next to this package.
-The shared library and the static archive (`--static`) of one version can be there together. When
-you fetch another version, the script first removes the old `lbug.h*` and `liblbug*` files:
+The shared library and the static archive (`--static`) of one version can be there together. The
+script records that version in `lib/.liblbug-version`.
+
+The script removes every `lbug.h*` and `liblbug*` file in `lib/` first, in these two cases:
+
+- the record names another version
+- there is no record, for example after an older script or when you put files there by hand
+
+This also applies to your own build of liblbug. It applies when `lib/` is a symlink, and to `./lib`
+of the current directory when you pipe the script into bash. The script prints the names of the
+files that it removes.
 
 ```bash
 bash tools/fetch-liblbug.sh 0.24.1   # Composer install: vendor/crazy-goat/ladybug-php/tools/...

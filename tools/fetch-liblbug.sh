@@ -133,12 +133,39 @@ if [[ -n "$(find "${WORK}/extract" ! -type f ! -type l ! -type d -print -quit)" 
 fi
 
 mkdir -p "$TARGET"
-# Never leave the header of one version beside the library of another.
 STAMP="${TARGET}/.liblbug-version"
+# Look before the first removal: rm would stop half-way at a directory, and mv would move into it.
+for path in "$STAMP" "$TARGET"/lbug.h* "$TARGET"/liblbug*; do
+    if [[ -d "$path" ]]; then
+        echo "${path} is a directory. Move it away and run again; nothing was changed." >&2
+        exit 1
+    fi
+done
+
+# Never leave the header of one version beside the library of another.
 if [[ ! -f "$STAMP" || "$(cat "$STAMP")" != "$VERSION" ]]; then
-    rm -f -- "$STAMP" "$TARGET"/lbug.h* "$TARGET"/liblbug*
+    old=""
+    for path in "$TARGET"/lbug.h* "$TARGET"/liblbug*; do
+        if [[ -e "$path" || -L "$path" ]]; then
+            old="${old} ${path##*/}"
+        fi
+    done
+    if [[ -n "$old" ]]; then
+        reason="it records no version"
+        if [[ -f "$STAMP" ]]; then
+            reason="it holds version $(cat "$STAMP")"
+        fi
+        echo "Removing from ${TARGET}, because ${reason}:${old}"
+        rm -f -- "$TARGET"/lbug.h* "$TARGET"/liblbug*
+    fi
 fi
-find "${WORK}/extract" -mindepth 1 -maxdepth 1 -exec mv -f {} "$TARGET"/ \;
+
+# The stamp comes back only after every file has arrived. A loop, because find -exec loses the
+# exit status of mv.
+rm -f -- "$STAMP"
+while IFS= read -r -d '' path; do
+    mv -f "$path" "$TARGET"/
+done < <(find "${WORK}/extract" -mindepth 1 -maxdepth 1 -print0)
 echo "$VERSION" > "$STAMP"
 
 echo "Unpacked into ${TARGET}:"

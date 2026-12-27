@@ -33,10 +33,15 @@ requirement the package refuses to run without — see
   `ConnectorException`. Remove the path if you want the extension. (#189)
 - In a selection failure message, a backend that was tried and failed now shows `[skip]` with its
   error. (#189)
+- `copyInto()` stores an empty string (or an empty `Stringable`) in a `STRING` column. For a
+  column of another type it still throws `TypeException`, now with the row and column, because
+  liblbug would store `NULL`. (#170)
 - The error messages for an unsupported value in `copyInto()` and in a bound parameter now name
   `Stringable`. (#50)
 - The README, the `./configure --help` text and the `ladybug-ext` package description now give
   all default liblbug search directories. (#47)
+- `copyInto()` with `columns: []` now means the same as no `columns:`, so keyed rows are stored
+  by name. Before, they were stored by position, whatever the keys said. (#54)
 
 ### Fixed
 
@@ -44,6 +49,14 @@ requirement the package refuses to run without — see
   liblbug file next to one that it sees as loaded, for example the one of a dynamically linked
   extension. This holds for a path from `libraryPath`, `LADYBUG_LIBRARY` or the default search.
   Before, such a process could segfault, for example on a query or on `INSTALL`. (#189)
+- `copyInto()` checks the shape of every row against the first one, also with `columns:`. A
+  batch that mixed keyed and positional rows could store values in the wrong columns; it now
+  throws `InvalidArgumentException` with the row number, as does a positional row with another
+  number of values. (#54)
+- `copyInto()` reads the table's columns once per call and refuses, before `COPY`, an unknown
+  column, a name in another letter case (liblbug stored `NULL`), a row width that does not fit
+  the table (liblbug ignored one extra empty value) and a row that is a single `null` or a row
+  with no value (liblbug skipped it). Unknown names and wrong widths now throw `InvalidArgumentException`. (#54)
 - Publishing the `ladybug-ext` mirror now pushes `main` and the tag atomically, can be run again,
   never moves a published tag, and leaves `main` alone for a release older than the newest. (#55)
 - Both connectors no longer lose one microsecond on some `INTERVAL` fractions. Before, for example,

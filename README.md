@@ -273,15 +273,27 @@ Rows may be associative (the first row's keys name the columns) or lists (the ta
 order; for a REL table, the FROM and TO primary keys first). An `iterable` is enough — a
 generator never has to be materialised.
 
-Strings are read back as you passed them, including whitespace, tabs and quotes. Three limits
-remain:
+Every row must have the shape of the first one: keyed rows the same columns, positional rows the
+same number of values. A row that mixes names and positions is refused.
 
-- **An empty string is refused.** `copyInto()` throws instead of copying `''`. Pass `null` if
-  that is what you mean, or insert that row with `CREATE`.
+`copyInto()` also reads the table's columns, one extra query per call, and refuses before `COPY`:
+
+- a column name that the table does not have, or has in another letter case;
+- a row with another number of values than one per column. Without `columns:` this is every
+  column that is not `SERIAL`. A REL row has the two keys first, so it cannot be keyed.
+
+Strings are read back as you passed them, including whitespace, tabs, quotes and the empty
+string; `null` stays `NULL`. Some limits remain:
+
+- **An empty string needs a `STRING` column.** In any other type liblbug would store `NULL`, so
+  `copyInto()` throws. Pass `null` if that is what you mean, or insert that row with `CREATE`.
+- **A row that is only one `null` is refused.** liblbug skips the empty line.
+- **List, struct and map columns take text.** An empty element in that text, such as `[a,,]`,
+  is `NULL`.
 - **A string with a NUL byte is refused.** liblbug cuts a string at the NUL when it returns it.
 - **Only scalars, `null`, `DateTimeInterface` and `Stringable`.** `copyInto()` copies a
-  `Stringable` object as its string. Lists, structs and maps have no CSV spelling; use `CREATE`
-  with parameters for those.
+  `Stringable` object as its string. PHP arrays have no CSV spelling and are refused; use `CREATE`
+  with parameters for lists, structs and maps.
 
 ### QueryResult
 

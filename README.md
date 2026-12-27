@@ -495,6 +495,14 @@ Set `LADYBUG_ALLOW_ANY_LIBRARY=1` to downgrade the failure to a warning. That is
 a newer liblbug during development — in production a layout mismatch is memory corruption,
 not an error you can catch.
 
+While the override is in effect (the variable is set *and* the library is unsupported), the
+warning says `LADYBUG_ALLOW_ANY_LIBRARY is in effect`, so you can search your logs for it:
+
+- FFI raises one `E_USER_WARNING` per process (under PHP-FPM, one per request that opens a
+  database). Your `error_reporting` and error handler apply to it.
+- The extension raises one `E_CORE_WARNING` when the module starts. Under PHP-FPM, look in
+  the log of the master process start, not in the request logs.
+
 ### Which liblbug works with which release
 
 | ladybug-php | liblbug | notes |

@@ -1104,13 +1104,16 @@ PHP_MINIT_FUNCTION(ladybug)
     if (!ladybug_liblbug_supported(liblbug_version)) {
         bool overridden = ladybug_version_check_overridden();
 
+        /* MINIT runs once per process, so this is reported once. */
         zend_error(
             E_CORE_WARNING,
-            "ladybug: liblbug %s is not supported by this extension, which needs %s.x "
+            "ladybug: %s%sliblbug %s is not supported by this extension, which needs %s.x "
             "(built against %s). liblbug changes struct layouts between minor releases, so "
             "continuing would risk wrong results or a crash rather than an error. Rebuild "
             "the extension against a supported liblbug, or set %s=1 to load anyway at your "
             "own risk.",
+            overridden ? LADYBUG_ALLOW_ANY_LIBRARY_ENV : "",
+            overridden ? " is in effect, the version check is overridden: " : "",
             liblbug_version != NULL ? liblbug_version : "(unreadable)",
             LADYBUG_LIBLBUG_SERIES,
             LADYBUG_LIBLBUG_VERIFIED,

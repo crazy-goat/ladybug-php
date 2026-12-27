@@ -41,6 +41,8 @@ final class LibraryVersion
      */
     public const OVERRIDE_ENV = 'LADYBUG_ALLOW_ANY_LIBRARY';
 
+    private static bool $overrideReported = false;
+
     /**
      * The major.minor part of a version string, ignoring any suffix such as
      * "0.20.0-rc.1" or trailing build metadata.
@@ -77,13 +79,15 @@ final class LibraryVersion
 
         $message = self::message($runtime, $connector);
 
-        if (self::overridden()) {
-            trigger_error($message, E_USER_WARNING);
-
-            return;
+        if (!self::overridden()) {
+            throw new IncompatibleLibraryException($message);
         }
 
-        throw new IncompatibleLibraryException($message);
+        // Once per process (under PHP-FPM statics live for one request, so once per request).
+        if (!self::$overrideReported) {
+            self::$overrideReported = true;
+            trigger_error(self::OVERRIDE_ENV . ' is in effect, the version check is overridden: ' . $message, E_USER_WARNING);
+        }
     }
 
     public static function message(string $runtime, string $connector): string

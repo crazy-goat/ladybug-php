@@ -11,6 +11,8 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-27
+
 Supports liblbug 0.24.x. liblbug 0.19.x is refused.
 
 ### Security
@@ -94,7 +96,8 @@ Supports liblbug 0.24.x. liblbug 0.19.x is refused.
   `ConnectorException` on both connectors. The FFI connector passed it to liblbug as a huge
   unsigned number and accepted it. A negative `bufferPoolSize`, `maxThreads`, `maxDbSize` or
   `checkpointThreshold` in `Config` now raises an `InvalidArgumentException`; both connectors
-  wrapped it the same way. (#25)
+  wrapped it the same way. `checkpointThreshold: -1` was accepted before; use
+  `autoCheckpoint: false` instead. (#25)
 - The FFI connector no longer needs `ext-bcmath` to read `INT128`. Without it, every negative
   value (even `-1`) and every value of 2^64 or more threw `TypeException`, while the extension
   returned the number. Both connectors now return the same numeric string with no bcmath, and
@@ -469,7 +472,8 @@ First release. Two backends behind one API, held to the same integration suite.
 - PHP 8.2-8.5 on Linux and macOS in CI, integration suite once per backend, plus a
   static-linkage job.
 
-[Unreleased]: https://github.com/crazy-goat/ladybug-php/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/crazy-goat/ladybug-php/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/crazy-goat/ladybug-php/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/crazy-goat/ladybug-php/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/crazy-goat/ladybug-php/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/crazy-goat/ladybug-php/compare/v0.3.1...v0.4.0

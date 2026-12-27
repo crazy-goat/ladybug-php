@@ -158,7 +158,25 @@ mkdir -p lib && tar xzf liblbug.tar.gz -C lib
 `Config::$libraryPath`, or else `LADYBUG_LIBRARY`, names the one library to load: if it
 does not work, the connector fails and tries nothing else. Without either, the search order
 is `lib/` in this package → platform library directories → bare soname (if the dynamic
-loader can open it).
+loader can open it). On macOS the bare soname is not tried when the current directory has a
+file of that name, because the loader can load it from there.
+
+**Trust model.** Loading a library runs its code. Whoever controls one of these controls the
+PHP process:
+
+- `Config::$libraryPath` and `LADYBUG_LIBRARY`
+- `lib/` in this package
+- the platform library directories in the search order, such as `/opt/homebrew/lib` (normally
+  writable without root) and `/usr/local/lib`
+- the loader search path, such as `LD_LIBRARY_PATH`, `DYLD_LIBRARY_PATH` and
+  `DYLD_FALLBACK_LIBRARY_PATH`
+
+Do not build them from untrusted input. In a hardened deployment, give an absolute path to a
+file that only trusted users can write: a relative path, or a bare name that you set
+yourself, can resolve differently from one current directory to another. An absolute path
+does not protect against the loader environment variables. On macOS, `DYLD_LIBRARY_PATH` can
+replace even a full path with a file of the same name, so control the environment of the
+process too.
 
 ## API
 
@@ -456,9 +474,10 @@ identical to `ValueReader`. A few decisions worth knowing:
 - **Userland classes are looked up per request.** `Node`, `Rel` and `InternalId` come from
   the Composer autoloader, so their class entries are only valid within one request; they are
   resolved lazily and cached in module globals that `RINIT` clears.
-- **Temporal values are built from a formatted string with a `UTC` suffix**, not from a Unix
-  timestamp: `@0`-style construction produces a `+00:00` zone whose `getName()` is `+00:00`,
-  and the FFI connector reports `UTC`. Backend parity beats the shorter code.
+- **Temporal values are clones of one `UTC` epoch object** with the date and time fields set
+  from the epoch seconds, so no date string is parsed and years beyond 9999 work. The epoch
+  object is built from a string with a `UTC` suffix: `@0`-style construction produces a
+  `+00:00` zone whose `getName()` is `+00:00`, and the FFI connector reports `UTC`.
 - **INT128 is assembled by repeated division**, on a `__int128` here and on 32-bit limbs in
   `ValueReader`, so neither connector needs bcmath.
 - **The extension throws `Ladybug\Ext\{Exception,DatabaseError,QueryError}`** and knows
@@ -571,8 +590,10 @@ liblbug moved off the machine entirely.
 Not done yet:
 
 - Arrow and bulk-copy ingestion (`lbug_connection_create_arrow_table` and friends)
-- user-defined functions (`create_function` in the Python client) and `AsyncConnection`
-- Windows — see [Platforms](#platforms) for what that means exactly
+
+Out of scope, deliberately: user-defined functions (`create_function` in the Python client),
+`AsyncConnection` and Windows. [CONTRIBUTING.md](CONTRIBUTING.md#scope) gives the reasons, and
+[Platforms](#platforms) says what the Windows case means exactly.
 
 ## What counts as public API
 

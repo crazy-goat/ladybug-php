@@ -73,7 +73,9 @@ export USE_ZEND_ALLOC=0
 # Leak detection is deliberately off: the host PHP is not instrumented, so its own startup
 # allocations are reported as leaks and drown out ours. Leaks are covered separately, by
 # the RSS growth test in the integration suite.
-export ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0:verify_asan_link_order=0:exitcode=1:print_summary=1}"
+# strip_env=0 keeps the runtime preloaded in the PHP processes that tests start; by default
+# the macOS runtime removes itself from the environment, and they cannot load the extension.
+export ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0:verify_asan_link_order=0:exitcode=1:print_summary=1:strip_env=0}"
 
 # PHP dlopens opcache with RTLD_DEEPBIND, which the sanitizer runtime refuses to run
 # alongside — it aborts before the first test. Nothing here can unload a zend_extension, so

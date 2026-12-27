@@ -102,7 +102,8 @@ Out of scope, deliberately:
 - **Windows.** The FFI connector looks for `lbug_shared.dll`, but nothing has ever been run
   there and there is no `config.w32`. Not "PRs welcome" — it needs someone who can own the
   platform, including CI.
-- **`AsyncConnection` and user-defined functions.** liblbug exposes them, but PHP has no
+- **`AsyncConnection` and user-defined functions.** The Python client has both, but the C API
+  in `lbug.h`, which this package binds, has no entry point for either. PHP also has no
   threading model that gives them a sensible shape, and a bad shape in a 1.0 API is worse
   than an absent feature.
 

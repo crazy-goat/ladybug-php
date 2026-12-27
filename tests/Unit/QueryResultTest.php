@@ -10,6 +10,7 @@ use Ladybug\Tests\Fake\FakeConnector;
 use Ladybug\Tests\Fake\FakeHandle;
 use Ladybug\Type\DataType;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -185,6 +186,65 @@ final class QueryResultTest extends TestCase
         $this->expectException(QueryException::class);
         $this->expectExceptionMessageMatches('/closed/');
         $result->fetchOne();
+    }
+
+    /**
+     * The head of a chain owns the C-side memory of the others, so whatever the close order,
+     * each link is released exactly once and the head last.
+     *
+     * @param list<int> $order
+     */
+    #[DataProvider('closeOrders')]
+    public function testEveryResultOfAChainIsReleasedOnceAndTheHeadLast(array $order): void
+    {
+        $this->connector->nextResultSets = 2;
+        $head = $this->resultOf([]);
+        $middle = $head->nextResultSet();
+        self::assertNotNull($middle);
+        $tail = $middle->nextResultSet();
+        self::assertNotNull($tail);
+        $chain = [$head, $middle, $tail];
+        $handles = array_map(
+            static fn(QueryResult $link): mixed => (new \ReflectionProperty($link, 'handle'))->getValue($link),
+            $chain,
+        );
+        unset($head, $middle, $tail);
+
+        foreach ($order as $link) {
+            $chain[$link]->close();
+        }
+        unset($chain);
+        gc_collect_cycles();
+
+        $released = $this->connector->closedResults;
+        self::assertEqualsCanonicalizing(array_map(spl_object_id(...), $handles), array_map(spl_object_id(...), $released));
+        self::assertSame($handles[0], $released[2]);
+    }
+
+    /** @return iterable<string, array{list<int>}> */
+    public static function closeOrders(): iterable
+    {
+        yield 'head first' => [[0, 1, 2]];
+        yield 'tail first' => [[2, 1, 0]];
+        yield 'middle first' => [[1, 0, 2]];
+        yield 'only unset' => [[]];
+    }
+
+    /** A link per statement of a script: destroying the chain must not recurse per link. */
+    public function testALongChainCanBeDroppedWithoutBeingClosed(): void
+    {
+        $links = 100_000;
+        $this->connector->nextResultSets = $links - 1;
+        $chain = [$this->resultOf([])];
+        while (($next = $chain[array_key_last($chain)]->nextResultSet()) instanceof QueryResult) {
+            $chain[] = $next;
+        }
+        unset($next);
+
+        unset($chain);
+
+        self::assertCount($links, $this->connector->closedResults);
+        self::assertCount($links, array_unique(array_map(spl_object_id(...), $this->connector->closedResults)));
     }
 
     public function testTheFailingCypherIsCarriedOnTheException(): void

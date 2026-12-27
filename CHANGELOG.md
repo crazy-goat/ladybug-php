@@ -38,6 +38,10 @@ Supports liblbug 0.24.x. liblbug 0.19.x is refused.
 
 - `INSTALL` of the `json`, `fts` and `vector` extensions works again. liblbug 0.24.1 downloads
   the 0.24.0 extensions. (#157)
+- The `ladybug-ext` README no longer pipes `fetch-liblbug.sh` from the `main` branch into `bash`.
+  It downloads the script of the release tag, so that you can read it before you run it. The
+  manual liblbug install in `README.md` now verifies the archive, and the prebuilt binary example
+  names the current release. (#41)
 - The release check of the static build runs `LOAD` again, and each result that it cannot
   verify creates a CI warning. (#157)
 - `Connection::copyInto()` no longer changes or drops string values without an error. A tab-only

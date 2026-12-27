@@ -16,6 +16,9 @@ requirement the package refuses to run without — see
 - The FFI connector no longer leaks native memory when a result or a prepared statement is
   closed after its connection or database: it now frees the liblbug object, as the extension
   does. (#27)
+- The results of a `queryMultiple()` or `nextResultSet()` chain are now all released, in any
+  close order and also when they are only dropped. Before, the FFI connector leaked the whole
+  chain unless it was closed from the last result to the first. (#27)
 
 ## [0.6.0] - 2026-12-27
 

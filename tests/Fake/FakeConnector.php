@@ -31,6 +31,12 @@ final class FakeConnector implements Connector
     /** @var list<string> */
     public array $columns = ['a'];
 
+    /** How many further result sets nextResultSet() hands out. */
+    public int $nextResultSets = 0;
+
+    /** @var list<Handle> the argument of every closeResult() call, in order */
+    public array $closedResults = [];
+
     private int $cursor = 0;
 
     public function __construct()
@@ -174,7 +180,13 @@ final class FakeConnector implements Connector
 
     public function nextResultSet(Handle $result): ?Handle
     {
-        return null;
+        if ($this->nextResultSets === 0) {
+            return null;
+        }
+
+        --$this->nextResultSets;
+
+        return new FakeHandle('result');
     }
 
     public function summary(Handle $result): array
@@ -185,5 +197,6 @@ final class FakeConnector implements Connector
     public function closeResult(Handle $result): void
     {
         $this->calls[] = 'closeResult';
+        $this->closedResults[] = $result;
     }
 }

@@ -102,6 +102,13 @@ loaded, and nothing else is tried if FFI fails. Together with `connector: 'ext'`
 With the extension loaded, a `libraryPath` puts a second copy of liblbug in the process. Set it
 only if you want that (see [Which one](#which-one)).
 
+On Linux, two different liblbug files in one process segfault, for example on `INSTALL`. So the
+FFI connector refuses the second file with a `ConnectorException`.
+This applies to a dynamically linked extension with a `libraryPath` or `LADYBUG_LIBRARY` that
+names another file than the extension links, and to two FFI paths. Use the same file, remove the
+path, or link the extension statically. The check reads `/proc/self/maps`: where `open_basedir`
+forbids that, there is no check.
+
 When nothing works, the exception lists every backend and the reason it was skipped —
 including every path searched for `liblbug`, which is the usual FFI complaint:
 

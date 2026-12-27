@@ -74,10 +74,12 @@ final class LibraryLocator
                 // unusable we cannot ask: hand the name on, so that loading it reports why.
                 // The macOS loader also looks in the current directory, so a name
                 // we chose ourselves must not pick up a file that happens to lie there (#43).
-                // open_basedir can hide that directory, and then is_file() cannot see the file:
-                // skip the name whenever we cannot look.
+                // List the directory instead of asking about the file: under open_basedir
+                // is_file() is false for a symlink that points outside it. Without case,
+                // as on APFS. Skip the name whenever we cannot look.
                 $plantable = PHP_OS_FAMILY === 'Darwin' && ($explicit ?? '') === '' && (string) getenv('LADYBUG_LIBRARY') === ''
-                    && (($cwd = getcwd()) === false || !@is_dir($cwd) || is_file($path));
+                    && (($cwd = getcwd()) === false || ($names = @scandir($cwd)) === false
+                        || preg_grep('/^' . preg_quote($path, '/') . '$/i', $names) !== []);
                 if (!$plantable && (!FfiConnector::ffiIsUsable() || LibraryLoader::canLoad($path))) {
                     return $path;
                 }
@@ -97,6 +99,13 @@ final class LibraryLocator
     {
         $path = self::find($explicit);
         if ($path === null) {
+            // A bare name that find() could not probe: say that, not "not found".
+            $name = self::candidates($explicit)[0];
+            $refusal = str_contains($name, '/') || !FfiConnector::ffiIsUsable() ? null : LibraryLoader::refusal($name);
+            if ($refusal !== null) {
+                throw new ConnectorException($refusal);
+            }
+
             throw new ConnectorException(
                 "Could not locate liblbug. Set LADYBUG_LIBRARY, or pass libraryPath in Config. Tried:\n  "
                 . implode("\n  ", self::candidates($explicit)),

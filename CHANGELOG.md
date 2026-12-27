@@ -19,7 +19,7 @@ requirement the package refuses to run without — see
 ### Changed
 
 - A non-empty `Config::$libraryPath` now selects the FFI connector, also when the extension is
-  loaded. Before, the extension ignored the path. If the path does not work, nothing else is tried.
+  loaded or a registered custom connector has a higher priority. Before, they ignored the path. If the path does not work, nothing else is tried.
   A path together with `connector: 'ext'` or `LADYBUG_CONNECTOR=ext` is now a
   `ConnectorException`. Remove the path if you want the extension. (#189)
 - In a selection failure message, a backend that was tried and failed now shows `[skip]` with its
@@ -32,6 +32,9 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- On Linux, the FFI connector now refuses, with a `ConnectorException`, a second and different
+  liblbug file in one process, for example next to the one that a dynamically linked extension
+  loaded. Before, such a process could segfault, for example on a query or on `INSTALL`. (#189)
 - `FfiConnector::ffiIsUsable()` and `isAvailable()` now return false in a web SAPI where
   `ffi.enable=preload` forbids FFI because `opcache.preload` does not contain this library. Before,
   any non-empty `opcache.preload` made them return true, and opening the database then failed. (#154)

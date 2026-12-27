@@ -7,6 +7,7 @@ namespace Ladybug\Connector;
 use Ladybug\Config;
 use Ladybug\Connector\Ext\ExtConnector;
 use Ladybug\Connector\Ffi\FfiConnector;
+use Ladybug\Connector\Ffi\LibraryLoader;
 use Ladybug\Connector\Ffi\LibraryLocator;
 use Ladybug\Exception\ConnectorException;
 
@@ -128,7 +129,8 @@ final class ConnectorFactory
             $failure ??= "Connector \"{$id}\" was requested explicitly but is not usable";
 
             throw new ConnectorException(
-                "{$failure}: {$e->getMessage()}\n" . self::diagnosticsText($config, [$id => $e->getMessage()]),
+                // The reason is in the line of this backend, so it is not repeated here.
+                "{$failure}:\n" . self::diagnosticsText($config, [$id => $e->getMessage()]),
                 $e->getCode(),
                 previous: $e,
             );
@@ -205,8 +207,14 @@ final class ConnectorFactory
             // With a libraryPath, only FFI or another explicitly requested backend can be used.
             $unused = $libraryPath !== null && $id !== 'ffi' && ($id === 'ext' || $id !== $requested);
             $ownPath = $libraryPath !== null && $id === 'ffi';
+            $refused = match (true) {
+                !$ownPath => null,
+                $requested === 'ext' => 'not used: connector "ext" is requested together with libraryPath, which is an error',
+                FfiConnector::ffiIsUsable() => LibraryLoader::refusal($libraryPath),
+                default => null,
+            };
             $available = match (true) {
-                $unused => false,
+                $unused, $refused !== null => false,
                 $ownPath => FfiConnector::ffiIsUsable() && LibraryLocator::find($libraryPath) !== null,
                 default => $class::isAvailable(),
             };
@@ -215,6 +223,7 @@ final class ConnectorFactory
                 'priority' => $class::priority(),
                 'detail' => match (true) {
                     $unused => 'not used: libraryPath is set',
+                    $refused !== null => $refused,
                     $available => $ownPath ? "ready (libraryPath: {$libraryPath})" : 'ready',
                     $id === 'ext' => \extension_loaded(ExtConnector::EXTENSION)
                         ? 'ext-ladybug is loaded but reports a different ABI version than ' . ExtConnector::ABI_VERSION

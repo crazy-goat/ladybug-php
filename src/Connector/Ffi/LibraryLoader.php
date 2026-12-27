@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ladybug\Connector\Ffi;
 
 use FFI\Exception;
+use Ladybug\Exception\ConnectorException;
 
 /**
  * The one place that loads liblbug into the process, so that the availability probe and the
@@ -14,8 +15,17 @@ use FFI\Exception;
  */
 final class LibraryLoader
 {
+    /**
+     * @throws Exception if FFI cannot load it
+     * @throws ConnectorException if loading $path would crash the process, see refusal()
+     */
     public static function cdef(string $code, string $path): \FFI
     {
+        $refusal = self::refusal($path);
+        if ($refusal !== null) {
+            throw new ConnectorException($refusal);
+        }
+
         self::loadAheadOfFfi($path);
 
         return \FFI::cdef($code, $path);
@@ -48,9 +58,52 @@ final class LibraryLoader
             self::cdef('', $name);
 
             return true;
-        } catch (Exception) {
+        } catch (Exception|ConnectorException) {
             return false;
         }
+    }
+
+    /**
+     * Why $path must not be loaded into this process, or null. It loads nothing.
+     *
+     * On Linux, a second and different liblbug file next to the first one segfaults on `INSTALL`,
+     * and with the system libstdc++ mapped and the preload of loadAheadOfFfi() already on the
+     * first query. A dynamically linked extension brings such a first file; a static one does not.
+     */
+    public static function refusal(string $path): ?string
+    {
+        if (PHP_OS_FAMILY !== 'Linux') {
+            return null;
+        }
+
+        $maps = @file_get_contents('/proc/self/maps');
+        if (!\is_string($maps)
+            || preg_match('~/.*/liblbug[^/\n]*\.so[^/\n]*$~m', $maps, $loaded) !== 1) {
+            return null;
+        }
+
+        // A path that is no ELF file cannot become a second copy: let FFI say what is wrong with it.
+        if (str_contains($path, '/') && @file_get_contents($path, length: 4) !== "\x7fELF") {
+            return null;
+        }
+
+        // RTLD_LAZY | RTLD_NOLOAD: a handle only if this name is a file that is already loaded.
+        foreach (['libdl.so.2', 'libc.so.6'] as $provider) {
+            try {
+                $dl = \FFI::cdef('void *dlopen(const char *filename, int flags);', $provider);
+                if ($dl->dlopen($path, 1 | 4) !== null) {
+                    return null;
+                }
+
+                return "Refusing to load liblbug from {$path}: this process already has another liblbug "
+                    . "({$loaded[0]}), and two different copies would segfault. "
+                    . 'Use that file, remove libraryPath / LADYBUG_LIBRARY, or link the extension statically.';
+            } catch (\Throwable) {
+                continue;
+            }
+        }
+
+        return null;
     }
 
     /**

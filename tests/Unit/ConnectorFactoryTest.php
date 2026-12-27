@@ -214,6 +214,26 @@ final class ConnectorFactoryTest extends TestCase
         ConnectorFactory::create(new Config(libraryPath: '/some/liblbug.so'));
     }
 
+    public function testDiagnosticsDoNotShowFfiAsReadyWhenTheExtensionIsRequestedWithALibraryPath(): void
+    {
+        $diagnostics = ConnectorFactory::diagnostics(new Config(connector: 'ext', libraryPath: __FILE__));
+
+        self::assertFalse($diagnostics['ffi']['available']);
+        self::assertStringContainsString('which is an error', $diagnostics['ffi']['detail']);
+    }
+
+    public function testAFailureStatesItsReasonOnce(): void
+    {
+        try {
+            ConnectorFactory::create(new Config(libraryPath: '/definitely/not/here/liblbug.so'));
+            self::fail('a wrong libraryPath must fail');
+        } catch (ConnectorException $e) {
+            $reason = $e->getPrevious()?->getMessage();
+            self::assertNotNull($reason);
+            self::assertSame(1, substr_count($e->getMessage(), $reason));
+        }
+    }
+
     public function testAnEmptyLibraryPathMeansUnset(): void
     {
         FakeConnector::$priorityValue = 9000;

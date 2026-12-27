@@ -94,15 +94,17 @@ final class LibraryLocatorTest extends TestCase
         self::assertNull(LibraryLocator::find('liblbug-definitely-not-here.so'));
     }
 
-    /** @return iterable<string, array{bool}> */
-    public static function openBasedirCases(): iterable
+    /** @return iterable<string, array{string, bool}> */
+    public static function plantedLibraryCases(): iterable
     {
-        yield 'no open_basedir' => [false];
-        yield 'open_basedir hides the current directory' => [true];
+        yield 'a file, no open_basedir' => ['file', false];
+        yield 'open_basedir hides the current directory' => ['file', true];
+        yield 'a symlink that points outside open_basedir' => ['symlink', true];
+        yield 'another letter case' => ['uppercase', false];
     }
 
-    #[DataProvider('openBasedirCases')]
-    public function testABareNameInTheCurrentDirectoryIsSkippedOnlyOnMacOs(bool $openBasedir): void
+    #[DataProvider('plantedLibraryCases')]
+    public function testABareNameInTheCurrentDirectoryIsSkippedOnlyOnMacOs(string $kind, bool $openBasedir): void
     {
         putenv('LADYBUG_LIBRARY');
         $candidates = LibraryLocator::candidates();
@@ -116,7 +118,13 @@ final class LibraryLocatorTest extends TestCase
         mkdir(\dirname($copy), 0o700, true);
         copy(\dirname(__DIR__, 3) . '/src/Connector/Ffi/LibraryLocator.php', $copy);
         mkdir($root . '/cwd');
-        touch($root . '/cwd/' . $name);
+        $planted = $root . '/cwd/' . ($kind === 'uppercase' ? strtoupper($name) : $name);
+        if ($kind === 'symlink') {
+            touch($root . '/outside');
+            symlink($root . '/outside', $planted);
+        } else {
+            touch($planted);
+        }
 
         // With FFI disabled, find() hands a bare name on without asking the loader.
         $code = 'putenv("LADYBUG_LIBRARY");'
@@ -124,10 +132,14 @@ final class LibraryLocatorTest extends TestCase
             . 'require ' . var_export(\dirname(__DIR__, 3) . '/vendor/autoload.php', true) . ';'
             . 'var_export(' . LibraryLocator::class . '::find());';
 
-        // The package and the copy are readable, the current directory is not.
+        // open_basedir covers the package and the copy; the current directory only in the
+        // symlink case, where the target of the link stays outside.
         $ini = ' -d ffi.enable=0';
         if ($openBasedir) {
             $allowed = [\dirname(__DIR__, 3), realpath($root) . '/src'];
+            if ($kind === 'symlink') {
+                $allowed[] = realpath($root) . '/cwd';
+            }
             $ini .= ' -d display_errors=0 -d log_errors=0 -d ' . escapeshellarg('open_basedir=' . implode(PATH_SEPARATOR, $allowed));
         }
 
@@ -135,7 +147,10 @@ final class LibraryLocatorTest extends TestCase
             exec('cd ' . escapeshellarg($root . '/cwd') . ' && '
                 . escapeshellarg(PHP_BINARY) . $ini . ' -r ' . escapeshellarg($code), $lines, $exitCode);
         } finally {
-            unlink($root . '/cwd/' . $name);
+            unlink($planted);
+            if ($kind === 'symlink') {
+                unlink($root . '/outside');
+            }
             rmdir($root . '/cwd');
             unlink($copy);
             rmdir($root . '/src/Connector/Ffi');

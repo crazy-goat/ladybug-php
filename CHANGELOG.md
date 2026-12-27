@@ -35,6 +35,9 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- `make mirror-ext PUSH=vX.Y.Z` refuses to publish when the working tree has untracked files,
+  not only modified or staged ones, and lists what is in the way. Only the `.phpt` files of
+  `ext/tests/` go into the mirror, so ignored test output is no longer published. (#6)
 - A `QueryException` from a failed prepared-statement execution (and so from `Connection::query()`
   with parameters) or from a later statement of `queryMultiple()` now carries the Cypher text, on both connectors. It was `null`. (#134)
 - `tools/fetch-liblbug.sh` verifies the archive against a pinned SHA-256 before unpacking it, and

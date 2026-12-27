@@ -742,8 +742,7 @@ static zval *ladybug_path_field(HashTable *fields, const char *name)
     zend_string *key;
     zval *entry;
 
-    ZEND_HASH_FOREACH_STR_KEY_VAL(fields, key, entry)
-    {
+    ZEND_HASH_FOREACH_STR_KEY_VAL(fields, key, entry) {
         if (key != NULL &&
             zend_binary_strcasecmp(ZSTR_VAL(key), ZSTR_LEN(key), name, strlen(name)) == 0) {
             return entry;
@@ -774,8 +773,7 @@ static int ladybug_path_members(
         return FAILURE;
     }
 
-    ZEND_HASH_FOREACH_VAL(Z_ARRVAL_P(field), entry)
-    {
+    ZEND_HASH_FOREACH_VAL(Z_ARRVAL_P(field), entry) {
         if (Z_TYPE_P(entry) != IS_OBJECT || !instanceof_function(Z_OBJCE_P(entry), expected)) {
             ladybug_throw(
                 ladybug_exception_ce,

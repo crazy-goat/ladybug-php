@@ -17,6 +17,12 @@ requirement the package refuses to run without — see
   TRANSACTION`, or of a write statement without `RETURN`, is released after its database was
   closed. A connection or database that closes now frees its live results and statements first,
   as the extension does. This removes the known issue of 0.8.0. (#207)
+- `tools/fetch-liblbug.sh` accepts `--static` in any position, so `--static` alone no longer
+  downloads version "--static". It prints its usage for any other argument. When `lib/` holds
+  another version, or does not record its version, the script removes the old `lbug.h*` and
+  `liblbug*` files before it unpacks, and it prints their names. It stops without a change when
+  one of these names is a directory. It stops with an error when it cannot move a file into
+  `lib/`. (#82)
 
 ## [0.8.0] - 2026-12-27
 

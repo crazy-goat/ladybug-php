@@ -254,13 +254,12 @@ final class LifecycleTest extends IntegrationTestCase
     public function testAHandleNamesWhatWasClosed(string $use, string $exception, string $message): void
     {
         $connector = $this->database->connector();
-        $database = $connector->openDatabase('', new Config());
+        $database = $this->openRawDatabase($connector);
         $connection = $connector->connect($database);
         $result = $connector->query($connection, 'RETURN 1');
         $statement = $connector->prepare($connection, 'RETURN 1');
         // A statement is checked after the connection it runs on, so that one must stay open.
-        $spare = $connector->openDatabase('', new Config());
-        $other = $connector->connect($spare);
+        $other = $connector->connect($this->openRawDatabase($connector));
 
         if ($use === 'fetch after closeConnection') {
             $connector->closeConnection($connection);
@@ -269,16 +268,11 @@ final class LifecycleTest extends IntegrationTestCase
 
         $this->expectException($exception);
         $this->expectExceptionMessage($message);
-        try {
-            match ($use) {
-                'query' => $connector->query($connection, 'RETURN 1'),
-                'execute' => $connector->execute($other, $statement),
-                default => $connector->fetch($result),
-            };
-        } finally {
-            // Each open database reserves terabytes of address space until it is closed.
-            $connector->closeDatabase($spare);
-        }
+        match ($use) {
+            'query' => $connector->query($connection, 'RETURN 1'),
+            'execute' => $connector->execute($other, $statement),
+            default => $connector->fetch($result),
+        };
     }
 
     /**
@@ -313,7 +307,7 @@ final class LifecycleTest extends IntegrationTestCase
     public function testAStatementHandleIsUnusableOnceItsConnectionIsGone(): void
     {
         $connector = $this->database->connector();
-        $database = $connector->openDatabase('', new Config());
+        $database = $this->openRawDatabase($connector);
         $connection = $connector->connect($database);
         $statement = $connector->prepare($connection, 'RETURN 1');
         $connector->closeConnection($connection);
@@ -341,7 +335,7 @@ final class LifecycleTest extends IntegrationTestCase
             self::markTestSkipped('These are the messages of the extension connector.');
         }
 
-        $database = $connector->openDatabase('', new Config());
+        $database = $this->openRawDatabase($connector);
         $connection = $connector->connect($database);
         $result = $connector->query($connection, 'RETURN 1');
         self::assertInstanceOf(ExtHandle::class, $result);
@@ -371,7 +365,5 @@ final class LifecycleTest extends IntegrationTestCase
                 self::assertSame($message, $e->getMessage());
             }
         }
-
-        $connector->closeDatabase($database);
     }
 }

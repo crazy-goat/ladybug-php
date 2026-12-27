@@ -251,11 +251,17 @@ Every row must have the shape of the first one: keyed rows the same columns, pos
 same number of values. A row that mixes names and positions is refused. With `columns:`, a
 positional row has one value per column, plus the two keys first in a REL table.
 
-Strings are read back as you passed them, including whitespace, tabs and quotes. Three limits
-remain:
+Strings are read back as you passed them, including whitespace, tabs, quotes and the empty
+string; `null` stays `NULL`. Some limits remain:
 
-- **An empty string is refused.** `copyInto()` throws instead of copying `''`. Pass `null` if
-  that is what you mean, or insert that row with `CREATE`.
+- **An empty string needs a `STRING` column.** In any other type liblbug would store `NULL`, so
+  `copyInto()` throws. Pass `null` if that is what you mean, or insert that row with `CREATE`.
+  A batch with an empty string costs one more query, to read the column types. Spell the column
+  name as the table does.
+- **Column names are case-sensitive here.** For a name in another letter case liblbug can store
+  `NULL` without an error.
+- **List, struct and map columns take text.** An empty element in that text, such as `[a,,]`,
+  is `NULL`.
 - **A string with a NUL byte is refused.** liblbug cuts a string at the NUL when it returns it.
 - **Only scalars, `null` and `DateTimeInterface`.** Lists, structs and maps have no CSV
   spelling; use `CREATE` with parameters for those.

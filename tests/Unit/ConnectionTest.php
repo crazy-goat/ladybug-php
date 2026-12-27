@@ -34,6 +34,26 @@ final class ConnectionTest extends TestCase
         $this->connection = $this->database->connect();
     }
 
+    public function testACopyWithoutAnEmptyStringCostsNoExtraQuery(): void
+    {
+        $this->connection->copyInto('T', [['a', null], ['""', 'b']]);
+
+        $queries = preg_grep('/^query\(/', $this->connector->calls) ?: [];
+        self::assertCount(1, $queries);
+        self::assertStringStartsWith('query(COPY T FROM', reset($queries) ?: '');
+    }
+
+    public function testACopyWithEmptyStringsReadsTheColumnTypesOnce(): void
+    {
+        $this->connector->willReturn([['s', 'STRING', true]], ['name', 'type', 'primary key']);
+
+        $this->connection->copyInto('T', [[''], ['']]);
+
+        $queries = array_values(preg_grep('/^query\(/', $this->connector->calls) ?: []);
+        self::assertCount(2, $queries);
+        self::assertSame("query(CALL table_info('T') RETURN *)", $queries[0]);
+    }
+
     public function testAQueryWithoutParametersSkipsPreparation(): void
     {
         $this->connection->query('RETURN 1');

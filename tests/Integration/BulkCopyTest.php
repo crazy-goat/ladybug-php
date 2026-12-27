@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Ladybug\Tests\Integration;
 
+use Ladybug\Connection;
 use Ladybug\Exception\InvalidArgumentException;
+use Ladybug\Exception\QueryException;
 use Ladybug\Exception\TypeException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -206,7 +208,6 @@ final class BulkCopyTest extends IntegrationTestCase
         $this->createPeople();
 
         try {
-            // @phpstan-ignore argument.type (mixed keys are what this test is about)
             $this->connection->copyInto('Bulk', $rows, $columns);
             self::fail('Expected an InvalidArgumentException.');
         } catch (InvalidArgumentException $e) {
@@ -238,45 +239,177 @@ final class BulkCopyTest extends IntegrationTestCase
         self::assertSame(1, $this->connection->copyInto('BulkKnows', [['Ada', 'Alan', 2001]], ['since']));
     }
 
-    public function testAnEmptyStringIsRefusedRatherThanSilentlyStoredAsNull(): void
+    public function testAnEmptyStringIsStoredInEveryColumnPosition(): void
     {
-        // liblbug's CSV reader reads an empty field as NULL and has no sentinel to separate
-        // the two, so copying '' would change the value. Refusing says so; storing NULL would
-        // not. Documented in the README next to copyInto().
+        $this->connection->run('CREATE NODE TABLE Text(a STRING, b STRING, c STRING, id INT64, PRIMARY KEY(id))');
+        $empty = $this->stringableReturning('');
+
+        $this->connection->copyInto('Text', [['', 'x', 'x', 1], ['x', $empty, 'x', 2], ['x', 'x', '', 3]]);
+        $this->connection->copyInto('Text', [['c' => '', 'id' => 4, 'b' => null, 'a' => '']]);
+        $this->connection->copyInto('Text', [['', 5]], ['b', 'id']);
+
+        self::assertSame(
+            [['', 'x', 'x'], ['x', '', 'x'], ['x', 'x', ''], ['', null, ''], [null, '', null]],
+            array_map(
+                array_values(...),
+                $this->connection->query('MATCH (t:Text) RETURN t.a, t.b, t.c ORDER BY t.id')->fetchAll(),
+            ),
+        );
+    }
+
+    public function testAnEmptyStringIsStoredInATableWithOneColumn(): void
+    {
+        $this->connection->run('CREATE NODE TABLE One(s STRING, PRIMARY KEY(s))');
+
+        self::assertSame(1, $this->connection->copyInto('One', [['']]));
+        self::assertSame([''], $this->connection->query('MATCH (o:One) RETURN o.s')->fetchColumn('o.s'));
+    }
+
+    public function testASerialColumnIsNotCountedForPositionalRows(): void
+    {
+        $this->connection->run('CREATE NODE TABLE Numbered(a STRING, id SERIAL, b INT64, PRIMARY KEY(id))');
+
+        $this->connection->copyInto('Numbered', [['', 2]]);
+
+        self::assertSame(
+            [['n.a' => '', 'n.b' => 2]],
+            $this->connection->query('MATCH (n:Numbered) RETURN n.a, n.b')->fetchAll(),
+        );
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function columnTypesThatCannotHoldAnEmptyString(): iterable
+    {
+        $types = [
+            'INT64', 'INT128', 'DOUBLE', 'DECIMAL(5,2)', 'BOOL', 'DATE', 'TIMESTAMP', 'INTERVAL', 'UUID', 'BLOB',
+            'STRING[]', 'STRING[2]', 'STRUCT(a STRING)', 'MAP(STRING, STRING)', 'UNION(a STRING, b INT64)',
+        ];
+
+        foreach ($types as $type) {
+            yield $type => [$type];
+        }
+    }
+
+    #[DataProvider('columnTypesThatCannotHoldAnEmptyString')]
+    public function testAnEmptyStringForAnotherColumnTypeIsRefused(string $type): void
+    {
+        $this->connection->run("CREATE NODE TABLE Other(id INT64, v {$type}, PRIMARY KEY(id))");
+        $this->connection->run('CREATE REL TABLE Linked(FROM Other TO Other, v ' . $type . ')');
+        $this->connection->copyInto('Other', [[1, null], [2, null]]);
+
+        $batches = [
+            ['Other', [[3, null], [4, '']], null, 'Row 2'],
+            ['Other', [['id' => 3, 'v' => $this->stringableReturning('')]], null, 'Row 1'],
+            ['Other', [['', 3]], ['v', 'id'], 'Row 1'],
+            ['Linked', [[1, 2, '']], null, 'Row 1'],
+            ['Linked', [[1, 2, '']], ['v'], 'Row 1'],
+        ];
+        foreach ($batches as [$table, $rows, $columns, $row]) {
+            try {
+                $this->connection->copyInto($table, $rows, $columns);
+                self::fail('Expected a TypeException.');
+            } catch (TypeException $e) {
+                self::assertStringContainsString($row, $e->getMessage());
+                self::assertStringContainsString('"v"', $e->getMessage());
+                self::assertStringContainsString('CREATE', $e->getMessage(), 'the message has to name the way out');
+            }
+        }
+
+        self::assertSame(2, $this->connection->query('MATCH (o:Other) RETURN count(*)')->fetchOne());
+        self::assertSame(0, $this->connection->query('MATCH ()-[l:Linked]->() RETURN count(*)')->fetchOne());
+    }
+
+    public function testAnEmptyStringInsideAListOrStructValueIsRefusedLikeTheValueItself(): void
+    {
+        $this->connection->run('CREATE NODE TABLE Nested(id INT64, l STRING[], s STRUCT(a STRING), PRIMARY KEY(id))');
+
+        foreach ([['l', ['']], ['l', ['a', '']], ['s', ['a' => '']]] as [$column, $value]) {
+            try {
+                $this->connection->copyInto('Nested', [['id' => 1, $column => $value]]);
+                self::fail('Expected a TypeException.');
+            } catch (TypeException $e) {
+                self::assertStringContainsString('array', $e->getMessage());
+            }
+        }
+
+        self::assertSame(0, $this->connection->query('MATCH (n:Nested) RETURN count(*)')->fetchOne());
+    }
+
+    public function testAnEmptyStringIsStoredInRelationshipProperties(): void
+    {
+        // The empty string is also a usable primary key, at both ends.
+        $this->createPeople();
+        $this->connection->copyInto('Bulk', [['', 1], ['Ada', 36]]);
+        $this->connection->run('CREATE REL TABLE Says(FROM Bulk TO Bulk, a STRING, n INT64, b STRING)');
+
+        $this->connection->copyInto('Says', [['', 'Ada', '', 1, 'x']]);
+        $this->connection->copyInto('says', [['Ada', '', 'x', 2, '']]);
+        $this->connection->copyInto('Says', [['', '', '', 3]], ['b', 'n']);
+
+        self::assertSame(
+            [['', 'Ada', '', 'x'], ['Ada', '', 'x', ''], ['', '', null, '']],
+            array_map(
+                array_values(...),
+                $this->connection
+                    ->query('MATCH (f:Bulk)-[s:Says]->(t:Bulk) RETURN f.name, t.name, s.a, s.b ORDER BY s.n')
+                    ->fetchAll(),
+            ),
+        );
+    }
+
+    public function testAnEmptyKeyForANonStringPrimaryKeyFailsTheCopy(): void
+    {
+        $this->connection->run('CREATE NODE TABLE Num(id INT64, PRIMARY KEY(id))');
+        $this->connection->run('CREATE REL TABLE Next(FROM Num TO Num)');
+        $this->connection->copyInto('Num', [[0], [1]]);
+
+        foreach ([['', 1], [1, '']] as $row) {
+            $thrown = null;
+            try {
+                $this->connection->copyInto('Next', [$row]);
+            } catch (\Throwable $e) {
+                $thrown = $e;
+            }
+
+            self::assertInstanceOf(QueryException::class, $thrown);
+        }
+
+        self::assertSame(0, $this->connection->query('MATCH ()-[n:Next]->() RETURN count(*)')->fetchOne());
+    }
+
+    public function testAnEmptyStringCanBeCopiedInsideATransaction(): void
+    {
+        $this->connection->run('CREATE NODE TABLE One(s STRING, PRIMARY KEY(s))');
+
+        $this->connection->transaction(static fn(Connection $connection): int => $connection->copyInto('One', [['']]));
+
+        self::assertSame([''], $this->connection->query('MATCH (o:One) RETURN o.s')->fetchColumn('o.s'));
+    }
+
+    public function testAnEmptyStringPastTheLastColumnIsRefused(): void
+    {
+        // liblbug ignores one extra empty field without a word.
+        $this->connection->run('CREATE NODE TABLE One(s STRING, PRIMARY KEY(s))');
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Row 1');
+
+        $this->connection->copyInto('One', [['a', '']]);
+    }
+
+    public function testAnEmptyStringForAColumnInAnotherLetterCaseIsRefused(): void
+    {
+        // liblbug accepts such a name in a column list, and then stores NULL.
         $this->createPeople();
 
         try {
-            $this->connection->copyInto('Bulk', [['name' => '', 'age' => 1]]);
-            self::fail('Expected a TypeException.');
-        } catch (TypeException $e) {
-            $message = $e->getMessage();
+            $this->connection->copyInto('Bulk', [['NAME' => '', 'age' => 1]]);
+            self::fail('Expected an InvalidArgumentException.');
+        } catch (InvalidArgumentException $e) {
+            self::assertStringContainsString('"name"', $e->getMessage());
         }
 
-        self::assertStringContainsString('empty string', $message);
-        self::assertStringContainsString('CREATE', $message, 'the message has to name the way out');
-    }
-
-    public function testAnEmptyStringableIsRefusedRatherThanSilentlyStoredAsNull(): void
-    {
-        // A Stringable that stringifies to '' is the value '', so it has to meet the same
-        // guard. It used to be written as an empty unquoted field, which liblbug reads back
-        // as NULL — on both backends, because the CSV is spooled before either one sees it.
-        $this->connection->run('CREATE NODE TABLE Copy(id INT64, s STRING, PRIMARY KEY(id))');
-
-        try {
-            $this->connection->copyInto('Copy', [['id' => 1, 's' => $this->stringableReturning('')]]);
-            self::fail('Expected a TypeException.');
-        } catch (TypeException $e) {
-            $message = $e->getMessage();
-        }
-
-        self::assertStringContainsString('empty string', $message);
-        self::assertStringContainsString('CREATE', $message, 'the message has to name the way out');
-        self::assertSame(
-            0,
-            $this->connection->query('MATCH (c:Copy) RETURN count(*)')->fetchOne(),
-            'a refused row must not land at all',
-        );
+        self::assertSame(0, $this->connection->query('MATCH (b:Bulk) RETURN count(*)')->fetchOne());
     }
 
     public function testAStringableIsCopiedAsTheTextItReturns(): void

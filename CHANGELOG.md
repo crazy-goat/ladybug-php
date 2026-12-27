@@ -11,6 +11,12 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Changed
+
+- `copyInto()` stores an empty string (or an empty `Stringable`) in a `STRING` column. For a
+  column of another type it still throws `TypeException`, now with the row and column, because
+  liblbug would store `NULL`. (#170)
+
 ### Fixed
 
 - `copyInto()` checks the shape of every row against the first one, also with `columns:`. A

@@ -193,8 +193,8 @@ final class Connection
      * @throws InvalidArgumentException on an unusable table or column name, or a row whose
      *                                  shape does not match the columns
      * @throws TypeException            on a value CSV cannot carry — a list, a map, NAN, or an
-     *                                  empty string, which liblbug would read back as NULL, or a
-     *                                  string with a NUL byte
+     *                                  string with a NUL byte; or an empty string for a column that
+     *                                  is not STRING, which liblbug would store as NULL
      */
     public function copyInto(string $table, iterable $rows, ?array $columns = null): int
     {
@@ -251,9 +251,83 @@ final class Connection
                 return 0;
             }
 
+            if ($spool->emptyStrings() !== []) {
+                $this->assertEmptyStringsFit($table, $columns, $spool->emptyStrings());
+            }
+
             return $this->copyFromFile($table, $columns ?? [], $spool);
         } finally {
             $spool->discard();
+        }
+    }
+
+    /**
+     * Only a STRING column keeps an empty string; liblbug stores NULL in any other type
+     * without an error. The FROM and TO keys of a REL table are exempt: an empty key is found
+     * in a STRING key and fails the copy otherwise.
+     *
+     * @param list<string>|null $columns
+     * @param array<int, int>   $emptyStrings field position => first row with one there
+     */
+    private function assertEmptyStringsFit(string $table, ?array $columns, array $emptyStrings): void
+    {
+        $result = $this->query(\sprintf("CALL table_info('%s') RETURN *", $table));
+        try {
+            /** @var list<array{name: string, type: string}> $properties */
+            $properties = $result->fetchAll();
+        } finally {
+            $result->close();
+        }
+
+        // Only the properties of a node table say whether they are the primary key.
+        $keys = \array_key_exists('primary key', $properties[0] ?? []) ? 0 : 2;
+
+        // Without a column list liblbug takes a value for every property but the SERIAL ones.
+        $columns ??= array_column(
+            array_filter($properties, static fn(array $property): bool => $property['type'] !== 'SERIAL'),
+            'name',
+        );
+
+        foreach ($emptyStrings as $position => $row) {
+            if ($position < $keys) {
+                continue;
+            }
+
+            $column = $columns[$position - $keys] ?? null;
+            if ($column === null) {
+                // liblbug ignores one extra empty field instead of refusing it.
+                throw new InvalidArgumentException(\sprintf(
+                    'Row %d has more values than table "%s" takes.',
+                    $row,
+                    $table,
+                ));
+            }
+
+            foreach ($properties as $property) {
+                // An unknown name is left for liblbug to report.
+                if (strcasecmp($property['name'], $column) !== 0) {
+                    continue;
+                }
+
+                if ($property['type'] !== 'STRING') {
+                    throw new TypeException(\sprintf(
+                        'Row %d, column "%s": cannot copy an empty string into %s, liblbug would store NULL. '
+                        . 'Pass null if that is what you mean, or insert this row with CREATE and parameters.',
+                        $row,
+                        $property['name'],
+                        $property['type'],
+                    ));
+                }
+
+                if ($property['name'] !== $column) {
+                    throw new InvalidArgumentException(\sprintf(
+                        'Row %d: write column "%s" as "%s". In another letter case liblbug stores NULL.',
+                        $row,
+                        $column,
+                        $property['name'],
+                    ));
+                }
+            }
         }
     }
 

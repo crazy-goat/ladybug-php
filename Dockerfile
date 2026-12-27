@@ -24,7 +24,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         unzip \
     && rm -rf /var/lib/apt/lists/*
 
-# ffi for the FFI connector, bcmath for INT128 above the 64-bit range.
+# ffi for the FFI connector. No bcmath: the suite has to pass without it (INT128).
 #
 # EXTRA_PHP_EXTS exists for one purpose: adding `intl` reproduces liblbug's INSTALL crash.
 # intl links the system libstdc++, which then shares the process with liblbug's own bundled
@@ -33,7 +33,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 ARG EXTRA_PHP_EXTS=""
 RUN apt-get update && apt-get install -y --no-install-recommends libicu-dev \
     && rm -rf /var/lib/apt/lists/* \
-    && docker-php-ext-install -j"$(nproc)" ffi bcmath ${EXTRA_PHP_EXTS}
+    && docker-php-ext-install -j"$(nproc)" ffi ${EXTRA_PHP_EXTS}
 
 # The sanitizer cannot coexist with opcache's RTLD_DEEPBIND dlopen, and this image exists
 # partly to run sanitised builds. Nothing here needs the optimiser.

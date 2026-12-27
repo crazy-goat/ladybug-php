@@ -7,13 +7,14 @@ namespace Ladybug\Connector\Ffi;
 use Ladybug\Exception\ConnectorException;
 
 /**
- * Finds liblbug on disk. Search order, first hit wins:
+ * Finds liblbug on disk.
  *
- *   1. explicit path passed in Config
- *   2. LADYBUG_LIBRARY environment variable
- *   3. lib/ next to this package (where the release tarball unpacks)
- *   4. platform library directories
- *   5. the bare soname, letting the dynamic loader resolve it
+ * A path passed in Config, or else the LADYBUG_LIBRARY environment variable, is the only
+ * candidate: if it does not work, nothing else is tried. Without either, first hit wins:
+ *
+ *   1. lib/ next to this package (where the release tarball unpacks)
+ *   2. platform library directories
+ *   3. the bare soname, if the dynamic loader can open it
  */
 final class LibraryLocator
 {
@@ -38,20 +39,20 @@ final class LibraryLocator
     /** @return list<string> every path that will be tried, in order */
     public static function candidates(?string $explicit = null): array
     {
+        if ($explicit !== null && $explicit !== '') {
+            return [$explicit];
+        }
+
+        $fromEnv = getenv('LADYBUG_LIBRARY');
+        if (\is_string($fromEnv) && $fromEnv !== '') {
+            return [$fromEnv];
+        }
+
         $family = PHP_OS_FAMILY;
         $filenames = self::FILENAMES[$family];
         $packageLib = \dirname(__DIR__, 3) . '/lib';
 
         $paths = [];
-        if ($explicit !== null && $explicit !== '') {
-            $paths[] = $explicit;
-        }
-
-        $fromEnv = getenv('LADYBUG_LIBRARY');
-        if (\is_string($fromEnv) && $fromEnv !== '') {
-            $paths[] = $fromEnv;
-        }
-
         foreach ([$packageLib, ...self::DIRECTORIES[$family]] as $dir) {
             foreach ($filenames as $filename) {
                 $paths[] = $dir . '/' . $filename;
@@ -68,7 +69,13 @@ final class LibraryLocator
     {
         foreach (self::candidates($explicit) as $path) {
             if (!str_contains($path, '/') && !str_contains($path, '\\')) {
-                return $path; // bare soname — we cannot stat it, hand it to the loader
+                // A bare soname cannot be stat'ed, so ask the loader. If FFI itself is
+                // unusable we cannot ask: hand the name on, so that loading it reports why.
+                if (!FfiConnector::ffiIsUsable() || LibraryLoader::canLoad($path)) {
+                    return $path;
+                }
+
+                continue;
             }
 
             if (is_file($path)) {

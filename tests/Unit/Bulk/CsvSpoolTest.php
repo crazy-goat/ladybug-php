@@ -31,7 +31,8 @@ final class CsvSpoolTest extends TestCase
         yield 'null is an empty field' => [[null], "\n"];
         yield 'booleans are words' => [[true, false], "true,false\n"];
         yield 'integers' => [[0, -42, PHP_INT_MAX], '0,-42,' . PHP_INT_MAX . "\n"];
-        yield 'plain string is not quoted' => [['Ada'], "Ada\n"];
+        yield 'text is always quoted' => [['Ada'], "\"Ada\"\n"];
+        yield 'a tab-only string is quoted' => [["\t"], "\"\t\"\n"];
         yield 'a comma forces quoting' => [['Smith, John'], "\"Smith, John\"\n"];
         yield 'quotes are doubled' => [['say "hi"'], "\"say \"\"hi\"\"\"\n"];
         yield 'a newline is quoted' => [["two\nlines"], "\"two\nlines\"\n"];
@@ -40,7 +41,7 @@ final class CsvSpoolTest extends TestCase
             [new \DateTimeImmutable('2024-05-06 07:08:09.123456')],
             "2024-05-06 07:08:09.123456\n",
         ];
-        yield 'mixed row' => [[1, 'a', null, true], "1,a,,true\n"];
+        yield 'mixed row' => [[1, 'a', null, true], "1,\"a\",,true\n"];
     }
 
     /** @param list<mixed> $values */
@@ -58,6 +59,14 @@ final class CsvSpoolTest extends TestCase
         $this->expectExceptionMessageMatches('/empty string/');
 
         $this->write(['']);
+    }
+
+    public function testAStringWithANulByteIsRefused(): void
+    {
+        $this->expectException(TypeException::class);
+        $this->expectExceptionMessageMatches('/NUL byte/');
+
+        $this->write(["a\0b"]);
     }
 
     /** @return iterable<string, array{float}> */
@@ -115,7 +124,7 @@ final class CsvSpoolTest extends TestCase
             }
         };
 
-        self::assertSame("from an object\n", $this->write([$value]));
+        self::assertSame("\"from an object\"\n", $this->write([$value]));
     }
 
     public function testAnEmptyStringableIsRefusedLikeAnEmptyString(): void

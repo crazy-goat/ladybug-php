@@ -34,6 +34,12 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- With `session.auto_start=1`, reading a `NODE`, `REL` or path value while the session was
+  unserialized could use a class of the previous request, and fail. The extension now forgets
+  what it cached at the very end of each request. (#38)
+- The extension now returns the same `DateTimeImmutable` as the FFI connector for dates after
+  the year 9999. It threw from the year 10000, and it silently returned a date in the year 2000
+  for years such as 290000 or 294000. Closes #105.
 - The FFI connector no longer leaks native memory when a result or a prepared statement is
   closed after its connection or database: it now frees the liblbug object, as the extension
   does. (#27)
@@ -52,6 +58,13 @@ requirement the package refuses to run without — see
   always quoted in the copy file, and `COPY FROM` gets a fixed CSV dialect instead of guessing
   one. A string with a NUL byte cannot be carried and now raises a `TypeException`. The same
   applies to `Stringable` values. (#152)
+- A release with a failed or cancelled build now has a failed publish job instead of a skipped
+  one. Nothing is published until all twelve prebuilt binaries exist. (#30)
+- The release fails when the tag is not the `PHP_LADYBUG_VERSION` of the extension. (#31)
+- Release binaries are published only after a successful CI run on `main` for the tagged
+  commit. (#32)
+- A re-run of the release never replaces a file of a published release, and `SHA256SUMS` always
+  describes the attached binaries. (#33)
 - A `Config::$libraryPath` or `LADYBUG_LIBRARY` that does not exist is now an error on the FFI
   connector, instead of silently loading another liblbug. `FfiConnector::isAvailable()` and
   `ConnectorFactory::diagnostics()` no longer report FFI as ready when no liblbug file is

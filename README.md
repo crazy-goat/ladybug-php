@@ -291,7 +291,7 @@ transaction() calls are not supported on one connection.` This refusal does not 
 transaction. If no query has failed in it, catch the exception inside the outer function to go on
 and commit all its work. Without a catch, the outer transaction rolls back. After a failed query
 the outer transaction cannot commit, and a nested call throws the `This transaction failed.`
-exception above. Do not call `transaction()` after a manual `BEGIN TRANSACTION`:
+exception that is described below. Do not call `transaction()` after a manual `BEGIN TRANSACTION`:
 liblbug refuses it and rolls the manual transaction back. A `transaction()` on another connection
 commits or rolls back on its own, also when the outer one rolls back.
 

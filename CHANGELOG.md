@@ -36,7 +36,8 @@ requirement the package refuses to run without — see
   or a fetch now waits until that call ends. A later result of a multi-statement query stays
   readable after the first one closes. This removes the known issue of 0.8.0. (#207)
 - A nested `transaction()` on one connection now throws `Nested transaction() calls are not
-  supported on one connection.` before any `BEGIN`, and does not fail the outer transaction. Before, the
+  supported on one connection.` before any `BEGIN`, and does not fail the outer transaction. After a
+  failed query in the outer transaction, a nested call throws `This transaction failed.` instead. Before, the
   caller saw liblbug's `BEGIN` error and the outer work was lost. When `COMMIT` fails,
   `transaction()` now tries `ROLLBACK` and rethrows the `COMMIT` error. (#71)
 - The extension binds a parameter value that is a PHP reference, for example after a

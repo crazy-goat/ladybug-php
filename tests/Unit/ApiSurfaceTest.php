@@ -19,6 +19,7 @@ use Ladybug\Connector\Ffi\LibraryLocator;
 use Ladybug\Connector\Ffi\ValueReader;
 use Ladybug\Connector\Handle;
 use Ladybug\Connector\LibraryVersion;
+use Ladybug\Connector\OpenFailure;
 use Ladybug\Database;
 use Ladybug\Exception\ConnectionException;
 use Ladybug\Exception\ConnectorException;
@@ -101,6 +102,7 @@ final class ApiSurfaceTest extends TestCase
         FfiHandle::class,
         LibraryLoader::class,
         ValueReader::class,
+        OpenFailure::class,
     ];
 
     /**

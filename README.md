@@ -666,8 +666,8 @@ native extension, the factory, the ergonomic layer, the type mapping above, tran
 prepared statements and multi-statement results.
 
 CI covers **PHP 8.2, 8.3, 8.4, 8.5 and 8.6 on Linux x86_64 only**, running the integration suite
-once per connector on each — plus a job that builds against the static archive and asserts the
-resulting `.so` carries no liblbug dependency. Against liblbug 0.24.1. macOS arm64 is not part
+once per connector on each — plus a job that builds against the static archive and runs
+`tools/verify-static-so.sh` on the result with `intl` loaded. Against liblbug 0.24.1. macOS arm64 is not part
 of CI: the test suite and AddressSanitizer are run by hand on a Mac before a release.
 
 Releases carry a built extension (NTS) for each of PHP 8.2–8.6 on `linux-x86_64`, `linux-aarch64` and

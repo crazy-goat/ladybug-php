@@ -56,6 +56,8 @@ final class Connection
      *
      * @param array<array-key, mixed> $parameters keyed without the leading '$'
      *
+     * An exception from __toString() of a Stringable parameter passes through.
+     *
      * @throws ConnectionException      if the connection is closed
      * @throws QueryException           if liblbug refuses the statement, if a parameter has a type that
      *                                  cannot be bound, or if the transaction() of this connection failed
@@ -87,6 +89,8 @@ final class Connection
     /**
      * Runs a query whose rows you do not care about (DDL, writes) and returns the number
      * of rows the statement reported. Frees the result immediately.
+     *
+     * An exception from __toString() of a Stringable parameter passes through.
      *
      * @param array<array-key, mixed> $parameters
      *
@@ -309,8 +313,8 @@ final class Connection
      * @throws QueryException           if liblbug refuses a statement, such as for a table that does
      *                                  not exist, or if the transaction() of this connection failed
      *                                  and there are rows to copy
-     *
-     * What the iteration of $rows throws passes through.
+     * @throws \Throwable               whatever the iteration of $rows, or __toString() of a row value,
+     *                                  throws
      */
     public function copyInto(string $table, iterable $rows, ?array $columns = null): int
     {

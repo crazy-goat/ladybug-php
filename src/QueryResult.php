@@ -95,6 +95,7 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
      *
      * @throws QueryException      if this result is closed
      * @throws ConnectionException if the connection of this result is closed
+     * @throws ConnectorException  if the type of a column cannot be read
      */
     public function columnTypes(): array
     {

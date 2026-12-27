@@ -86,7 +86,8 @@ final readonly class Config
      *
      * @param mixed ...$overrides keyed by constructor parameter name
      *
-     * @throws InvalidArgumentException if a name is not a field of this class
+     * @throws InvalidArgumentException if a name is not a field of this class, or if a size or count
+     *                                  is negative or above its limit
      */
     public function with(mixed ...$overrides): self
     {

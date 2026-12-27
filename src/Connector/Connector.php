@@ -118,7 +118,11 @@ interface Connector
     /** @return list<string> */
     public function columnNames(Handle $result): array;
 
-    /** @return list<DataType> */
+    /**
+     * @return list<DataType>
+     *
+     * @throws ConnectorException if the type of a column cannot be read
+     */
     public function columnTypes(Handle $result): array;
 
     public function rowCount(Handle $result): int;

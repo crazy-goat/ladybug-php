@@ -13,6 +13,8 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- Publishing the `ladybug-ext` mirror now pushes `main` and the tag atomically, can be run again,
+  never moves a published tag, and leaves `main` alone for a release older than the newest. (#55)
 - `FfiConnector::ffiIsUsable()` and `isAvailable()` now return false in a web SAPI where
   `ffi.enable=preload` forbids FFI because `opcache.preload` does not contain this library. Before,
   any non-empty `opcache.preload` made them return true, and opening the database then failed. (#154)

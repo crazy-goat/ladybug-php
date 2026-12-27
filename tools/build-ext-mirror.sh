@@ -178,11 +178,17 @@ if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
 fi
 
 # An older release published after a newer one must not move main back: push its tag only.
-# version_compare rather than `sort -V`, which puts 1.0.0-rc.1 after 1.0.0.
-# shellcheck disable=SC2016 # $argv and $t are PHP, not shell
-newer="$(git tag -l 'v*' | php -r 'foreach (file("php://stdin", FILE_IGNORE_NEW_LINES) as $t) {
-    if (version_compare(substr($t, 1), substr($argv[1], 1), ">")) { echo "$t "; }
-}' -- "$tag")"
+# version_compare rather than `sort -V`, which puts 1.0.0-rc.1 after 1.0.0. PHP answers with its
+# exit status (10: newer exists), because a startup warning can put any text on its stdout.
+newer=0
+# shellcheck disable=SC2016,SC2046 # $argv and $t are PHP; tag names cannot hold spaces
+php -r 'foreach (array_slice($argv, 2) as $t) {
+    if (version_compare(substr($t, 1), substr($argv[1], 1), ">")) { exit(10); }
+}' -- "$tag" $(git tag -l 'v*') >&2 || newer=$?
+if [ "$newer" -ne 0 ] && [ "$newer" -ne 10 ]; then
+    echo "could not compare $tag with the mirror tags" >&2
+    exit 1
+fi
 
 if git diff --cached --quiet; then
     echo "mirror is already up to date; tagging only"
@@ -193,8 +199,8 @@ fi
 git tag -a "$tag" -m "ladybug-ext $tag, generated from ladybug-php $source_commit"
 
 refs=(main "refs/tags/$tag")
-if [ -n "$newer" ]; then
-    echo "the mirror has newer releases (${newer% }); main stays, pushing only the tag"
+if [ "$newer" -eq 10 ]; then
+    echo "the mirror has a newer release; main stays, pushing only the tag"
     refs=("refs/tags/$tag")
 fi
 # Atomic, so that a rejected tag cannot leave main updated without it.

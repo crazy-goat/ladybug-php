@@ -224,6 +224,23 @@ final class BuildExtMirrorScriptTest extends TestCase
         self::assertSame($this->mirrorCommit('v999.0.0'), $this->mirrorCommit('main'));
     }
 
+    public function testAPhpStartupWarningIsNotReadAsANewerRelease(): void
+    {
+        $this->succeed($this->publishCommand());
+        $this->releaseVersion('999.0.0');
+        self::assertTrue(mkdir($this->directory . '/ini'));
+        file_put_contents(
+            $this->directory . '/ini/noisy.ini',
+            "display_errors=On\ndisplay_startup_errors=On\nextension=no_such_extension\n",
+        );
+        $this->environment['PHP_INI_SCAN_DIR'] = $this->directory . '/ini';
+        self::assertStringContainsString('no_such_extension', $this->succeed(['php', '-r', '']));
+
+        $this->succeed($this->publishCommand());
+
+        self::assertSame($this->mirrorCommit('v999.0.0'), $this->mirrorCommit('main'));
+    }
+
     /** @param array{int, string} $result */
     private function assertRefused(array $result, string $message): void
     {

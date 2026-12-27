@@ -680,7 +680,7 @@ also when you run no write query, and 0.19 cannot open it after that. A read-onl
 | 0.6.x | 0.19.x | verified against 0.19.1 |
 | 0.5.x | 0.19.x | verified against 0.19.1 |
 | 0.4.x | 0.19.x | verified against 0.19.1 |
-| ≤ 0.3.x | 0.19.x | on Linux use the static link; see [LadybugDB extensions](#ladybugdb-extensions) |
+| ≤ 0.3.x | 0.19.x | on Linux, `INSTALL` can crash the process; upgrade to a newer release |
 
 A liblbug **patch** release inside a supported series is accepted without a new ladybug-php
 release. A **minor** release is not: it needs `lib/` regenerated, `CdefMatchesHeaderTest` re-run

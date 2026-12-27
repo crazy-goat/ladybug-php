@@ -8,6 +8,7 @@ use FFI\CData;
 use Ladybug\Connector\Handle;
 use Ladybug\Exception\ConnectionException;
 use Ladybug\Exception\ConnectorException;
+use Ladybug\Type\DataType;
 
 /**
  * Wraps an owned FFI struct. Holding the CData here is what keeps the memory alive:
@@ -19,6 +20,9 @@ use Ladybug\Exception\ConnectorException;
 final class FfiHandle implements Handle
 {
     private bool $open = true;
+
+    /** @var list<DataType>|null column types of a result handle, read once on the first fetch */
+    public ?array $columnTypes = null;
 
     public function __construct(
         private readonly string $kind,

@@ -21,6 +21,9 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- With `session.auto_start=1`, reading a `NODE`, `REL` or path value while the session was
+  unserialized could use a class of the previous request, and fail. The extension now forgets
+  what it cached at the very end of each request. (#38)
 - The extension now returns the same `DateTimeImmutable` as the FFI connector for dates after
   the year 9999. It threw from the year 10000, and it silently returned a date in the year 2000
   for years such as 290000 or 294000. Closes #105.

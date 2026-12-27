@@ -109,7 +109,7 @@ fi
 if [ "${#missing[@]}" -gt 0 ]; then
     gh release upload "$tag" "${missing[@]}"
 else
-    echo "::notice::release ${tag} already has all the archives; they are kept"
+    echo "::notice::release ${tag} already has all the archives; they are kept and the rebuilt ones are not uploaded"
 fi
 # Last, so that an interrupted upload leaves no checksum file behind.
 if ! attached SHA256SUMS; then

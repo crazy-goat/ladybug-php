@@ -100,7 +100,10 @@ Nothing is published unless all twelve builds succeed. If one fails or is cancel
 GitHub has no runner for it), the publish job fails. Open the run and select **Re-run failed
 jobs**, or run `gh run rerun <run-id> --failed`. The artifacts of the successful builds are used
 again. The same command repeats a publish job that failed, for example because CI was not green
-yet. Artifacts expire; after that, use **Re-run all jobs**.
+yet.
+
+GitHub allows a re-run only up to 30 days after the first run. This applies to every kind of
+re-run. After that, make a new patch release. Do not move the tag.
 
 The publish job treats an existing release as follows:
 

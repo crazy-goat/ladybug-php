@@ -27,7 +27,7 @@ mirror repository and is never edited by hand.
 
 ## Commands
 
-PHP 8.2+ (CI runs 8.2 to 8.5) with `ext-ffi` and `ext-bcmath`.
+PHP 8.2+ (CI runs 8.2 to 8.5) with `ext-ffi`.
 
 ```bash
 composer install

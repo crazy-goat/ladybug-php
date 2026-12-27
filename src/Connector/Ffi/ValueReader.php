@@ -137,8 +137,8 @@ final class ValueReader
             DataType::RecursiveRel => $this->path($value),
             DataType::Node => $this->node($value),
             DataType::Rel => $this->rel($value),
-            // RECURSIVE_REL and anything the header gains later: keep the data reachable
-            // as a string rather than silently dropping the column.
+            // Anything the header gains later: keep the data reachable as a string rather
+            // than silently dropping the column.
             default => $this->toString($value),
         };
     }

@@ -196,9 +196,10 @@ final class Connection
      *
      * @throws InvalidArgumentException on an unusable or unknown table or column name, or a row
      *                                  whose shape does not match the columns or the table
-     * @throws TypeException            on a value CSV cannot carry — a list, a map, NAN, or an
-     *                                  string with a NUL byte; or an empty string for a column that
-     *                                  is not STRING, which liblbug would store as NULL
+     * @throws TypeException            on a value CSV cannot carry (a list, a map, NAN or a string
+     *                                  with a NUL byte), on an empty string for a column that is not
+     *                                  STRING (liblbug would store NULL), and on a row that is a
+     *                                  single null or has no value (liblbug would skip it)
      */
     public function copyInto(string $table, iterable $rows, ?array $columns = null): int
     {

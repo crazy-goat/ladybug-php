@@ -11,11 +11,23 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Added
+
+- A release also carries prebuilt extension binaries for PHP 8.6 on `linux-x86_64`,
+  `linux-aarch64` and `macos-arm64`, so it has 15 archives and `SHA256SUMS`. The binaries are for
+  NTS PHP; the official `php:8.6-cli` image is ZTS and cannot load them. (#187)
+
 ### Changed
 
 - `copyInto()` stores an empty string (or an empty `Stringable`) in a `STRING` column. For a
   column of another type it still throws `TypeException`, now with the row and column, because
   liblbug would store `NULL`. (#170)
+- The error messages for an unsupported value in `copyInto()` and in a bound parameter now name
+  `Stringable`. (#50)
+- The README, the `./configure --help` text and the `ladybug-ext` package description now give
+  all default liblbug search directories. (#47)
+- `copyInto()` with `columns: []` now means the same as no `columns:`, so keyed rows are stored
+  by name. Before, they were stored by position, whatever the keys said. (#54)
 
 ### Fixed
 
@@ -25,23 +37,8 @@ requirement the package refuses to run without — see
   number of values. (#54)
 - `copyInto()` reads the table's columns once per call and refuses, before `COPY`, an unknown
   column, a name in another letter case (liblbug stored `NULL`), a row width that does not fit
-  the table (liblbug ignored one extra empty value) and a row that is a single `null` (liblbug
-  skipped it). Unknown names and wrong widths now throw `InvalidArgumentException`. (#54)
-### Added
-
-- A release also carries prebuilt extension binaries for PHP 8.6 on `linux-x86_64`,
-  `linux-aarch64` and `macos-arm64`, so it has 15 archives and `SHA256SUMS`. The binaries are for
-  NTS PHP; the official `php:8.6-cli` image is ZTS and cannot load them. (#187)
-
-### Changed
-
-- The error messages for an unsupported value in `copyInto()` and in a bound parameter now name
-  `Stringable`. (#50)
-- The README, the `./configure --help` text and the `ladybug-ext` package description now give
-  all default liblbug search directories. (#47)
-
-### Fixed
-
+  the table (liblbug ignored one extra empty value) and a row that is a single `null` or a row
+  with no value (liblbug skipped it). Unknown names and wrong widths now throw `InvalidArgumentException`. (#54)
 - Publishing the `ladybug-ext` mirror now pushes `main` and the tag atomically, can be run again,
   never moves a published tag, and leaves `main` alone for a release older than the newest. (#55)
 - Both connectors no longer lose one microsecond on some `INTERVAL` fractions. Before, for example,

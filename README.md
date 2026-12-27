@@ -268,8 +268,8 @@ string; `null` stays `NULL`. Some limits remain:
   is `NULL`.
 - **A string with a NUL byte is refused.** liblbug cuts a string at the NUL when it returns it.
 - **Only scalars, `null`, `DateTimeInterface` and `Stringable`.** `copyInto()` copies a
-  `Stringable` object as its string. Lists, structs and maps have no CSV spelling; use `CREATE`
-  with parameters for those.
+  `Stringable` object as its string. PHP arrays have no CSV spelling and are refused; use `CREATE`
+  with parameters for lists, structs and maps.
 
 ### QueryResult
 

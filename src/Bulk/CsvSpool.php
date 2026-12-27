@@ -16,7 +16,10 @@ use Ladybug\Exception\TypeException;
  *
  * Verified against liblbug 0.19.1:
  * - an empty unquoted field is NULL, so `null` writes as nothing at all
- * - quotes are doubled, RFC 4180 style
+ * - quotes are doubled, RFC 4180 style, and text is always quoted: an unquoted tab-only field
+ *   is read as NULL
+ * - without a pinned dialect the reader guesses one from the file, see {@see DIALECT}
+ * - a NUL byte cannot be carried, quoted or not
  * - a newline inside a quoted field needs `PARALLEL=FALSE` on the copy, which is why
  *   {@see needsSerialRead()} exists — paying for it unconditionally would halve throughput
  *
@@ -24,6 +27,13 @@ use Ladybug\Exception\TypeException;
  */
 final class CsvSpool
 {
+    /**
+     * The `COPY FROM` options that match what this class writes. Left to itself, liblbug
+     * sniffs them from the content: a `|`, `;` or tab in a value can become the delimiter and
+     * `'` the quote, and rows then change or vanish without an error.
+     */
+    public const DIALECT = "auto_detect=false, delim=',', quote='\"', escape='\"', header=false";
+
     private const DELIMITER = ',';
 
     private const QUOTE = '"';
@@ -149,18 +159,15 @@ final class CsvSpool
             );
         }
 
-        $hasLineBreak = str_contains($value, "\n") || str_contains($value, "\r");
-        if ($hasLineBreak) {
-            $this->sawNewline = true;
+        // liblbug cuts the value at the NUL or fails with "unterminated quotes".
+        if (str_contains($value, "\0")) {
+            throw new TypeException(
+                "Cannot copy a string with a NUL byte: liblbug's CSV reader cannot read it back unchanged.",
+            );
         }
 
-        // Quoting only what needs it keeps the file smaller and the copy faster.
-        $mustQuote = $hasLineBreak
-            || str_contains($value, self::DELIMITER)
-            || str_contains($value, self::QUOTE);
-
-        if (!$mustQuote) {
-            return $value;
+        if (str_contains($value, "\n") || str_contains($value, "\r")) {
+            $this->sawNewline = true;
         }
 
         return self::QUOTE . str_replace(self::QUOTE, self::QUOTE . self::QUOTE, $value) . self::QUOTE;

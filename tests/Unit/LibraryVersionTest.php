@@ -111,6 +111,29 @@ final class LibraryVersionTest extends TestCase
         self::assertStringContainsString('0.20.0', $warning);
     }
 
+    public function testTheOverrideWarnsOnEveryCallAndSaysThatItIsInEffect(): void
+    {
+        putenv(LibraryVersion::OVERRIDE_ENV . '=1');
+
+        $warnings = [];
+        set_error_handler(static function (int $severity, string $message) use (&$warnings): bool {
+            $warnings[] = $message;
+
+            return true;
+        }, E_USER_WARNING);
+
+        try {
+            LibraryVersion::assertSupported('0.20.0', 'FFI');
+            LibraryVersion::assertSupported('0.20.0', 'FFI');
+        } finally {
+            restore_error_handler();
+        }
+
+        self::assertCount(2, $warnings);
+        self::assertStringContainsString(LibraryVersion::OVERRIDE_ENV . ' is in effect', $warnings[0]);
+        self::assertStringNotContainsString(LibraryVersion::OVERRIDE_ENV . '=1', $warnings[0]);
+    }
+
     /**
      * @return iterable<string, array{string, bool}>
      */

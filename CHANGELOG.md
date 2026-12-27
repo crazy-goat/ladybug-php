@@ -32,6 +32,8 @@ requirement the package refuses to run without — see
 
 ### Changed
 
+- `QueryResult::fetchRow()` builds the list of unique column names once per result, not once
+  per row. (#19)
 - CI runs on Linux only. macOS arm64 still has prebuilt binaries, but it is tested by hand before
   a release, and so is the AddressSanitizer run. (#150)
 - The FFI connector reads each column's type once per result, and a list's element type once per
@@ -45,6 +47,8 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- When `LADYBUG_ALLOW_ANY_LIBRARY` lets an unsupported liblbug through, the warning on both
+  connectors now says that the override is in effect, and no longer tells you to set it. (#21)
 - `tools/verify-static-so.sh`, which gates the release binaries, now fails when `INSTALL`,
   `LOAD` or the JSON round-trip fails. It used to report "no verdict" for every failure that was
   not a signal. Only an unreachable extension server, or the upstream 404 for 0.19 extensions,

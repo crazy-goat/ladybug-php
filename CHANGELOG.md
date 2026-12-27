@@ -19,6 +19,7 @@ requirement the package refuses to run without — see
 
 ### Changed
 
+- The extension reads a `MAP` with integer or string keys in 25 to 30% less time. (#61)
 - The error messages for an unsupported value in `copyInto()` and in a bound parameter now name
   `Stringable`. (#50)
 - The README, the `./configure --help` text and the `ladybug-ext` package description now give

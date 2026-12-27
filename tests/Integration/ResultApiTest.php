@@ -95,4 +95,39 @@ final class ResultApiTest extends IntegrationTestCase
 
         self::assertSame("p.name | p.age\nAda | 36\nPiotr | 40", $rendered);
     }
+
+    public function testNestedValuesOfDifferentSizesKeepEveryElement(): void
+    {
+        $row = $this->connection->query(
+            "RETURN [[1, 2, 3], [4], [], [5, 6]] AS lists, "
+            . "[{a: [1, 2], b: 'x'}, {a: [3], b: 'y'}] AS structs, "
+            . "map(['k', 'l'], [[1, 2, 3], [4]]) AS m",
+        )->fetchNumeric();
+
+        self::assertSame([
+            [[1, 2, 3], [4], [], [5, 6]],
+            [['a' => [1, 2], 'b' => 'x'], ['a' => [3], 'b' => 'y']],
+            ['k' => [1, 2, 3], 'l' => [4]],
+        ], $row);
+    }
+
+    public function testInterleavedResultsAndKeptValuesAreNotOverwritten(): void
+    {
+        $query = static fn(int $from): string => "UNWIND range({$from}, {$from} + 1) AS i "
+            . "RETURN i, 'row-' + cast(i AS STRING), date('2024-01-01') + i, [i, i + 1], {n: i}";
+        $first = $this->connection->query($query(1));
+        $second = $this->connection->query($query(10));
+
+        $rows = [$first->fetchNumeric(), $second->fetchNumeric(), $first->fetchNumeric(), $second->fetchNumeric()];
+
+        foreach ([1, 10, 2, 11] as $at => $i) {
+            $row = (array) $rows[$at];
+            self::assertInstanceOf(\DateTimeImmutable::class, $row[2]);
+            $row[2] = $row[2]->format('Y-m-d');
+            self::assertSame(
+                [$i, "row-{$i}", \sprintf('2024-01-%02d', $i + 1), [$i, $i + 1], ['n' => $i]],
+                $row,
+            );
+        }
+    }
 }

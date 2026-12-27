@@ -29,8 +29,13 @@ final class Database
 
     private bool $closed = false;
 
-    /** @var list<\WeakReference<Connection>> */
-    private array $connections = [];
+    /**
+     * The connections that are still alive, in the order connect() made them. A dropped one
+     * leaves no entry behind.
+     *
+     * @var \WeakMap<Connection, true>
+     */
+    private \WeakMap $connections;
 
     /**
      * @throws InvalidArgumentException on a path with a NUL byte
@@ -45,6 +50,7 @@ final class Database
             throw new InvalidArgumentException('Cannot open a database path with a NUL byte: liblbug would cut it there.');
         }
 
+        $this->connections = new \WeakMap();
         $this->connector = $connector ?? ConnectorFactory::create($config);
         $this->handle = $this->connector->openDatabase($path, $config);
     }
@@ -62,7 +68,7 @@ final class Database
     {
         $this->assertOpen();
         $connection = new Connection($this->connector, $this->connector->connect($this->handle), $this);
-        $this->connections[] = \WeakReference::create($connection);
+        $this->connections[$connection] = true;
 
         return $connection;
     }
@@ -98,11 +104,9 @@ final class Database
         $this->closed = true;
 
         // Connections must go first: liblbug's connection destructor touches the database.
-        foreach ($this->connections as $reference) {
-            $reference->get()?->close();
+        foreach ($this->connections as $connection => $_) {
+            $connection->close();
         }
-
-        $this->connections = [];
 
         $this->connector->closeDatabase($this->handle);
     }

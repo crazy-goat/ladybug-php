@@ -364,6 +364,14 @@ Rows may be associative (the first row's keys name the columns) or lists (the ta
 order; for a REL table, the FROM and TO primary keys first). An `iterable` is enough — a
 generator never has to be materialised.
 
+Give table and column names as they are, without quotes: `copyInto()` quotes them in `COPY`, so a
+reserved word such as `Order`, a space, a dash or non-ASCII letters work. A name must be non-empty
+UTF-8 without a backtick, a quote (`'` or `"`), a backslash or a control character. Table names
+are not case-sensitive; write column names in the letter case of the table. PHP turns an array key
+such as `'1'` into an integer, so a row cannot name a column by a whole number: use positional rows
+with `columns:`. liblbug itself cannot `MATCH` a label that has a dot: it reads the part before the
+dot as a database name.
+
 Every row must have the shape of the first one: keyed rows the same columns, positional rows the
 same number of values. A row that mixes names and positions is refused.
 

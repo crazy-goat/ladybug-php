@@ -75,7 +75,7 @@ interface Connector
 
     public function prepare(Handle $connection, string $cypher): Handle;
 
-    /** @param array<string, mixed> $parameters keyed by $name, without the '$' */
+    /** @param array<array-key, mixed> $parameters keyed by $name, without the '$' */
     public function execute(Handle $connection, Handle $statement, array $parameters = []): Handle;
 
     public function closeStatement(Handle $statement): void;

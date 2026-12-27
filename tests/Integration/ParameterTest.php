@@ -177,6 +177,23 @@ final class ParameterTest extends IntegrationTestCase
         self::assertSame(1, $this->connection->query('RETURN 1 AS one', ['unused' => 1])->fetchOne());
     }
 
+    /** $0 and $1 are valid names, although PHP turns the key '1' into the integer 1. */
+    public function testAnIntegerKeyBindsTheNumericName(): void
+    {
+        self::assertSame(5, $this->connection->query('RETURN $0 AS x', [0 => 5])->fetchOne());
+        self::assertSame(7, $this->connection->query('RETURN $1 AS x', ['1' => 7])->fetchOne());
+        self::assertSame(1, $this->connection->query('RETURN $x AS x', [0 => 5, 'x' => 1])->fetchOne());
+        self::assertSame(1, $this->connection->query('RETURN $x AS x', [-1 => 5, 'x' => 1])->fetchOne());
+    }
+
+    public function testABindFailureNamesTheIntegerKey(): void
+    {
+        $this->expectException(QueryException::class);
+        $this->expectExceptionMessageMatches('/Cannot bind \$0: stdClass is not supported/');
+
+        $this->connection->query('RETURN $0 AS x', [0 => new \stdClass()]);
+    }
+
     public function testAReservedWordCannotBeUsedAsAParameterName(): void
     {
         // 'when' collides with the CASE ... WHEN keyword, and the parser rejects it before

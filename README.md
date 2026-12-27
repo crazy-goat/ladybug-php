@@ -410,6 +410,9 @@ Two things worth knowing about parameters: bound values are never parsed as Cyph
 is the point), and a parameter cannot be named after a Cypher keyword — `$when` fails in
 the parser before binding happens.
 
+Numeric names work too: a list such as `[5, 7]` binds `$0` and `$1`. A name that the query
+does not declare is ignored.
+
 ## Development
 
 ```bash
@@ -522,7 +525,7 @@ and neither connector guesses.
 |---|---|---|
 | Linux x86_64 | CI, prebuilt binary | CI |
 | Linux aarch64 | prebuilt binary | — |
-| macOS arm64 | CI, prebuilt binary | CI |
+| macOS arm64 | prebuilt binary, tested by hand before a release | tested by hand before a release |
 | macOS x86_64 | should work, never run | should work, never run |
 | Windows | **not supported** | **not supported** |
 
@@ -537,9 +540,10 @@ Both connectors are complete and pass the same 144 integration tests: the FFI co
 native extension, the factory, the ergonomic layer, the type mapping above, transactions,
 prepared statements and multi-statement results.
 
-CI covers **PHP 8.2, 8.3, 8.4 and 8.5 on Linux x86_64 and macOS arm64**, running the
-integration suite once per connector on each — plus a job that builds against the static
-archive and asserts the resulting `.so` carries no liblbug dependency. Against liblbug 0.19.1.
+CI covers **PHP 8.2, 8.3, 8.4 and 8.5 on Linux x86_64 only**, running the integration suite
+once per connector on each — plus a job that builds against the static archive and asserts the
+resulting `.so` carries no liblbug dependency. Against liblbug 0.19.1. macOS arm64 is not part
+of CI: the test suite and AddressSanitizer are run by hand on a Mac before a release.
 
 Releases carry a built extension for each of PHP 8.2–8.5 on `linux-x86_64`, `linux-aarch64` and
 `macos-arm64`. Every binary is verified before it is attached: the export set is checked against
@@ -606,7 +610,8 @@ bash vendor/crazy-goat/ladybug-php/tools/fetch-liblbug.sh 0.19.1
 That unpacks into the package's own `lib/`, which is where the connector looks first (see
 [Installing liblbug (FFI)](#installing-liblbug-ffi) for the manual route);
 `LADYBUG_LIBRARY=/path/to/liblbug.so` overrides it. Needs `ext-ffi` enabled, and `ffi.enable`
-must allow it (`preload` counts as off for CLI scripts). Slower than the extension — see the
+must allow it: `preload` (the default) is enough for CLI scripts, but not for ordinary scripts
+under a web SAPI, which need `ffi.enable=1`. Slower than the extension — see the
 [benchmark](#choosing-a-backend) — because every value crosses the FFI boundary.
 
 ### 2. Prebuilt extension binary — no toolchain, full speed

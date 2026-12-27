@@ -305,6 +305,34 @@ final class TypeMappingTest extends IntegrationTestCase
         self::assertSame('42', $this->connection->query('MATCH (u:U) RETURN u.v')->fetchOne());
     }
 
+    public function testEveryRowOfAColumnIsMappedByItsOwnValue(): void
+    {
+        // The FFI connector reads the column types once per result, so rows that start with
+        // NULL, change UNION member or follow a NULL list element must still come out right.
+        $this->connection->run('CREATE NODE TABLE R(id SERIAL, n INT64, u UNION(a INT64, b STRING), l INT64[], PRIMARY KEY(id))');
+        $this->connection->run('CREATE (:R)');
+        $this->connection->run('CREATE (:R {n: 1, u: union_value(a := 2), l: [null, 3]})');
+        $this->connection->run('CREATE (:R {n: 4, u: union_value(b := "five"), l: [6]})');
+
+        $rows = $this->connection->query('MATCH (r:R) RETURN r.id, r.n, r.u, r.l ORDER BY r.id')->fetchAllNumeric();
+
+        self::assertSame([
+            [0, null, null, null],
+            [1, 1, '2', [null, 3]],
+            [2, 4, 'five', [6]],
+        ], $rows);
+    }
+
+    public function testEachResultOfAChainHasItsOwnColumnTypes(): void
+    {
+        $first = $this->connection->query('RETURN 1 AS v; RETURN "two" AS v');
+        self::assertSame(1, $first->fetchOne());
+
+        $second = $first->nextResultSet();
+        self::assertNotNull($second);
+        self::assertSame('two', $second->fetchOne());
+    }
+
     public function testColumnTypesAreReported(): void
     {
         $result = $this->connection->query('RETURN 1 AS i, 1.5 AS f, "s" AS s, true AS b, date("2026-01-01") AS d');

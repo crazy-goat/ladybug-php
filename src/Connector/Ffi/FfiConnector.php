@@ -246,13 +246,14 @@ final readonly class FfiConnector implements Connector
         return new FfiHandle('statement', $statement, $handle);
     }
 
-    /** @param array<string, mixed> $parameters */
+    /** @param array<array-key, mixed> $parameters */
     public function execute(Handle $connection, Handle $statement, array $parameters = []): Handle
     {
         $connectionHandle = $this->handle($connection, 'connection');
         $statementHandle = $this->handle($statement, 'statement');
 
         foreach ($parameters as $name => $value) {
+            // $0 and $1 are valid Cypher names, and PHP turns the key '1' into the integer 1.
             $this->bind($statementHandle, (string) $name, $value);
         }
 
@@ -387,13 +388,15 @@ final readonly class FfiConnector implements Connector
         }
 
         try {
-            $columns = (int) $this->ffi->lbug_query_result_get_num_columns($address);
+            // liblbug builds the tuple's values from the column types, so they cannot differ
+            // from row to row and need to be asked for only once.
+            $types = $handle->columnTypes ??= $this->columnTypes($handle);
             $row = [];
-            for ($i = 0; $i < $columns; ++$i) {
+            foreach ($types as $i => $type) {
                 $value = $this->alloc('lbug_value');
                 $this->ffi->lbug_flat_tuple_get_value(\FFI::addr($tuple), $i, \FFI::addr($value));
                 try {
-                    $row[] = $this->reader->read($value);
+                    $row[] = $this->reader->read($value, $type);
                 } finally {
                     $this->ffi->lbug_value_destroy(\FFI::addr($value));
                 }
@@ -467,7 +470,7 @@ final readonly class FfiConnector implements Connector
      * Turns a freshly produced lbug_query_result into a handle, converting a failed
      * result into a QueryException and freeing it before the throw.
      */
-    /** @param array<string, mixed> $parameters */
+    /** @param array<array-key, mixed> $parameters */
     private function checkedResult(CData $result, ?Handle $parent, ?string $cypher, array $parameters = []): FfiHandle
     {
         if (!$this->ffi->lbug_query_result_is_success(\FFI::addr($result))) {

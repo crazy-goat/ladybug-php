@@ -83,6 +83,23 @@ final class TimeZoneTest extends IntegrationTestCase
         self::assertEquals($written, $read);
     }
 
+    public function testTheResultAndTheExceptionKeepTheCallersDate(): void
+    {
+        $value = new \DateTime('2024-05-06 03:00:00+05:00');
+
+        $result = $this->connection->query('RETURN CAST($v AS TIMESTAMP)', ['v' => $value]);
+        self::assertSame($value, $result->parameters['v']);
+        $result->close();
+
+        try {
+            // A timestamp text is not a date, so the execution fails.
+            $this->connection->query('RETURN CAST($v AS DATE)', ['v' => $value]);
+            self::fail('The query was not refused.');
+        } catch (QueryException $e) {
+            self::assertSame($value, $e->parameters['v']);
+        }
+    }
+
     public function testADateColumnKeepsTheDayOfTheZoneInACopy(): void
     {
         $this->connection->run('CREATE NODE TABLE Day(id INT64, d DATE, PRIMARY KEY(id))');

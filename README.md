@@ -498,9 +498,17 @@ subclass, so an overridden `format()` has no effect. Values in UTC stay the same
 
 **Data from older versions.** Version 0.8.0 and older stored the local time of the value and
 dropped its zone. Those rows do not change, and a new parameter does not match them. If your
-values were in UTC, you have nothing to do. If all of them were in one zone, rewrite them once.
-Make a copy of the database first. Do not run the script two times. Do not shift values that
-did not come from a PHP date object, such as `current_timestamp()` or Cypher literals.
+values were in UTC, you have nothing to do. If all of them were in one zone, rewrite them once:
+
+1. Make a copy of the database.
+2. Upgrade to the new version. The script must run with it: an older version writes the old
+   values back, and reports no error.
+3. Run the script once, before your application writes a date with the new version.
+4. Start your application.
+
+The script shifts every row on each run, and nothing detects this. A second run, or a row that
+the new version already wrote, gets a wrong time. Do not shift values that did not come from a
+PHP date object, such as `current_timestamp()` or Cypher literals.
 
 ```php
 $zone = new DateTimeZone('Europe/Warsaw'); // the zone that your application used

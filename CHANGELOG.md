@@ -26,6 +26,8 @@ requirement the package refuses to run without — see
 
 ### Changed
 
+- The FFI connector reads each column's type once per result, and a list's element type once per
+  list, instead of asking liblbug again for every value. Returned values are unchanged. (#14)
 - CI: the `lint` job installs pinned tools and runs only `bin/lint.sh`; heavy jobs run only for
   code changes; an aggregate `ci-ok` check is the one to require. CI no longer runs on tag
   pushes.
@@ -37,6 +39,14 @@ requirement the package refuses to run without — see
 
 - The extension accepts integer parameter keys like the FFI connector, so `$0` and `$1` can be
   bound. It used to throw a `QueryException`. (#4)
+- `make mirror-ext PUSH=vX.Y.Z` refuses to publish when the working tree has untracked files,
+  not only modified or staged ones, and lists what is in the way. Only the `.phpt` files of
+  `ext/tests/` go into the mirror, so ignored test output is no longer published. (#6)
+- Using a result or statement handle after its connection was closed throws `ConnectionException`
+  on both connectors. The FFI connector threw `ConnectorException`. (#2)
+- `bin/lint.sh` works with Rector 2.9 again, which removed `SetList::EARLY_RETURN`; the
+  development requirement is now `rector/rector: ^2.9.5`. The early-return rules still in Rector
+  run as part of `SetList::CODE_QUALITY`. (#143)
 - A `QueryException` from a failed prepared-statement execution (and so from `Connection::query()`
   with parameters) or from a later statement of `queryMultiple()` now carries the Cypher text, on both connectors. It was `null`. (#134)
 - `tools/fetch-liblbug.sh` verifies the archive against a pinned SHA-256 before unpacking it, and

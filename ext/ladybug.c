@@ -177,6 +177,9 @@ static HashTable *ladybug_result_gc(zend_object *std, zval **table, int *count)
 
 /* -- guards -------------------------------------------------------------------------- */
 
+/* Exception code the PHP client maps to its ConnectionException (ExtConnector). */
+#define LADYBUG_CODE_CONNECTION_CLOSED 1
+
 static ladybug_database_object *ladybug_database_of(zval *zv)
 {
     ladybug_database_object *object = LADYBUG_DATABASE_P(zv);
@@ -217,8 +220,10 @@ static ladybug_statement_object *ladybug_statement_of(zval *zv)
         return NULL;
     }
     if (!Z_ISUNDEF(object->connection) && !LADYBUG_CONNECTION_P(&object->connection)->open) {
-        ladybug_throw(
-            ladybug_exception_ce, "This statement handle is unusable: its connection was closed."
+        zend_throw_exception(
+            ladybug_exception_ce,
+            "This statement handle is unusable: its connection was closed.",
+            LADYBUG_CODE_CONNECTION_CLOSED
         );
         return NULL;
     }
@@ -237,8 +242,10 @@ static ladybug_result_object *ladybug_result_of(zval *zv)
     /* Rows are read lazily, so the connection must still be alive. Without this check the
      * read would reach freed memory instead of raising. */
     if (!Z_ISUNDEF(object->connection) && !LADYBUG_CONNECTION_P(&object->connection)->open) {
-        ladybug_throw(
-            ladybug_exception_ce, "This result handle is unusable: its connection was closed."
+        zend_throw_exception(
+            ladybug_exception_ce,
+            "This result handle is unusable: its connection was closed.",
+            LADYBUG_CODE_CONNECTION_CLOSED
         );
         return NULL;
     }

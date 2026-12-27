@@ -6,7 +6,9 @@ namespace Ladybug\Connector\Ffi;
 
 use FFI\CData;
 use Ladybug\Connector\Handle;
+use Ladybug\Exception\ConnectionException;
 use Ladybug\Exception\ConnectorException;
+use Ladybug\Type\DataType;
 
 /**
  * Wraps an owned FFI struct. Holding the CData here is what keeps the memory alive:
@@ -18,6 +20,9 @@ use Ladybug\Exception\ConnectorException;
 final class FfiHandle implements Handle
 {
     private bool $open = true;
+
+    /** @var list<DataType>|null column types of a result handle, read once on the first fetch */
+    public ?array $columnTypes = null;
 
     public function __construct(
         private readonly string $kind,
@@ -49,9 +54,12 @@ final class FfiHandle implements Handle
         }
 
         if ($this->parent instanceof Handle && !$this->parent->isOpen()) {
-            throw new ConnectorException(
-                "This {$this->kind} handle is unusable: its parent {$this->parent->kind()} was closed.",
-            );
+            $message = "This {$this->kind} handle is unusable: its parent {$this->parent->kind()} was closed.";
+
+            // Same class as the extension connector: a closed connection is a connection error.
+            throw $this->parent->kind() === 'connection'
+                ? new ConnectionException($message)
+                : new ConnectorException($message);
         }
 
         return $this->data;

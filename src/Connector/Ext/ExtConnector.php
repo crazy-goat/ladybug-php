@@ -66,6 +66,9 @@ final class ExtConnector implements Connector
     /** Bumped when the ABI above changes incompatibly; checked against the extension. */
     public const ABI_VERSION = 1;
 
+    /** Code of the Ladybug\Ext\Exception thrown when the parent connection of a handle was closed. */
+    private const CODE_CONNECTION_CLOSED = 1;
+
     public function __construct()
     {
         if (!self::isAvailable()) {
@@ -362,7 +365,9 @@ final class ExtConnector implements Connector
         } catch (ExtException $e) {
             // Reaching a handle whose connection has gone is a connection-level problem,
             // not a backend defect, and the FFI connector reports it the same way.
-            if (str_contains($e->getMessage(), 'connection was closed')) {
+            // Extension builds older than the code report 0, so their message is still read.
+            if ($e->getCode() === self::CODE_CONNECTION_CLOSED
+                || ($e->getCode() === 0 && str_contains($e->getMessage(), 'connection was closed'))) {
                 throw new ConnectionException($e->getMessage(), 0, $e);
             }
 

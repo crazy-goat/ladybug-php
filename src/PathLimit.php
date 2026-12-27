@@ -90,6 +90,40 @@ final class PathLimit
     }
 
     /**
+     * The path to give to liblbug. A thread safe PHP keeps its own working directory for each
+     * thread, so chdir() does not move the process, and liblbug starts a relative path at the
+     * directory of the process.
+     */
+    public static function forConnector(string $path): string
+    {
+        if (!\PHP_ZTS || $path === '' || $path === ':memory:' || $path[0] === '~') {
+            return $path;
+        }
+
+        return self::absolute($path);
+    }
+
+    /** A relative path starts at the working directory that PHP sees. */
+    private static function absolute(string $path): string
+    {
+        if (str_starts_with($path, '/')) {
+            return $path;
+        }
+
+        $directory = getcwd();
+        // A thread safe PHP still names a working directory that is gone. open_basedir would make
+        // is_dir() warn, and the open then decides.
+        if ($directory === false || (\PHP_ZTS && \ini_get('open_basedir') === '' && !is_dir($directory))) {
+            throw new InvalidArgumentException(
+                'Cannot open the database: the path is relative and the working directory cannot be read. '
+                . 'Use an absolute path.',
+            );
+        }
+
+        return $directory . '/' . $path;
+    }
+
+    /**
      * The path that liblbug opens: "~" is the home directory, a relative path starts at the
      * working directory, and ".", ".." and repeated slashes are removed from the text.
      */
@@ -99,16 +133,7 @@ final class PathLimit
             $path = getenv('HOME', true) . substr($path, 1);
         }
 
-        if (!str_starts_with($path, '/')) {
-            $directory = getcwd();
-            if ($directory === false) {
-                throw new InvalidArgumentException(
-                    'Cannot open the database: the path is relative and the working directory cannot be read. '
-                    . 'Use an absolute path.',
-                );
-            }
-            $path = $directory . '/' . $path;
-        }
+        $path = self::absolute($path);
 
         $names = [];
         foreach (explode('/', $path) as $name) {

@@ -146,6 +146,57 @@ jobs:
       - name: Extension .phpt tests
         run: make ext-test
 
+  # A thread safe PHP keeps its own working directory for each thread, so chdir() does not move
+  # the process. Only this build can tell whether a relative database path follows chdir().
+  test-zts:
+    name: php 8.4 ZTS
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: '8.4'
+          extensions: ffi, bcmath
+          ini-values: ffi.enable=1
+          coverage: none
+          tools: composer:v2
+          github-token: ''
+        env:
+          phpts: zts
+
+      # An NTS PHP here would pass every test and check nothing.
+      - name: Assert that PHP is thread safe
+        run: |
+          php -r 'exit(PHP_ZTS ? 0 : 1);'
+
+      - name: Install dependencies
+        run: composer install --no-interaction --no-progress
+        env:
+          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ secrets.GITHUB_TOKEN }}"}}'
+
+      - name: Fetch liblbug
+        run: bash tools/fetch-liblbug.sh "$LIBLBUG_VERSION"
+
+      - name: Unit tests
+        run: vendor/bin/phpunit --testsuite unit
+
+      - name: Integration tests — FFI connector
+        run: LADYBUG_CONNECTOR=ffi vendor/bin/phpunit --testsuite integration
+
+      - name: Build the native extension
+        run: make ext
+
+      - name: Integration tests — native extension
+        run: make test-ext
+
+      - name: Extension .phpt tests
+        run: make ext-test
+
   # Coverage is measured across both backends and merged, because a single run reports the
   # other connector as dead code — neither number on its own describes the library.
   coverage:
@@ -250,7 +301,7 @@ jobs:
 
   ci-ok:
     name: ci-ok
-    needs: [changes, docs, lint, test, coverage, static-link]
+    needs: [changes, docs, lint, test, test-zts, coverage, static-link]
     if: always()
     runs-on: ubuntu-latest
     steps:

@@ -12,9 +12,12 @@ use Ladybug\Exception\QueryException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
- * The FFI connector reads the column types once per result and uses them for every row. That is
- * safe only while liblbug gives every value the type of its column, so this asks liblbug for the
- * type of each value and compares. Check it again with every liblbug upgrade.
+ * Both connectors read the column types once per result and use them for every row. That is safe
+ * only while liblbug gives every value the type of its column, so this asks liblbug for the type
+ * of each value and compares. Check it again with every liblbug upgrade.
+ *
+ * The extension does not expose the type of a value, so liblbug is always asked through FFI,
+ * whichever connector the suite runs on.
  */
 final class ColumnTypeTest extends IntegrationTestCase
 {
@@ -45,10 +48,10 @@ final class ColumnTypeTest extends IntegrationTestCase
     #[DataProvider('queries')]
     public function testEveryValueHasTheTypeOfItsColumn(string $query): void
     {
-        $connector = self::connectorUnderTest();
-        if (!$connector instanceof FfiConnector) {
-            self::markTestSkipped('Only the FFI connector caches the column types.');
+        if (!FfiConnector::isAvailable()) {
+            self::markTestSkipped('Asking liblbug for the type of a value takes FFI.');
         }
+        $connector = new FfiConnector();
 
         /** @var \FFI $ffi */
         $ffi = (new \ReflectionProperty($connector, 'ffi'))->getValue($connector);

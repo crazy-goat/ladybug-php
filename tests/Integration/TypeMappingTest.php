@@ -227,8 +227,8 @@ final class TypeMappingTest extends IntegrationTestCase
     {
         yield 'CASE with mixed branches' => [
             'UNWIND [0, 1, 2] AS i RETURN CASE i WHEN 0 THEN NULL WHEN 1 THEN 1 ELSE 2.5 END AS v',
-            // liblbug binds the column as INT64, so 2.5 arrives rounded.
-            [null, 1, 2],
+            // liblbug binds the column as DOUBLE, the common type of the branches.
+            [null, 1.0, 2.5],
         ];
         yield 'COALESCE' => ['UNWIND [NULL, 1, 2] AS i RETURN coalesce(i, 0.5) AS v', [0.5, 1.0, 2.0]];
         yield 'list that starts with NULL' => ['RETURN [NULL, 1, NULL, 2] AS v', [[null, 1, null, 2]]];

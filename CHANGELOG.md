@@ -30,15 +30,6 @@ Supports liblbug 0.24.x. liblbug 0.19.x is refused.
   - `CASE NULL WHEN NULL` does not match.
   - `COPY FROM` reads a quoted `""` as an empty string, not `NULL`. `copyInto()` still refuses
     an empty string.
-### Security
-
-- On macOS, the FFI connector no longer loads liblbug by its bare name when the current
-  directory has a file of that name. Before, if no liblbug was in `lib/` or a system directory, a
-  `liblbug.dylib` in the current directory was loaded. An explicit `Config::$libraryPath` or
-  `LADYBUG_LIBRARY` works as before; the README now describes what you must trust. (#43)
-
-### Changed
-
 - The extension reads the type of a column once per result, and the element type once per list,
   and not for each value, as the FFI connector does. Reading simple values such as integers,
   doubles, booleans and lists of integers is about 30 to 45 % faster. The returned values do not
@@ -50,6 +41,13 @@ Supports liblbug 0.24.x. liblbug 0.19.x is refused.
 - The FFI connector reads `DATE` values and timestamps without a fraction of a second faster, and
   allocates fewer temporary objects for `DATE` and `TIMESTAMP*` values. The returned values do not
   change. (#39)
+
+### Security
+
+- On macOS, the FFI connector no longer loads liblbug by its bare name when the current
+  directory has a file of that name. Before, if no liblbug was in `lib/` or a system directory, a
+  `liblbug.dylib` in the current directory was loaded. An explicit `Config::$libraryPath` or
+  `LADYBUG_LIBRARY` works as before; the README now describes what you must trust. (#43)
 
 ### Fixed
 

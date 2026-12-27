@@ -16,10 +16,6 @@ concurrency:
 
 env:
   LIBLBUG_VERSION: '0.24.1'
-  # Composer fetches dists from codeload.github.com, which rate-limits unauthenticated
-  # requests hard enough to fail every job at once — it happened four times in one afternoon.
-  # The automatic token needs no setup and raises the limit.
-  COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ secrets.GITHUB_TOKEN }}"}}'
 
 jobs:
   # Actions from outside this organization are pinned to a commit SHA; Dependabot updates the
@@ -47,16 +43,25 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
+      # The job token is only for `composer install` below. Without the empty input, setup-php
+      # writes it to Composer's auth.json, where every later step can read it.
+      # The token is there because Composer fetches dists from codeload.github.com, which
+      # rate-limits unauthenticated requests hard enough to fail every job at once.
       - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.2'
           extensions: ffi, bcmath
           coverage: none
           tools: composer:v2
+          github-token: ''
 
       - name: Install dependencies
         run: composer install --no-interaction --no-progress
+        env:
+          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ secrets.GITHUB_TOKEN }}"}}'
 
       - name: Fetch liblbug
         run: bash tools/fetch-liblbug.sh "$LIBLBUG_VERSION"
@@ -93,6 +98,8 @@ jobs:
         os: [ubuntu-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
@@ -101,9 +108,12 @@ jobs:
           ini-values: ffi.enable=1
           coverage: none
           tools: composer:v2
+          github-token: ''
 
       - name: Install dependencies
         run: composer install --no-interaction --no-progress
+        env:
+          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ secrets.GITHUB_TOKEN }}"}}'
 
       - name: Cache liblbug
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -147,6 +157,8 @@ jobs:
       COVERAGE_MIN: '77'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
@@ -155,9 +167,12 @@ jobs:
           ini-values: ffi.enable=1
           coverage: pcov
           tools: composer:v2
+          github-token: ''
 
       - name: Install dependencies
         run: composer install --no-interaction --no-progress
+        env:
+          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ secrets.GITHUB_TOKEN }}"}}'
 
       - name: Fetch liblbug
         run: bash tools/fetch-liblbug.sh "$LIBLBUG_VERSION"
@@ -191,6 +206,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
@@ -198,9 +215,12 @@ jobs:
           extensions: ffi, bcmath
           coverage: none
           tools: composer:v2
+          github-token: ''
 
       - name: Install dependencies
         run: composer install --no-interaction --no-progress
+        env:
+          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ secrets.GITHUB_TOKEN }}"}}'
 
       - name: Fetch liblbug (static)
         run: bash tools/fetch-liblbug.sh "$LIBLBUG_VERSION" --static

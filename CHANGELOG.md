@@ -17,6 +17,11 @@ requirement the package refuses to run without — see
   `Stringable`. (#50)
 - The README, the `./configure --help` text and the `ladybug-ext` package description now give
   all default liblbug search directories. (#47)
+### Fixed
+
+- `FfiConnector::ffiIsUsable()` and `isAvailable()` now return false in a web SAPI where
+  `ffi.enable=preload` forbids FFI because `opcache.preload` does not contain this library. Before,
+  any non-empty `opcache.preload` made them return true, and opening the database then failed. (#154)
 
 ## [0.7.0] - 2026-12-27
 

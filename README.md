@@ -666,7 +666,8 @@ That unpacks into the package's own `lib/`, which is where the connector looks f
 [Installing liblbug (FFI)](#installing-liblbug-ffi) for the manual route);
 `LADYBUG_LIBRARY=/path/to/liblbug.so` overrides it. Needs `ext-ffi` enabled, and `ffi.enable`
 must allow it: `preload` (the default) is enough for CLI scripts, but not for ordinary scripts
-under a web SAPI, which need `ffi.enable=1`. Slower than the extension — see the
+under a web SAPI, which need `ffi.enable=1`, or this package's `src/` preloaded with
+`opcache.preload`. Slower than the extension — see the
 [benchmark](#choosing-a-backend) — because every value crosses the FFI boundary.
 
 ### 2. Prebuilt extension binary — no toolchain, full speed

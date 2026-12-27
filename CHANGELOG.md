@@ -19,6 +19,7 @@ Supports liblbug 0.24.x. liblbug 0.19.x is refused.
   directory has a file of that name. Before, if no liblbug was in `lib/` or a system directory, a
   `liblbug.dylib` in the current directory was loaded. An explicit `Config::$libraryPath` or
   `LADYBUG_LIBRARY` works as before; the README now describes what you must trust. (#43)
+
 ### Changed
 
 - **Upgrade liblbug to 0.24.1.** Download it with `tools/fetch-liblbug.sh` and rebuild the

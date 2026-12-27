@@ -74,6 +74,14 @@ final class MakefileTest extends TestCase
         self::assertFileDoesNotExist($this->root . '/ext/.build-mode');
     }
 
+    public function testTheInstallReproRunsWithoutABuildDirectory(): void
+    {
+        [$status, $output] = $this->make('docker-repro-install');
+
+        self::assertSame(0, $status, $output);
+        self::assertFileExists($this->root . '/build/repro-install.php');
+    }
+
     /**
      * @param string $makefile in printf '%b' notation
      */

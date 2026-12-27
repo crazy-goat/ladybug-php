@@ -174,6 +174,7 @@ docker-static:
 docker-repro-install: docker-build
 	docker build $(docker_platform_arg) --build-arg PHP_VERSION=$(DOCKER_PHP) \
 		--build-arg EXTRA_PHP_EXTS=intl -t $(DOCKER_IMAGE)-intl$(docker_tag_suffix) .
+	@mkdir -p $(CURDIR)/build
 	@printf '%s\n' '<?php' \
 		'require "/app/vendor/autoload.php";' \
 		'$$c = Ladybug\Database::inMemory(new Ladybug\Config(connector: "ffi"))->connect();' \

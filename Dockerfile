@@ -35,6 +35,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends libicu-dev \
     && rm -rf /var/lib/apt/lists/* \
     && docker-php-ext-install -j"$(nproc)" ffi ${EXTRA_PHP_EXTS}
 
+# PHPUnit needs mbstring. The PHP 8.6 image no longer has it built in.
+RUN php -m | grep -qx mbstring \
+    || { apt-get update && apt-get install -y --no-install-recommends libonig-dev \
+         && rm -rf /var/lib/apt/lists/* && docker-php-ext-install -j"$(nproc)" mbstring; }
+
 # The sanitizer cannot coexist with opcache's RTLD_DEEPBIND dlopen, and this image exists
 # partly to run sanitised builds. Nothing here needs the optimiser.
 RUN if [ -f /usr/local/etc/php/conf.d/docker-php-ext-opcache.ini ]; then \

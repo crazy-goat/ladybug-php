@@ -173,8 +173,8 @@ static int ladybug_blob_to_zval(lbug_value *value, zval *out)
 }
 
 /* Last resort for types with no dedicated PHP shape: keep the data reachable as text
- * rather than dropping the column. RECURSIVE_REL takes this path, as does anything a
- * future liblbug adds. */
+ * rather than dropping the column. ARRAY and UNION come here, as does anything a future
+ * liblbug adds. */
 static int ladybug_to_string_zval(lbug_value *value, zval *out)
 {
     zend_string *rendered = ladybug_take_string(lbug_value_to_string(value));

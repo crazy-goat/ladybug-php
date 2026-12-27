@@ -46,53 +46,71 @@
 extern zend_module_entry ladybug_module_entry;
 #define phpext_ladybug_ptr &ladybug_module_entry
 
+/* -- native resources ---------------------------------------------------------------- */
+
+/*
+ * Every native resource is a node in one tree per database: the database, its connections, and
+ * below each connection its statements and result chains. liblbug needs children destroyed before
+ * their parent, so closing a node destroys its whole subtree, bottom up. A node is separate from
+ * the PHP objects, which can be freed in any order, and lives while a handle or a child points
+ * to it.
+ */
+typedef enum {
+    LADYBUG_NODE_DATABASE,
+    LADYBUG_NODE_CONNECTION,
+    LADYBUG_NODE_STATEMENT,
+    LADYBUG_NODE_RESULT,
+} ladybug_node_kind;
+
+typedef struct _ladybug_node ladybug_node;
+
+struct _ladybug_node {
+    ladybug_node *parent;
+    ladybug_node *children;
+    ladybug_node *next;
+    ladybug_node **link; /* the pointer that points at this node, NULL for the database */
+    ladybug_node_kind kind;
+    uint32_t handles; /* PHP objects that point here */
+    bool closed;      /* closed by the user, or no handle is left */
+    bool destroyed;   /* the native resource is gone */
+    /* Database only: calls now inside liblbug that can run PHP code. Nothing of the database is
+     * destroyed while this is not zero. */
+    uint32_t busy;
+    bool deferred;
+    union {
+        lbug_database db;
+        lbug_connection conn;
+        lbug_prepared_statement stmt;
+        lbug_query_result result; /* the first of a chain, which owns all the later ones */
+    } native;
+};
+
 /* -- handle objects ------------------------------------------------------------------ */
 
-typedef struct _ladybug_connection_object ladybug_connection_object;
-
+/* node is NULL for a handle that never got a native resource, or for a closed result. */
 typedef struct _ladybug_database_object {
-    lbug_database db;
-    bool open;
-    /* The connections whose native handle is still alive. Closing the database destroys them
-     * first, because liblbug's connection destructor touches the database. */
-    ladybug_connection_object *connections;
+    ladybug_node *node;
     zend_object std;
 } ladybug_database_object;
 
-struct _ladybug_connection_object {
-    lbug_connection conn;
-    bool open;
+typedef struct _ladybug_connection_object {
+    ladybug_node *node;
     /* Keeps the database object alive. */
     zval database;
-    /* Place in the database's list. link points at the pointer that points here, and is NULL
-     * once conn is destroyed. */
-    ladybug_connection_object *next;
-    ladybug_connection_object **link;
     zend_object std;
-};
+} ladybug_connection_object;
 
 typedef struct _ladybug_statement_object {
-    lbug_prepared_statement stmt;
-    bool open;
+    ladybug_node *node;
     zval connection;
     zend_object std;
 } ladybug_statement_object;
 
-/*
- * The results of a multi-statement query. liblbug's first result owns all the later ones, so it
- * is destroyed only when the last handle on the chain is released.
- */
-typedef struct _ladybug_result_chain {
-    lbug_query_result head;
-    uint32_t handles;
-} ladybug_result_chain;
-
 typedef struct _ladybug_result_object {
-    /* This handle's view. It is never destroyed itself: chain->head is. */
+    /* Shared by all results of one query chain. */
+    ladybug_node *node;
+    /* This handle's view. It is never destroyed itself: node->native.result is. */
     lbug_query_result result;
-    /* Set while open. */
-    ladybug_result_chain *chain;
-    bool open;
     uint64_t columns;
     /* One type per column, read once per result. Lives as long as the object: free_obj frees it. */
     lbug_data_type_id *column_types;

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ladybug\Tests\Integration;
 
 use Ladybug\Config;
+use Ladybug\Connector\Ext\ExtConnector;
 use Ladybug\Database;
 use Ladybug\Exception\ConnectionException;
 use Ladybug\Exception\ConnectorException;
@@ -220,6 +221,37 @@ final class LifecycleTest extends IntegrationTestCase
         $reopened = $this->reopen();
         self::assertSame(1, $reopened->connect()->query('RETURN 1')->fetchOne());
         $reopened->close();
+    }
+
+    /**
+     * A statement without rows, such as BEGIN, leaves a result that liblbug cannot destroy once
+     * the database is gone. A child process, because the failure is a segmentation fault.
+     */
+    #[TestWith(['$result->close(); echo "ok";'])]
+    #[TestWith(['echo "ok"; exit;'])]
+    public function testATransactionResultOutlivesAClosedDatabase(string $then): void
+    {
+        if (!self::connectorUnderTest() instanceof ExtConnector) {
+            self::markTestSkipped('The FFI connector has the same crash, which is not fixed yet.');
+        }
+
+        $root = \dirname(__DIR__, 2);
+        $code = 'require ' . var_export($root . '/vendor/autoload.php', true) . ';'
+            . ('$database = ' . Database::class . '::inMemory(new Ladybug\Config(connector: "ext"));')
+            . '$result = $database->connect()->query("BEGIN TRANSACTION");'
+            . '$database->close();'
+            . $then;
+        // The extension under test is either the one built here or one that php.ini loads.
+        $built = $root . '/ext/modules/ladybug.so';
+        $load = is_file($built) ? ['-d', "extension={$built}"] : [];
+
+        $process = proc_open([PHP_BINARY, ...$load, '-r', $code], [1 => ['pipe', 'w']], $pipes);
+        self::assertIsResource($process);
+        $output = stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+
+        self::assertSame(0, proc_close($process));
+        self::assertSame('ok', $output);
     }
 
     /** The public API closes statements first, so only the connector can reach this. */

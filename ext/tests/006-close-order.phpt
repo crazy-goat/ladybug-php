@@ -81,6 +81,17 @@ foreach (['database', 'connection', 'statement'] as $what) {
     });
     refused(fn() => ladybug_execute($conn, $stmt, ['a' => $closer, 'b' => 1]));
 }
+// The connection passed to ladybug_execute() need not be the one of the statement.
+foreach (['database', 'connection'] as $what) {
+    $a = ladybug_database_open('');
+    $b = ladybug_database_open('');
+    $stmt = ladybug_prepare(ladybug_connect($a), 'RETURN $a');
+    $other = ladybug_connect($b);
+    $closer = new Closer(fn() => $what === 'database'
+        ? ladybug_database_close($b)
+        : ladybug_connection_close($other));
+    refused(fn() => ladybug_execute($other, $stmt, ['a' => $closer]));
+}
 echo "done\n";
 ?>
 --CLEAN--
@@ -99,4 +110,6 @@ unset
 1 This statement handle is unusable: the database it belongs to was closed.
 1 This statement handle is unusable: its connection was closed.
 0 This statement handle is already closed.
+0 This connection handle is unusable: the database it belongs to was closed.
+0 This connection handle is already closed.
 done

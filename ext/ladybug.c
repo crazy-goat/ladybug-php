@@ -1,15 +1,14 @@
 /*
  * ladybug — module entry, handle objects and the ladybug_* function set.
  *
- * Handles are opaque final classes with no properties; the C resource lives in the object
- * struct. Each child handle holds a zval reference to its parent (connection -> database,
- * result -> connection) because a result read lazily must not outlive the connection that
- * produced it. The `open` flag of every parent is checked before every call, so a
- * use-after-close is an exception rather than a segfault.
+ * Handles are opaque final classes with no properties. Each child handle holds a zval reference
+ * to its parent (connection -> database, statement and result -> connection), so a parent is not
+ * closed while only a child is used.
  *
- * Handles can be closed and freed in any order (request shutdown and the cycle collector
- * ignore the references), so the native resources do not depend on it: a database destroys
- * its live connections before itself, and the results of one query chain share a count.
+ * Handles can still be closed and freed in any order (explicit close, request shutdown and the
+ * cycle collector), so the native resources live in a tree (ladybug_node) that destroys children
+ * before parents. Every parent is checked before every call, so a use-after-close is an exception
+ * rather than a segfault. A call that runs PHP code checks again afterwards, or holds the tree.
  */
 
 #include "php_ladybug.h"
@@ -39,50 +38,133 @@ static zend_object_handlers ladybug_result_handlers;
 
 /* -- native resources ---------------------------------------------------------------- */
 
-static void ladybug_connection_release(ladybug_connection_object *object)
+static ladybug_node *ladybug_node_new(ladybug_node *parent, ladybug_node_kind kind)
 {
-    if (object->link == NULL) {
+    ladybug_node *node = ecalloc(1, sizeof(*node));
+
+    node->kind = kind;
+    node->handles = 1;
+    node->parent = parent;
+    if (parent != NULL) {
+        node->next = parent->children;
+        node->link = &parent->children;
+        if (node->next != NULL) {
+            node->next->link = &node->next;
+        }
+        parent->children = node;
+    }
+
+    return node;
+}
+
+static ladybug_node *ladybug_node_root(ladybug_node *node)
+{
+    while (node->parent != NULL) {
+        node = node->parent;
+    }
+
+    return node;
+}
+
+/* True if the node or any of its parents is closed. */
+static bool ladybug_node_is_closed(const ladybug_node *node)
+{
+    while (node != NULL && !node->closed) {
+        node = node->parent;
+    }
+
+    return node != NULL;
+}
+
+static bool ladybug_node_is_unused(const ladybug_node *node)
+{
+    return node->destroyed && node->handles == 0 && node->children == NULL;
+}
+
+static void ladybug_node_free(ladybug_node *node)
+{
+    if (node->link != NULL) {
+        *node->link = node->next;
+        if (node->next != NULL) {
+            node->next->link = node->link;
+        }
+    }
+    efree(node);
+}
+
+/* Destroys what is closed in the subtree, children first, and frees the nodes nothing uses. */
+static void ladybug_node_sweep(ladybug_node *node, bool doomed)
+{
+    ladybug_node *child = node->children;
+
+    doomed = doomed || node->closed;
+    while (child != NULL) {
+        ladybug_node *next = child->next;
+
+        ladybug_node_sweep(child, doomed);
+        child = next;
+    }
+
+    if (doomed && !node->destroyed) {
+        node->destroyed = true;
+        switch (node->kind) {
+            case LADYBUG_NODE_DATABASE:   lbug_database_destroy(&node->native.db); break;
+            case LADYBUG_NODE_CONNECTION: lbug_connection_destroy(&node->native.conn); break;
+            case LADYBUG_NODE_STATEMENT: lbug_prepared_statement_destroy(&node->native.stmt); break;
+            case LADYBUG_NODE_RESULT:    lbug_query_result_destroy(&node->native.result); break;
+        }
+    }
+
+    if (ladybug_node_is_unused(node)) {
+        ladybug_node_free(node);
+    }
+}
+
+/* Applies a change of `closed` or `handles` of one node. */
+static void ladybug_node_update(ladybug_node *node)
+{
+    ladybug_node *root = ladybug_node_root(node);
+    ladybug_node *parent = node->parent;
+
+    if (root->busy > 0) {
+        root->deferred = true;
         return;
     }
 
-    *object->link = object->next;
-    if (object->next != NULL) {
-        object->next->link = object->link;
-    }
-    object->link = NULL;
-    lbug_connection_destroy(&object->conn);
-}
+    ladybug_node_sweep(node, ladybug_node_is_closed(parent));
 
-static void ladybug_database_release(ladybug_database_object *object)
-{
-    if (!object->open) {
-        return;
-    }
-
-    object->open = false;
-    while (object->connections != NULL) {
-        ladybug_connection_release(object->connections);
-    }
-    lbug_database_destroy(&object->db);
-}
-
-static void ladybug_result_chain_release(ladybug_result_chain *chain)
-{
-    if (--chain->handles == 0) {
-        lbug_query_result_destroy(&chain->head);
-        efree(chain);
+    /* The last child of a parent that has no handle left takes it along. */
+    while (parent != NULL && ladybug_node_is_unused(parent)) {
+        node = parent;
+        parent = node->parent;
+        ladybug_node_free(node);
     }
 }
 
-static void ladybug_result_release(ladybug_result_object *object)
+static void ladybug_node_close(ladybug_node *node)
 {
-    if (!object->open) {
-        return;
+    if (node != NULL && !node->closed) {
+        node->closed = true;
+        ladybug_node_update(node);
     }
+}
 
-    object->open = false;
-    ladybug_result_chain_release(object->chain);
-    object->chain = NULL;
+/* A handle lets go of its node. */
+static void ladybug_node_drop(ladybug_node *node)
+{
+    if (node != NULL && --node->handles == 0) {
+        node->closed = true;
+        ladybug_node_update(node);
+    }
+}
+
+static void ladybug_node_unhold(ladybug_node *root)
+{
+    if (--root->busy == 0 && root->deferred) {
+        root->deferred = false;
+        /* The caller's handles keep the database node itself alive. */
+        ladybug_node_sweep(root, false);
+    }
 }
 
 /* -- object lifecycle ---------------------------------------------------------------- */
@@ -94,8 +176,7 @@ static zend_object *ladybug_database_create(zend_class_entry *ce)
     zend_object_std_init(&object->std, ce);
     object_properties_init(&object->std, ce);
     object->std.handlers = &ladybug_database_handlers;
-    object->open = false;
-    object->connections = NULL;
+    object->node = NULL;
 
     return &object->std;
 }
@@ -104,7 +185,8 @@ static void ladybug_database_free(zend_object *std)
 {
     ladybug_database_object *object = LADYBUG_OBJ(ladybug_database_object, std);
 
-    ladybug_database_release(object);
+    ladybug_node_drop(object->node);
+    object->node = NULL;
     zend_object_std_dtor(std);
 }
 
@@ -115,9 +197,7 @@ static zend_object *ladybug_connection_create(zend_class_entry *ce)
     zend_object_std_init(&object->std, ce);
     object_properties_init(&object->std, ce);
     object->std.handlers = &ladybug_connection_handlers;
-    object->open = false;
-    object->next = NULL;
-    object->link = NULL;
+    object->node = NULL;
     ZVAL_UNDEF(&object->database);
 
     return &object->std;
@@ -127,8 +207,8 @@ static void ladybug_connection_free(zend_object *std)
 {
     ladybug_connection_object *object = LADYBUG_OBJ(ladybug_connection_object, std);
 
-    object->open = false;
-    ladybug_connection_release(object);
+    ladybug_node_drop(object->node);
+    object->node = NULL;
     if (!Z_ISUNDEF(object->database)) {
         zval_ptr_dtor(&object->database);
         ZVAL_UNDEF(&object->database);
@@ -153,7 +233,7 @@ static zend_object *ladybug_statement_create(zend_class_entry *ce)
     zend_object_std_init(&object->std, ce);
     object_properties_init(&object->std, ce);
     object->std.handlers = &ladybug_statement_handlers;
-    object->open = false;
+    object->node = NULL;
     ZVAL_UNDEF(&object->connection);
 
     return &object->std;
@@ -163,10 +243,8 @@ static void ladybug_statement_free(zend_object *std)
 {
     ladybug_statement_object *object = LADYBUG_OBJ(ladybug_statement_object, std);
 
-    if (object->open) {
-        object->open = false;
-        lbug_prepared_statement_destroy(&object->stmt);
-    }
+    ladybug_node_drop(object->node);
+    object->node = NULL;
     if (!Z_ISUNDEF(object->connection)) {
         zval_ptr_dtor(&object->connection);
         ZVAL_UNDEF(&object->connection);
@@ -191,8 +269,7 @@ static zend_object *ladybug_result_create(zend_class_entry *ce)
     zend_object_std_init(&object->std, ce);
     object_properties_init(&object->std, ce);
     object->std.handlers = &ladybug_result_handlers;
-    object->open = false;
-    object->chain = NULL;
+    object->node = NULL;
     object->columns = 0;
     object->column_types = NULL;
     ZVAL_UNDEF(&object->connection);
@@ -204,7 +281,8 @@ static void ladybug_result_free(zend_object *std)
 {
     ladybug_result_object *object = LADYBUG_OBJ(ladybug_result_object, std);
 
-    ladybug_result_release(object);
+    ladybug_node_drop(object->node);
+    object->node = NULL;
     if (object->column_types != NULL) {
         efree(object->column_types);
         object->column_types = NULL;
@@ -235,7 +313,7 @@ static ladybug_database_object *ladybug_database_of(zval *zv)
 {
     ladybug_database_object *object = LADYBUG_DATABASE_P(zv);
 
-    if (!object->open) {
+    if (object->node == NULL || object->node->closed) {
         ladybug_throw(ladybug_exception_ce, "This database handle is already closed.");
         return NULL;
     }
@@ -247,11 +325,11 @@ static ladybug_connection_object *ladybug_connection_of(zval *zv)
 {
     ladybug_connection_object *object = LADYBUG_CONNECTION_P(zv);
 
-    if (!object->open) {
+    if (object->node == NULL || object->node->closed) {
         ladybug_throw(ladybug_exception_ce, "This connection handle is already closed.");
         return NULL;
     }
-    if (!Z_ISUNDEF(object->database) && !LADYBUG_DATABASE_P(&object->database)->open) {
+    if (object->node->parent->closed) {
         ladybug_throw(
             ladybug_exception_ce,
             "This connection handle is unusable: the database it belongs to was closed."
@@ -262,69 +340,54 @@ static ladybug_connection_object *ladybug_connection_of(zval *zv)
     return object;
 }
 
-static bool ladybug_database_is_closed(zval *connection)
+/* For a statement or a result: throws if its connection or database was closed. */
+static bool ladybug_parents_open(const ladybug_node *node, const char *handle)
 {
-    zval *database = &LADYBUG_CONNECTION_P(connection)->database;
+    const char *reason = NULL;
 
-    return !Z_ISUNDEF_P(database) && !LADYBUG_DATABASE_P(database)->open;
+    if (node->parent->closed) {
+        reason = "its connection was closed";
+    } else if (node->parent->parent->closed) {
+        reason = "the database it belongs to was closed";
+    }
+    if (reason == NULL) {
+        return true;
+    }
+
+    zend_throw_exception_ex(
+        ladybug_exception_ce,
+        LADYBUG_CODE_CONNECTION_CLOSED,
+        "This %s handle is unusable: %s.",
+        handle,
+        reason
+    );
+
+    return false;
 }
 
 static ladybug_statement_object *ladybug_statement_of(zval *zv)
 {
     ladybug_statement_object *object = LADYBUG_STATEMENT_P(zv);
 
-    if (!object->open) {
+    if (object->node == NULL || object->node->closed) {
         ladybug_throw(ladybug_exception_ce, "This statement handle is already closed.");
         return NULL;
     }
-    if (!Z_ISUNDEF(object->connection) && !LADYBUG_CONNECTION_P(&object->connection)->open) {
-        zend_throw_exception(
-            ladybug_exception_ce,
-            "This statement handle is unusable: its connection was closed.",
-            LADYBUG_CODE_CONNECTION_CLOSED
-        );
-        return NULL;
-    }
-    if (!Z_ISUNDEF(object->connection) && ladybug_database_is_closed(&object->connection)) {
-        zend_throw_exception(
-            ladybug_exception_ce,
-            "This statement handle is unusable: the database it belongs to was closed.",
-            LADYBUG_CODE_CONNECTION_CLOSED
-        );
-        return NULL;
-    }
 
-    return object;
+    return ladybug_parents_open(object->node, "statement") ? object : NULL;
 }
 
 static ladybug_result_object *ladybug_result_of(zval *zv)
 {
     ladybug_result_object *object = LADYBUG_RESULT_P(zv);
 
-    if (!object->open) {
+    if (object->node == NULL) {
         ladybug_throw(ladybug_exception_ce, "This result handle is already closed.");
         return NULL;
     }
-    /* Rows are read lazily, so the connection must still be alive. Without this check the
-     * read would reach freed memory instead of raising. */
-    if (!Z_ISUNDEF(object->connection) && !LADYBUG_CONNECTION_P(&object->connection)->open) {
-        zend_throw_exception(
-            ladybug_exception_ce,
-            "This result handle is unusable: its connection was closed.",
-            LADYBUG_CODE_CONNECTION_CLOSED
-        );
-        return NULL;
-    }
-    if (!Z_ISUNDEF(object->connection) && ladybug_database_is_closed(&object->connection)) {
-        zend_throw_exception(
-            ladybug_exception_ce,
-            "This result handle is unusable: the database it belongs to was closed.",
-            LADYBUG_CODE_CONNECTION_CLOSED
-        );
-        return NULL;
-    }
 
-    return object;
+    /* Rows are read lazily, so the connection must still be alive. */
+    return ladybug_parents_open(object->node, "result") ? object : NULL;
 }
 
 /* -- helpers ------------------------------------------------------------------------- */
@@ -355,10 +418,10 @@ static lbug_data_type_id *ladybug_read_column_types(lbug_query_result *result, u
 /*
  * Wraps a freshly produced lbug_query_result in a handle object, turning a failed result
  * into Ladybug\Ext\QueryError and freeing it before the throw. chain is NULL for the first
- * result of a query, else the chain the result belongs to.
+ * result of a query, else the node of the chain the result belongs to.
  */
 static int ladybug_wrap_result(
-    lbug_query_result result, ladybug_result_chain *chain, zval *connection, zval *out
+    lbug_query_result result, ladybug_node *chain, zval *connection, zval *out
 )
 {
     ladybug_result_object *object;
@@ -381,13 +444,12 @@ static int ladybug_wrap_result(
     object = LADYBUG_RESULT_P(out);
     object->result = result;
     if (chain == NULL) {
-        chain = emalloc(sizeof(*chain));
-        chain->head = result;
-        chain->handles = 0;
+        chain = ladybug_node_new(LADYBUG_CONNECTION_P(connection)->node, LADYBUG_NODE_RESULT);
+        chain->native.result = result;
+    } else {
+        ++chain->handles;
     }
-    ++chain->handles;
-    object->chain = chain;
-    object->open = true;
+    object->node = chain;
     object->columns = lbug_query_result_get_num_columns(&object->result);
     object->column_types = ladybug_read_column_types(&object->result, object->columns);
     ZVAL_COPY(&object->connection, connection);
@@ -433,9 +495,9 @@ static zend_string *ladybug_format_datetime(zval *value)
     return result;
 }
 
-static int ladybug_bind_parameter(zval *statement, zend_string *name, zval *value)
+static int ladybug_bind_parameter(zval *connection, zval *statement, zend_string *name, zval *value)
 {
-    lbug_prepared_statement *stmt = &LADYBUG_STATEMENT_P(statement)->stmt;
+    lbug_prepared_statement *stmt = &LADYBUG_STATEMENT_P(statement)->node->native.stmt;
     lbug_state state;
 
     switch (Z_TYPE_P(value)) {
@@ -486,7 +548,8 @@ static int ladybug_bind_parameter(zval *statement, zend_string *name, zval *valu
                 return FAILURE;
             }
             /* format() and __toString() are userland: they may have closed a handle. */
-            if (ladybug_statement_of(statement) == NULL) {
+            if (ladybug_statement_of(statement) == NULL ||
+                ladybug_connection_of(connection) == NULL) {
                 zend_string_release(text);
                 return FAILURE;
             }
@@ -539,6 +602,7 @@ ZEND_FUNCTION(ladybug_database_open)
     HashTable *config = NULL;
     lbug_system_config system_config;
     ladybug_database_object *object;
+    lbug_database db;
     zend_string *key;
     zval *value;
 
@@ -580,12 +644,7 @@ ZEND_FUNCTION(ladybug_database_open)
         ZEND_HASH_FOREACH_END();
     }
 
-    object_init_ex(return_value, ladybug_database_ce);
-    object = LADYBUG_DATABASE_P(return_value);
-
-    if (lbug_database_init(ZSTR_VAL(path), system_config, &object->db) != LbugSuccess) {
-        zval_ptr_dtor(return_value);
-        ZVAL_UNDEF(return_value);
+    if (lbug_database_init(ZSTR_VAL(path), system_config, &db) != LbugSuccess) {
         zend_string *reason = ladybug_take_string(lbug_get_last_error());
 
         if (reason != NULL) {
@@ -605,7 +664,11 @@ ZEND_FUNCTION(ladybug_database_open)
         }
         RETURN_THROWS();
     }
-    object->open = true;
+
+    object_init_ex(return_value, ladybug_database_ce);
+    object = LADYBUG_DATABASE_P(return_value);
+    object->node = ladybug_node_new(NULL, LADYBUG_NODE_DATABASE);
+    object->node->native.db = db;
 }
 
 ZEND_FUNCTION(ladybug_database_close)
@@ -618,7 +681,7 @@ ZEND_FUNCTION(ladybug_database_close)
     ZEND_PARSE_PARAMETERS_END();
 
     object = LADYBUG_DATABASE_P(database);
-    ladybug_database_release(object);
+    ladybug_node_close(object->node);
 }
 
 ZEND_FUNCTION(ladybug_connect)
@@ -626,6 +689,7 @@ ZEND_FUNCTION(ladybug_connect)
     zval *database;
     ladybug_database_object *db;
     ladybug_connection_object *object;
+    lbug_connection conn;
 
     ZEND_PARSE_PARAMETERS_START(1, 1)
     Z_PARAM_OBJECT_OF_CLASS(database, ladybug_database_ce)
@@ -636,23 +700,16 @@ ZEND_FUNCTION(ladybug_connect)
         RETURN_THROWS();
     }
 
-    object_init_ex(return_value, ladybug_connection_ce);
-    object = LADYBUG_CONNECTION_P(return_value);
-
-    if (lbug_connection_init(&db->db, &object->conn) != LbugSuccess) {
-        zval_ptr_dtor(return_value);
-        ZVAL_UNDEF(return_value);
+    if (lbug_connection_init(&db->node->native.db, &conn) != LbugSuccess) {
         ladybug_throw(ladybug_database_error_ce, "liblbug could not open a connection.");
         RETURN_THROWS();
     }
-    object->open = true;
+
+    object_init_ex(return_value, ladybug_connection_ce);
+    object = LADYBUG_CONNECTION_P(return_value);
+    object->node = ladybug_node_new(db->node, LADYBUG_NODE_CONNECTION);
+    object->node->native.conn = conn;
     ZVAL_COPY(&object->database, database);
-    object->next = db->connections;
-    object->link = &db->connections;
-    if (object->next != NULL) {
-        object->next->link = &object->next;
-    }
-    db->connections = object;
 }
 
 ZEND_FUNCTION(ladybug_connection_close)
@@ -665,8 +722,7 @@ ZEND_FUNCTION(ladybug_connection_close)
     ZEND_PARSE_PARAMETERS_END();
 
     object = LADYBUG_CONNECTION_P(connection);
-    object->open = false;
-    ladybug_connection_release(object);
+    ladybug_node_close(object->node);
 }
 
 ZEND_FUNCTION(ladybug_connection_set_max_threads)
@@ -692,8 +748,9 @@ ZEND_FUNCTION(ladybug_connection_set_max_threads)
         );
         RETURN_THROWS();
     }
-    if (lbug_connection_set_max_num_thread_for_exec(&object->conn, (uint64_t) threads) !=
-        LbugSuccess) {
+    if (lbug_connection_set_max_num_thread_for_exec(
+            &object->node->native.conn, (uint64_t) threads
+        ) != LbugSuccess) {
         ladybug_throw(
             ladybug_exception_ce,
             "Could not set the thread count to %" PRId64 ".",
@@ -726,7 +783,8 @@ ZEND_FUNCTION(ladybug_connection_set_query_timeout)
         );
         RETURN_THROWS();
     }
-    if (lbug_connection_set_query_timeout(&object->conn, (uint64_t) timeout) != LbugSuccess) {
+    if (lbug_connection_set_query_timeout(&object->node->native.conn, (uint64_t) timeout) !=
+        LbugSuccess) {
         ladybug_throw(
             ladybug_exception_ce,
             "Could not set the query timeout to %" PRId64 " ms.",
@@ -749,7 +807,7 @@ ZEND_FUNCTION(ladybug_connection_interrupt)
     if (object == NULL) {
         RETURN_THROWS();
     }
-    lbug_connection_interrupt(&object->conn);
+    lbug_connection_interrupt(&object->node->native.conn);
 }
 
 ZEND_FUNCTION(ladybug_query)
@@ -769,7 +827,7 @@ ZEND_FUNCTION(ladybug_query)
         RETURN_THROWS();
     }
 
-    lbug_connection_query(&object->conn, ZSTR_VAL(cypher), &result);
+    lbug_connection_query(&object->node->native.conn, ZSTR_VAL(cypher), &result);
     if (ladybug_wrap_result(result, NULL, connection, return_value) != SUCCESS) {
         RETURN_THROWS();
     }
@@ -781,6 +839,7 @@ ZEND_FUNCTION(ladybug_prepare)
     zend_string *cypher;
     ladybug_connection_object *object;
     ladybug_statement_object *statement;
+    lbug_prepared_statement stmt;
 
     ZEND_PARSE_PARAMETERS_START(2, 2)
     Z_PARAM_OBJECT_OF_CLASS(connection, ladybug_connection_ce)
@@ -792,17 +851,12 @@ ZEND_FUNCTION(ladybug_prepare)
         RETURN_THROWS();
     }
 
-    object_init_ex(return_value, ladybug_statement_ce);
-    statement = LADYBUG_STATEMENT_P(return_value);
-
-    lbug_connection_prepare(&object->conn, ZSTR_VAL(cypher), &statement->stmt);
-    if (!lbug_prepared_statement_is_success(&statement->stmt)) {
+    lbug_connection_prepare(&object->node->native.conn, ZSTR_VAL(cypher), &stmt);
+    if (!lbug_prepared_statement_is_success(&stmt)) {
         zend_string *message =
-            ladybug_take_string(lbug_prepared_statement_get_error_message(&statement->stmt));
+            ladybug_take_string(lbug_prepared_statement_get_error_message(&stmt));
 
-        lbug_prepared_statement_destroy(&statement->stmt);
-        zval_ptr_dtor(return_value);
-        ZVAL_UNDEF(return_value);
+        lbug_prepared_statement_destroy(&stmt);
 
         if (message != NULL) {
             zend_throw_exception(ladybug_query_error_ce, ZSTR_VAL(message), 0);
@@ -813,7 +867,10 @@ ZEND_FUNCTION(ladybug_prepare)
         RETURN_THROWS();
     }
 
-    statement->open = true;
+    object_init_ex(return_value, ladybug_statement_ce);
+    statement = LADYBUG_STATEMENT_P(return_value);
+    statement->node = ladybug_node_new(object->node, LADYBUG_NODE_STATEMENT);
+    statement->node->native.stmt = stmt;
     ZVAL_COPY(&statement->connection, connection);
 }
 
@@ -855,7 +912,7 @@ ZEND_FUNCTION(ladybug_execute)
             zend_string *name =
                 key != NULL ? zend_string_copy(key) : zend_long_to_str((zend_long) index);
 
-            bind_failed = ladybug_bind_parameter(statement, name, value) != SUCCESS;
+            bind_failed = ladybug_bind_parameter(connection, statement, name, value) != SUCCESS;
             zend_string_release(name);
             if (bind_failed) {
                 break;
@@ -868,7 +925,9 @@ ZEND_FUNCTION(ladybug_execute)
         }
     }
 
-    lbug_connection_execute(&connection_object->conn, &statement_object->stmt, &result);
+    lbug_connection_execute(
+        &connection_object->node->native.conn, &statement_object->node->native.stmt, &result
+    );
     if (ladybug_wrap_result(result, NULL, connection, return_value) != SUCCESS) {
         RETURN_THROWS();
     }
@@ -884,10 +943,7 @@ ZEND_FUNCTION(ladybug_statement_close)
     ZEND_PARSE_PARAMETERS_END();
 
     object = LADYBUG_STATEMENT_P(statement);
-    if (object->open) {
-        object->open = false;
-        lbug_prepared_statement_destroy(&object->stmt);
-    }
+    ladybug_node_close(object->node);
 }
 
 ZEND_FUNCTION(ladybug_result_column_names)
@@ -972,35 +1028,20 @@ ZEND_FUNCTION(ladybug_result_row_count)
     RETURN_LONG((zend_long) lbug_query_result_get_num_tuples(&object->result));
 }
 
-ZEND_FUNCTION(ladybug_result_fetch)
+/* Reads the next row into return_value. */
+static void ladybug_fetch_row(ladybug_result_object *object, zval *return_value)
 {
-    zval *result;
-    ladybug_result_object *object;
-    ladybug_result_chain *chain;
     lbug_flat_tuple tuple;
     uint64_t index;
 
-    ZEND_PARSE_PARAMETERS_START(1, 1)
-    Z_PARAM_OBJECT_OF_CLASS(result, ladybug_result_ce)
-    ZEND_PARSE_PARAMETERS_END();
-
-    object = ladybug_result_of(result);
-    if (object == NULL) {
-        RETURN_THROWS();
-    }
-
     if (!lbug_query_result_has_next(&object->result)) {
-        RETURN_NULL();
+        ZVAL_NULL(return_value);
+        return;
     }
     if (lbug_query_result_get_next(&object->result, &tuple) != LbugSuccess) {
         ladybug_throw(ladybug_query_error_ce, "Failed to read the next row from the query result.");
-        RETURN_THROWS();
+        return;
     }
-
-    /* Converting a value can run userland code (an autoloader) that closes the result, so this
-     * call holds the chain until the row is read. */
-    chain = object->chain;
-    ++chain->handles;
 
     array_init_size(return_value, (uint32_t) object->columns);
     for (index = 0; index < object->columns; ++index) {
@@ -1016,8 +1057,7 @@ ZEND_FUNCTION(ladybug_result_fetch)
                 "Could not read column %" PRIu64 " of the current row.",
                 index
             );
-            ladybug_result_chain_release(chain);
-            RETURN_THROWS();
+            return;
         }
         if (ladybug_typed_value_to_zval(&value, object->column_types[index], &converted) !=
             SUCCESS) {
@@ -1027,15 +1067,45 @@ ZEND_FUNCTION(ladybug_result_fetch)
              * engine frees it again — reported as "zend_mm_heap corrupted", far from here. */
             zval_ptr_dtor(return_value);
             ZVAL_UNDEF(return_value);
-            ladybug_result_chain_release(chain);
-            RETURN_THROWS();
+            return;
         }
         lbug_value_destroy(&value);
         add_next_index_zval(return_value, &converted);
     }
 
     lbug_flat_tuple_destroy(&tuple);
-    ladybug_result_chain_release(chain);
+}
+
+ZEND_FUNCTION(ladybug_result_fetch)
+{
+    zval *result;
+    ladybug_result_object *object;
+    ladybug_node *root;
+
+    ZEND_PARSE_PARAMETERS_START(1, 1)
+    Z_PARAM_OBJECT_OF_CLASS(result, ladybug_result_ce)
+    ZEND_PARSE_PARAMETERS_END();
+
+    object = ladybug_result_of(result);
+    if (object == NULL) {
+        RETURN_THROWS();
+    }
+
+    /* Converting a value can run PHP code (an autoloader, an error handler, a destructor) that
+     * closes handles, so the tree is held until the row is read. A fatal error longjmps out. */
+    root = ladybug_node_root(object->node);
+    ++root->busy;
+    zend_try
+    {
+        ladybug_fetch_row(object, return_value);
+    }
+    zend_catch
+    {
+        ladybug_node_unhold(root);
+        zend_bailout();
+    }
+    zend_end_try();
+    ladybug_node_unhold(root);
 }
 
 ZEND_FUNCTION(ladybug_result_rewind)
@@ -1078,7 +1148,7 @@ ZEND_FUNCTION(ladybug_result_next_set)
         );
         RETURN_THROWS();
     }
-    if (ladybug_wrap_result(next, object->chain, &object->connection, return_value) != SUCCESS) {
+    if (ladybug_wrap_result(next, object->node, &object->connection, return_value) != SUCCESS) {
         RETURN_THROWS();
     }
 }
@@ -1123,7 +1193,8 @@ ZEND_FUNCTION(ladybug_result_close)
     ZEND_PARSE_PARAMETERS_END();
 
     object = LADYBUG_RESULT_P(result);
-    ladybug_result_release(object);
+    ladybug_node_drop(object->node);
+    object->node = NULL;
 }
 
 /* -- registration -------------------------------------------------------------------- */

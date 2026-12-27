@@ -11,12 +11,6 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
-### Fixed
-
-- The extension no longer crashes when a raw `ladybug_*` handle is closed or freed before the
-  handles made from it. `ladybug_database_close()` now rolls back and closes the connections of
-  the database first. A result from `ladybug_result_next_set()` stays readable after the
-  earlier results are closed. (#179)
 ### Added
 
 - A release also carries prebuilt extension binaries for PHP 8.6 on `linux-x86_64`,
@@ -43,6 +37,12 @@ requirement the package refuses to run without — see
 - `FfiConnector::ffiIsUsable()` and `isAvailable()` now return false in a web SAPI where
   `ffi.enable=preload` forbids FFI because `opcache.preload` does not contain this library. Before,
   any non-empty `opcache.preload` made them return true, and opening the database then failed. (#154)
+- The extension no longer crashes when a raw `ladybug_*` handle is closed or freed before the
+  handles made from it, or when a callback closes a handle during `ladybug_execute()` or
+  `ladybug_result_fetch()`. Closing a database or a connection now destroys its results and
+  statements first, so `ladybug_database_close()` also rolls back an open transaction and frees
+  the memory of live results. A result from `ladybug_result_next_set()` stays readable after the
+  earlier results are closed. (#179)
 
 ## [0.7.0] - 2026-12-27
 

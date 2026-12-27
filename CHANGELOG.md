@@ -82,6 +82,15 @@ requirement the package refuses to run without — see
 - `FfiConnector::ffiIsUsable()` and `isAvailable()` now return false in a web SAPI where
   `ffi.enable=preload` forbids FFI because `opcache.preload` does not contain this library. Before,
   any non-empty `opcache.preload` made them return true, and opening the database then failed. (#154)
+- The extension no longer crashes when a raw `ladybug_*` handle is closed or freed before the
+  handles made from it, or when a callback closes a handle during `ladybug_execute()` or
+  `ladybug_result_fetch()`. Closing a database or a connection now destroys its results and
+  statements first, so `ladybug_database_close()` also rolls back an open transaction and frees
+  the memory of live results. A result from `ladybug_result_next_set()` stays readable after the
+  earlier results are closed. (#179)
+- A raw `ladybug_execute()` no longer runs the query when `__toString()` of a parameter throws or
+  calls `exit()`. Before, it bound an empty string, so a write stored wrong data. The
+  `PreparedStatement` class was not affected. (#179)
 - The native extension now throws `ConnectorException` when liblbug cannot read the label of a node
   or a relationship, as the FFI connector does. Before, it returned an empty label. (#52)
 - The message of a failed database open now ends with ` Reason: ` and the error from liblbug, on

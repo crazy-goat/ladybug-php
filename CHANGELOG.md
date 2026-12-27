@@ -32,6 +32,10 @@ requirement the package refuses to run without — see
 
 ### Changed
 
+- The extension reads a `MAP` with integer or string keys faster. Measured on PHP 8.4 (macOS,
+  arm64): about 25 to 30% less time for maps of 10 entries, 10 to 15% less for 1 or 2 entries, and
+  33% (integer keys) to 60% (string keys) less for 100000 entries. A map with `DOUBLE` keys takes
+  the same time as before, within 3%. (#61)
 - A non-empty `Config::$libraryPath` now selects the FFI connector, also when the extension is
   loaded or a registered custom connector has a higher priority. Before, they ignored the path.
   If the path does not work, nothing else is tried.

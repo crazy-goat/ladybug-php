@@ -47,6 +47,20 @@ final class TypeMappingTest extends IntegrationTestCase
         yield 'STRUCT' => ['RETURN {a: 1, b: "two"} AS v', ['a' => 1, 'b' => 'two']];
         yield 'STRUCT nested' => ['RETURN {a: {b: 1}} AS v', ['a' => ['b' => 1]]];
         yield 'MAP' => ['RETURN map(["x", "y"], [1, 2]) AS v', ['x' => 1, 'y' => 2]];
+        yield 'MAP duplicate key' => ['RETURN map(["b", "a", "b"], [1, 2, 3]) AS v', ['b' => 3, 'a' => 2]];
+        yield 'MAP numeric string keys' => ['RETURN map(["5", "05", "5"], [1, 2, 3]) AS v', [5 => 3, '05' => 2]];
+        yield 'MAP NULL key' => [
+            'RETURN map(["a", null], [[1], [2]]) AS v',
+            [['key' => 'a', 'value' => [1]], ['key' => null, 'value' => [2]]],
+        ];
+        yield 'MAP DOUBLE keys' => [
+            'RETURN map([1.5, 1.5], ["a", "b"]) AS v',
+            [['key' => 1.5, 'value' => 'a'], ['key' => 1.5, 'value' => 'b']],
+        ];
+        yield 'MAP nested keys' => [
+            'RETURN map([map(["a"], [1])], [map([2], ["b"])]) AS v',
+            [['key' => ['a' => 1], 'value' => [2 => 'b']]],
+        ];
         yield 'UUID' => [
             'RETURN UUID("8b4e2f8a-1234-4c1a-9d2b-0f1e2d3c4b5a") AS v',
             '8b4e2f8a-1234-4c1a-9d2b-0f1e2d3c4b5a',

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ladybug\Tests\Integration;
 
+use Ladybug\Exception\QueryException;
 use Ladybug\QueryResult;
 use Ladybug\Type\Node;
 use Ladybug\Type\Rel;
@@ -65,6 +66,16 @@ final class ResultApiTest extends IntegrationTestCase
 
         self::assertSame(['Ada', 'Piotr'], array_keys($byName));
         self::assertSame(40, $byName['Piotr']['p.age']);
+    }
+
+    public function testFetchAllKeyedByReportsANullKeyAsAnUnusableType(): void
+    {
+        $this->expectException(QueryException::class);
+        $this->expectExceptionMessage(
+            "Cannot key rows by column 'k': values of type null are not usable as array keys.",
+        );
+
+        $this->connection->query('RETURN null AS k, 1 AS v')->fetchAllKeyedBy('k');
     }
 
     public function testDuplicateColumnNamesAreDisambiguated(): void

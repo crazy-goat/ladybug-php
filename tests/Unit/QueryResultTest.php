@@ -114,6 +114,24 @@ final class QueryResultTest extends TestCase
         $this->resultOf([[[1, 2], 36]])->fetchAllKeyedBy('name');
     }
 
+    public function testFetchAllKeyedByReportsANullKeyAsAnUnusableType(): void
+    {
+        $this->expectException(QueryException::class);
+        $this->expectExceptionMessage(
+            "Cannot key rows by column 'name': values of type null are not usable as array keys.",
+        );
+
+        $this->resultOf([[null, 36]])->fetchAllKeyedBy('name');
+    }
+
+    public function testFetchAllKeyedByRejectsAnOutOfRangeIndex(): void
+    {
+        $this->expectException(QueryException::class);
+        $this->expectExceptionMessage('Column 5 is out of range.');
+
+        $this->resultOf([['Ada', 36]])->fetchAllKeyedBy(5);
+    }
+
     public function testIterationStreamsRowsInOrder(): void
     {
         $result = $this->resultOf([['Ada', 36], ['Piotr', 40]]);

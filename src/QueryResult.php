@@ -210,10 +210,14 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
 
         $rows = [];
         while (($row = $this->fetchNumeric()) !== null) {
-            $key = $row[$index] ?? throw new QueryException(
-                \sprintf('Column %s is out of range.', var_export($column, true)),
-                $this->cypher,
-            );
+            if (!\array_key_exists($index, $row)) {
+                throw new QueryException(
+                    \sprintf('Column %s is out of range.', var_export($column, true)),
+                    $this->cypher,
+                );
+            }
+
+            $key = $row[$index];
             if (!\is_int($key) && !\is_string($key)) {
                 throw new QueryException(\sprintf(
                     'Cannot key rows by column %s: values of type %s are not usable as array keys.',

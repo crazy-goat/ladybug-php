@@ -16,33 +16,23 @@ requirement the package refuses to run without — see
 - On macOS, the FFI connector also skips the bare library name when PHP cannot look into the
   current directory, for example because `open_basedir` does not include it. (#189)
 
-### Changed
-
-- A non-empty `Config::$libraryPath` now selects the FFI connector, also when the extension is
-  loaded or a registered custom connector has a higher priority. Before, they ignored the path. If the path does not work, nothing else is tried.
-  A path together with `connector: 'ext'` or `LADYBUG_CONNECTOR=ext` is now a
-  `ConnectorException`. Remove the path if you want the extension. (#189)
-- In a selection failure message, a backend that was tried and failed now shows `[skip]` with its
-  error. (#189)
-
 ### Added
 
 - `ConnectorFactory::diagnostics()` accepts an optional `Config` and reports on its
   `libraryPath`. (#189)
-
-### Fixed
-
-- On Linux, the FFI connector now refuses, with a `ConnectorException`, a second and different
-  liblbug file in one process, for example next to the one that a dynamically linked extension
-  loaded. Before, such a process could segfault, for example on a query or on `INSTALL`. (#189)
-### Added
-
 - A release also carries prebuilt extension binaries for PHP 8.6 on `linux-x86_64`,
   `linux-aarch64` and `macos-arm64`, so it has 15 archives and `SHA256SUMS`. The binaries are for
   NTS PHP; the official `php:8.6-cli` image is ZTS and cannot load them. (#187)
 
 ### Changed
 
+- A non-empty `Config::$libraryPath` now selects the FFI connector, also when the extension is
+  loaded or a registered custom connector has a higher priority. Before, they ignored the path.
+  If the path does not work, nothing else is tried.
+  A path together with `connector: 'ext'` or `LADYBUG_CONNECTOR=ext` is now a
+  `ConnectorException`. Remove the path if you want the extension. (#189)
+- In a selection failure message, a backend that was tried and failed now shows `[skip]` with its
+  error. (#189)
 - The error messages for an unsupported value in `copyInto()` and in a bound parameter now name
   `Stringable`. (#50)
 - The README, the `./configure --help` text and the `ladybug-ext` package description now give
@@ -50,6 +40,10 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- On Linux, the FFI connector now refuses, with a `ConnectorException`, a second and different
+  liblbug file next to one that it sees as loaded, for example the one of a dynamically linked
+  extension. This holds for a path from `libraryPath`, `LADYBUG_LIBRARY` or the default search.
+  Before, such a process could segfault, for example on a query or on `INSTALL`. (#189)
 - Publishing the `ladybug-ext` mirror now pushes `main` and the tag atomically, can be run again,
   never moves a published tag, and leaves `main` alone for a release older than the newest. (#55)
 - Both connectors no longer lose one microsecond on some `INTERVAL` fractions. Before, for example,

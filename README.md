@@ -103,11 +103,15 @@ With the extension loaded, a `libraryPath` puts a second copy of liblbug in the 
 only if you want that (see [Which one](#which-one)).
 
 On Linux, two different liblbug files in one process segfault, for example on `INSTALL`. So the
-FFI connector refuses the second file with a `ConnectorException`.
-This applies to a dynamically linked extension with a `libraryPath` or `LADYBUG_LIBRARY` that
-names another file than the extension links, and to two FFI paths. Use the same file, remove the
-path, or link the extension statically. The check reads `/proc/self/maps`: where `open_basedir`
-forbids that, there is no check.
+FFI connector refuses the second file with a `ConnectorException`. The file can come from
+`libraryPath`, from `LADYBUG_LIBRARY` or from the default search (`lib/`, the system directories).
+This happens with a dynamically linked extension that links another file, and with two FFI paths.
+Use the same file, or link the extension statically.
+
+The check sees a loaded liblbug if its file name is `liblbug*.so*` (read from `/proc/self/maps`,
+so not where `open_basedir` forbids that), or if this library opened it in the current request.
+It does not see a liblbug with another file name that something else loaded, or that an earlier
+request of the same PHP worker loaded.
 
 When nothing works, the exception lists every backend and the reason it was skipped —
 including every path searched for `liblbug`, which is the usual FFI complaint:
@@ -120,8 +124,8 @@ No LadybugDB connector is available.
 
 `ConnectorFactory::diagnostics()` returns the same information as an array, which is worth
 wiring into a health check. Pass it the `Config` that your application uses:
-`diagnostics($config)`. With a `libraryPath`, FFI is ready only if FFI is usable and the file is
-found, and `ext` says `not used: libraryPath is set`. For a path, the array checks only that the
+`diagnostics($config)`. FFI is ready only if FFI is usable, the file is found and it is not refused
+as a second liblbug. With a `libraryPath`, `ext` says `not used: libraryPath is set`. For a path, the array checks only that the
 file exists. A file that is not a usable library shows as ready there; the exception from the
 selection shows `[skip]` and the load error.
 

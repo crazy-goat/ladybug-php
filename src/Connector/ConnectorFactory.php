@@ -207,10 +207,13 @@ final class ConnectorFactory
             // With a libraryPath, only FFI or another explicitly requested backend can be used.
             $unused = $libraryPath !== null && $id !== 'ffi' && ($id === 'ext' || $id !== $requested);
             $ownPath = $libraryPath !== null && $id === 'ffi';
+            // Ask about the file that an open would load, whatever named it.
             $refused = match (true) {
-                !$ownPath => null,
-                $requested === 'ext' => 'not used: connector "ext" is requested together with libraryPath, which is an error',
-                FfiConnector::ffiIsUsable() => LibraryLoader::refusal($libraryPath),
+                $id !== 'ffi' => null,
+                $ownPath && $requested === 'ext' => 'not used: connector "ext" is requested together with libraryPath, which is an error',
+                $class === FfiConnector::class && FfiConnector::ffiIsUsable() => LibraryLoader::refusal(
+                    LibraryLocator::find($libraryPath) ?? LibraryLocator::candidates($libraryPath)[0],
+                ),
                 default => null,
             };
             $available = match (true) {

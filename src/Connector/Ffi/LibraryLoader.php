@@ -15,6 +15,9 @@ use Ladybug\Exception\ConnectorException;
  */
 final class LibraryLoader
 {
+    /** The first liblbug that cdef() opened: the maps only show one that is named liblbug*.so*. */
+    private static ?string $opened = null;
+
     /**
      * @throws Exception if FFI cannot load it
      * @throws ConnectorException if loading $path would crash the process, see refusal()
@@ -28,7 +31,10 @@ final class LibraryLoader
 
         self::loadAheadOfFfi($path);
 
-        return \FFI::cdef($code, $path);
+        $ffi = \FFI::cdef($code, $path);
+        self::$opened ??= realpath($path) ?: $path;
+
+        return $ffi;
     }
 
     /**
@@ -76,10 +82,14 @@ final class LibraryLoader
             return null;
         }
 
-        $maps = @file_get_contents('/proc/self/maps');
-        if (!\is_string($maps)
-            || preg_match('~/.*/liblbug[^/\n]*\.so[^/\n]*$~m', $maps, $loaded) !== 1) {
-            return null;
+        $loaded = self::$opened;
+        if ($loaded === null) {
+            $maps = @file_get_contents('/proc/self/maps');
+            if (!\is_string($maps) || preg_match('~/.*/liblbug[^/\n]*\.so[^/\n]*$~m', $maps, $match) !== 1) {
+                return null;
+            }
+
+            $loaded = $match[0];
         }
 
         // A path that is no ELF file cannot become a second copy: let FFI say what is wrong with it.
@@ -95,15 +105,32 @@ final class LibraryLoader
                     return null;
                 }
 
-                return "Refusing to load liblbug from {$path}: this process already has another liblbug "
-                    . "({$loaded[0]}), and two different copies would segfault. "
-                    . 'Use that file, remove libraryPath / LADYBUG_LIBRARY, or link the extension statically.';
+                // For a bare name, "not loaded" does not tell whether such a file exists.
+                $reason = str_contains($path, '/')
+                    ? "Refusing to load liblbug from {$path}: this process already has another liblbug "
+                        . "({$loaded}), and two different copies would segfault."
+                    : "Cannot load liblbug \"{$path}\": no loaded library answers to this name, and the loader "
+                        . "is not asked to load it next to {$loaded}.";
+
+                return $reason . ' ' . self::advice($path, $loaded);
             } catch (\Throwable) {
                 continue;
             }
         }
 
         return null;
+    }
+
+    /** What to change, by where $path came from. */
+    private static function advice(string $path, string $loaded): string
+    {
+        $advice = match (true) {
+            getenv('LADYBUG_LIBRARY') === $path => "Point LADYBUG_LIBRARY at {$loaded}",
+            \in_array($path, LibraryLocator::candidates(), true) => "Set LADYBUG_LIBRARY or Config::\$libraryPath to {$loaded}",
+            default => "Set Config::\$libraryPath to {$loaded}, or remove it",
+        };
+
+        return $advice . (\extension_loaded('ladybug') ? ', or link the extension statically.' : '.');
     }
 
     /**

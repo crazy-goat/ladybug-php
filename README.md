@@ -172,7 +172,18 @@ for liblbug, in this order: `..`, `../lib` (both relative to the extension sourc
 ## Installing liblbug (FFI)
 
 [`tools/fetch-liblbug.sh`](tools/fetch-liblbug.sh) downloads the shared library for your
-platform, checks it against a pinned SHA-256 and unpacks it into `lib/` next to this package:
+platform, checks it against a pinned SHA-256 and unpacks it into `lib/` next to this package.
+The shared library and the static archive (`--static`) of one version can be there together. The
+script records that version in `lib/.liblbug-version`.
+
+The script removes every `lbug.h*` and `liblbug*` file in `lib/` first, in these two cases:
+
+- the record names another version
+- there is no record, for example after an older script or when you put files there by hand
+
+This also applies to your own build of liblbug. It applies when `lib/` is a symlink, and to `./lib`
+of the current directory when you pipe the script into bash. The script prints the names of the
+files that it removes.
 
 ```bash
 bash tools/fetch-liblbug.sh 0.24.1   # Composer install: vendor/crazy-goat/ladybug-php/tools/...
@@ -229,6 +240,11 @@ $database->close();                        // optional; the destructor also rele
 Every `Config` field defaults to `null`, meaning "leave liblbug's own default alone" —
 only what you set is overwritten. A negative size or thread count throws an
 `InvalidArgumentException`.
+
+Each open database reserves 8 TB of address space, so one process can hold only about 15 open
+databases on Linux x86_64 and macOS; the next open fails with `Mmap for size 8796093022208 failed`.
+To open more, set a smaller `maxDbSize` (a power of two, for example `1 << 34` for 16 GB), which
+is also the largest size that the database can then grow to.
 
 **A database file is trusted input.** liblbug reads the file, and the sizes stored in it drive
 how much memory a query uses. A damaged or hostile file can use all the memory of the process.
@@ -342,8 +358,10 @@ statement. `queryMultiple()` uses it to collect all the results.
 
 Duplicate column names (`RETURN p.name, p.name`) would collide as array keys, so repeats
 get a `#2`, `#3` suffix. The first occurrence keeps its name, and a suffix never takes the
-name of a real column: `a, a, a#2` gives the keys `a`, `a#3`, `a#2`. Use `fetchNumeric()`
-when positions matter.
+name of a real column: `a, a, a#2` gives the keys `a`, `a#3`, `a#2`. `fetchColumn()` and
+`fetchAllKeyedBy()` accept these keys. Use `fetchNumeric()` when positions matter. A column
+named like an integer (`1`) gives an integer key, and `fetchColumn(1)` reads position 1, not
+that column.
 
 ## Type mapping
 
@@ -648,8 +666,8 @@ native extension, the factory, the ergonomic layer, the type mapping above, tran
 prepared statements and multi-statement results.
 
 CI covers **PHP 8.2, 8.3, 8.4, 8.5 and 8.6 on Linux x86_64 only**, running the integration suite
-once per connector on each — plus a job that builds against the static archive and asserts the
-resulting `.so` carries no liblbug dependency. Against liblbug 0.24.1. macOS arm64 is not part
+once per connector on each — plus a job that builds against the static archive and runs
+`tools/verify-static-so.sh` on the result with `intl` loaded. Against liblbug 0.24.1. macOS arm64 is not part
 of CI: the test suite and AddressSanitizer are run by hand on a Mac before a release.
 
 Releases carry a built extension (NTS) for each of PHP 8.2–8.6 on `linux-x86_64`, `linux-aarch64` and

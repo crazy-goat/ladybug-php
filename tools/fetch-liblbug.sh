@@ -3,17 +3,35 @@
 #
 #   bash tools/fetch-liblbug.sh [version] [--static]
 #
+# Both variants of one version can live in lib/ together. lib/.liblbug-version records that
+# version; when another one is fetched, or the record is missing, the old lbug.h* and
+# liblbug* files are removed first.
+#
 # The archive is checked against a pinned SHA-256 before anything is unpacked, and it is
 # unpacked into a scratch directory that is validated before the files reach lib/. A version
 # without a pinned checksum is refused; to use one, pass the digest of the published archive
 # in LIBLBUG_SHA256 (add it to the table below when the version becomes the default).
 set -euo pipefail
 
-VERSION="${1:-0.24.1}"
+usage() {
+    echo "Usage: bash tools/fetch-liblbug.sh [version] [--static]" >&2
+    exit 2
+}
+
+VERSION=""
 VARIANT="liblbug"
-if [[ "${2:-}" == "--static" ]]; then
-    VARIANT="liblbug-static"
-fi
+for arg in "$@"; do
+    case "$arg" in
+        --static) VARIANT="liblbug-static" ;;
+        "") ;;
+        [0-9]*)
+            [[ -z "$VERSION" ]] || usage
+            VERSION="$arg"
+            ;;
+        *) usage ;;
+    esac
+done
+VERSION="${VERSION:-0.24.1}"
 
 case "$(uname -s)-$(uname -m)" in
     Darwin-arm64)  PLATFORM="osx-arm64" ;;
@@ -115,7 +133,40 @@ if [[ -n "$(find "${WORK}/extract" ! -type f ! -type l ! -type d -print -quit)" 
 fi
 
 mkdir -p "$TARGET"
-find "${WORK}/extract" -mindepth 1 -maxdepth 1 -exec mv -f {} "$TARGET"/ \;
+STAMP="${TARGET}/.liblbug-version"
+# Look before the first removal: rm would stop half-way at a directory, and mv would move into it.
+for path in "$STAMP" "$TARGET"/lbug.h* "$TARGET"/liblbug*; do
+    if [[ -d "$path" ]]; then
+        echo "${path} is a directory. Move it away and run again; nothing was changed." >&2
+        exit 1
+    fi
+done
+
+# Never leave the header of one version beside the library of another.
+if [[ ! -f "$STAMP" || "$(cat "$STAMP")" != "$VERSION" ]]; then
+    old=""
+    for path in "$TARGET"/lbug.h* "$TARGET"/liblbug*; do
+        if [[ -e "$path" || -L "$path" ]]; then
+            old="${old} ${path##*/}"
+        fi
+    done
+    if [[ -n "$old" ]]; then
+        reason="it records no version"
+        if [[ -f "$STAMP" ]]; then
+            reason="it holds version $(cat "$STAMP")"
+        fi
+        echo "Removing from ${TARGET}, because ${reason}:${old}"
+        rm -f -- "$TARGET"/lbug.h* "$TARGET"/liblbug*
+    fi
+fi
+
+# The stamp comes back only after every file has arrived. A loop, because find -exec loses the
+# exit status of mv.
+rm -f -- "$STAMP"
+while IFS= read -r -d '' path; do
+    mv -f "$path" "$TARGET"/
+done < <(find "${WORK}/extract" -mindepth 1 -maxdepth 1 -print0)
+echo "$VERSION" > "$STAMP"
 
 echo "Unpacked into ${TARGET}:"
 ls -1 "$TARGET"

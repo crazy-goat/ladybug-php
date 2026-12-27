@@ -198,7 +198,8 @@ jobs:
 
   # Static linking is a separate code path in config.m4 and a separate failure mode (the
   # C++ runtime has to be pulled in explicitly), so it gets its own job. The archive is
-  # ~80 MB, which is why this is not part of the matrix.
+  # ~80 MB, which is why this is not part of the matrix. It runs the same checks as the release
+  # workflow (export set, INSTALL and LOAD, suites), so a broken static build fails before a tag.
   static-link:
     name: static liblbug (php 8.3)
     needs: changes
@@ -209,10 +210,12 @@ jobs:
         with:
           persist-credentials: false
 
+      # intl links the system libstdc++, which is the condition under which INSTALL crashes.
+      # verify-static-so.sh fails without it.
       - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.3'
-          extensions: ffi, bcmath
+          extensions: ffi, bcmath, intl
           coverage: none
           tools: composer:v2
           github-token: ''
@@ -236,11 +239,12 @@ jobs:
           fi
           ls -lh ext/modules/ladybug.so
 
-      - name: Integration tests — native extension
-        run: make test-ext
-
-      - name: Extension .phpt tests
-        run: make ext-test
+      - name: Verify the binary
+        run: bash tools/verify-static-so.sh
+        env:
+          # The guard in ExtensionTest skips INSTALL under the hazardous conditions, which a
+          # static build has to survive.
+          LADYBUG_TEST_EXTENSIONS: '1'
 
   ci-ok:
     name: ci-ok

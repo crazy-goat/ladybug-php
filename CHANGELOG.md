@@ -20,6 +20,24 @@ requirement the package refuses to run without — see
   in such a variable stays an object. This applied to both connectors. (#198)
 - The extension frees the version string that liblbug allocates. It leaked a small block on
   each `ladybug_version()` and `phpinfo()` call, and once at load. (#223)
+### Changed
+
+- **Breaking:** on Linux and other systems except macOS, `--enable-ladybug-static` now stops
+  `./configure` with an error when the linker refuses `ext/ladybug.map`. Before, it built an
+  extension that re-exported the C++ runtime and could crash PHP. (#74)
+
+### Fixed
+
+- `count()` on a result throws `QueryException` when the row count does not fit in a PHP `int`.
+  It no longer reports such a result as empty. (#81)
+- `fetchColumn()` and `fetchAllKeyedBy()` accept the `#2`, `#3` names that `fetchRow()` gives to
+  duplicate columns. The "No column named" error lists these names. (#220)
+- `tools/fetch-liblbug.sh` accepts `--static` in any position, so `--static` alone no longer
+  downloads version "--static". It prints its usage for any other argument. When `lib/` holds
+  another version, or does not record its version, the script removes the old `lbug.h*` and
+  `liblbug*` files before it unpacks, and it prints their names. It stops without a change when
+  one of these names is a directory. It stops with an error when it cannot move a file into
+  `lib/`. (#82)
 
 ## [0.8.0] - 2026-12-27
 

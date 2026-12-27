@@ -92,6 +92,14 @@ final class ResultApiTest extends IntegrationTestCase
         self::assertSame(['a' => 1, 'a#3' => 2, 'a#2' => 3], $row);
     }
 
+    public function testAColumnIsFoundByTheNameARowHasForIt(): void
+    {
+        $result = $this->connection->query('RETURN 1 AS a, 2 AS a, 3 AS `a#2`');
+
+        self::assertSame([2], $result->fetchColumn('a#3'));
+        self::assertSame([3 => ['a' => 1, 'a#3' => 2, 'a#2' => 3]], $result->reset()->fetchAllKeyedBy('a#2'));
+    }
+
     public function testSeveralStatementsInOneCallProduceSeveralResults(): void
     {
         $results = $this->connection->queryMultiple('RETURN 1 AS a; RETURN 2 AS b; RETURN 3 AS c');

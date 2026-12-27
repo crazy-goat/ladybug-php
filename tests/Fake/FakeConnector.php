@@ -31,6 +31,9 @@ class FakeConnector implements Connector
     /** @var list<string> */
     public array $columns = ['a'];
 
+    /** Overrides the number rowCount() reports. */
+    public ?int $rowCount = null;
+
     /** How many further result sets nextResultSet() hands out. */
     public int $nextResultSets = 0;
 
@@ -164,7 +167,7 @@ class FakeConnector implements Connector
 
     public function rowCount(Handle $result): int
     {
-        return \count($this->rows);
+        return $this->rowCount ?? \count($this->rows);
     }
 
     public function fetch(Handle $result): ?array

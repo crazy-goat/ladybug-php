@@ -176,7 +176,11 @@ final class ValueReader
         return $raw < 0 ? \sprintf('%u', $raw) : $raw;
     }
 
-    /** INT128 always comes back as a numeric string; bcmath does the assembly when present. */
+    /**
+     * INT128 always comes back as a numeric string. Like the extension, it is assembled by long
+     * division, so ext-bcmath is not needed. PHP has no 128-bit integer: the magnitude is split
+     * into four 32-bit limbs and divided by 10^9, which keeps every step inside a PHP int.
+     */
     private function int128(CData $value): string
     {
         $out = $this->out('lbug_int128_t');
@@ -184,21 +188,35 @@ final class ValueReader
             $this->ffi->lbug_value_get_int128(\FFI::addr($value), \FFI::addr($out)),
             'Could not read an INT128 value from the result.',
         );
-        /** @var numeric-string $low */
-        $low = $out->low < 0 ? \sprintf('%u', $out->low) : (string) $out->low;
-        /** @var numeric-string $high */
-        $high = (string) $out->high;
+        // FFI hands the unsigned low half over as a signed int; the masks below only see bits.
+        $high = $out->high;
+        $low = $out->low;
+        $negative = $high < 0;
+        $limbs = [($high >> 32) & 0xFFFFFFFF, $high & 0xFFFFFFFF, ($low >> 32) & 0xFFFFFFFF, $low & 0xFFFFFFFF];
 
-        if ($high === '0') {
-            return $low;
-        }
-        if (!\function_exists('bcadd')) {
-            throw new TypeException(
-                'Reading INT128 values outside the 64-bit range requires ext-bcmath. Cast the column to STRING in Cypher instead.',
-            );
+        if ($negative) {   // two's complement: invert every bit and add one
+            $carry = 1;
+            for ($i = 3; $i >= 0; --$i) {
+                $sum = ($limbs[$i] ^ 0xFFFFFFFF) + $carry;
+                $limbs[$i] = $sum & 0xFFFFFFFF;
+                $carry = $sum >> 32;
+            }
         }
 
-        return bcadd(bcmul($high, '18446744073709551616'), $low);
+        $digits = '';
+        do {
+            $remainder = 0;
+            foreach ($limbs as $i => $limb) {
+                $current = ($remainder << 32) | $limb;
+                $limbs[$i] = intdiv($current, 1_000_000_000);
+                $remainder = $current % 1_000_000_000;
+            }
+            $digits = \sprintf('%09d', $remainder) . $digits;
+        } while (array_filter($limbs) !== []);
+
+        $digits = ltrim($digits, '0');
+
+        return $digits === '' ? '0' : ($negative ? '-' : '') . $digits;
     }
 
     private function string(CData $value, string $getter): string

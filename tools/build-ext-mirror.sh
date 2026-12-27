@@ -122,6 +122,19 @@ if [ "${tag#v}" != "$version" ]; then
     exit 1
 fi
 
+# The mirror is assembled from the checkout, so the checkout has to be the released commit:
+# publishing from a branch that has moved on would put later changes under the old tag.
+# `refs/tags/` keeps a branch of the same name from standing in for the tag.
+if ! tagged="$(git -C "$ROOT" rev-parse -q --verify "refs/tags/$tag^{commit}")"; then
+    echo "there is no tag $tag here; run git fetch --tags, then git switch --detach $tag" >&2
+    exit 1
+fi
+head="$(git -C "$ROOT" rev-parse HEAD)"
+if [ "$head" != "$tagged" ]; then
+    echo "HEAD is not the commit of tag $tag; run git switch --detach $tag first" >&2
+    exit 1
+fi
+
 # `status` rather than `diff`, which says nothing about untracked files. Assigned on its own line
 # so that a failing git stops the script instead of reading as a clean tree.
 dirty="$(git -C "$ROOT" status --porcelain --untracked-files=all)"

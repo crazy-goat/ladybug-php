@@ -17,9 +17,9 @@ Supports liblbug 0.24.x. liblbug 0.19.x is refused.
 
 - **Upgrade liblbug to 0.24.1.** Download it with `tools/fetch-liblbug.sh` and rebuild the
   extension. (#157)
-- **The database file format changed.** liblbug 0.24 opens a database from 0.19, but the first
-  read-write open upgrades the file, even if you only read. 0.19 cannot open it after that.
-  Make a copy first. (#157)
+- **The database file format changed.** Opening a 0.19 database in read-write mode upgrades the
+  file, also when you run no write query. liblbug 0.19 cannot open it after that. A read-only
+  open (`Config::readOnly()`) does not change the file. Make a copy before you upgrade. (#157)
 - liblbug now allows more than one write transaction at a time by default
   (`enable_multi_writes`). (#157)
 - Cypher results that differ from 0.19.1 (#157):
@@ -37,6 +37,18 @@ Supports liblbug 0.24.x. liblbug 0.19.x is refused.
   the 0.24.0 extensions. (#157)
 - The release check of the static build runs `LOAD` again, and each result that it cannot
   verify creates a CI warning. (#157)
+- The FFI connector no longer needs `ext-bcmath` to read `INT128`. Without it, every negative
+  value (even `-1`) and every value of 2^64 or more threw `TypeException`, while the extension
+  returned the number. Both connectors now return the same numeric string with no bcmath, and
+  the package no longer suggests the extension. (#29)
+- `make mirror-ext PUSH=vX.Y.Z` now stops if `HEAD` is not the commit of tag `vX.Y.Z`. Before, it
+  could publish later changes to `ladybug-ext` under the tag of an old release. (#34)
+- `Connection::copyInto()` no longer silently stores `NULL` for a `Stringable` that returns an
+  empty string. Such a value was written as a raw field of its own, so it missed the guard that
+  refuses an empty string, and the row
+  landed with `NULL` on both connectors. Text now reaches the copy file through a single encoder,
+  whatever the caller passed, so the guard has no way around it. Non-empty `Stringable`s are
+  written exactly as before. Closes #28.
 
 ## [0.6.0] - 2026-12-27
 

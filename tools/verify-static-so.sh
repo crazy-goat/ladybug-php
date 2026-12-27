@@ -59,7 +59,9 @@ else
     pass "no liblbug dependency"
 fi
 
-if linked "$SO" | grep -qi 'libstdc++\|libc++'; then
+# No `| grep -q` anywhere here: it exits at the first match, the writer gets SIGPIPE, and
+# pipefail turns a match into a failure.
+if grep -qi 'libstdc++\|libc++' <<<"$(linked "$SO")"; then
     # Not fatal: the C++ runtime itself may legitimately be shared. Worth printing, because a
     # binary that links it has a version floor on the target machine.
     printf '  note  links the C++ runtime dynamically: %s\n' \
@@ -98,7 +100,7 @@ check_exports() {
     fi
 
     # shellcheck disable=SC2015 # pass never fails, so fail only runs when grep does
-    printf '%s\n' "$exports" | grep -q ' get_module' \
+    grep -q ' get_module' <<<"$exports" \
         && pass "exports get_module" \
         || fail "does not export get_module; PHP cannot load this at all"
 }
@@ -168,7 +170,7 @@ PHP
     fi
 else
     # shellcheck disable=SC2015 # pass never fails, so fail only runs when grep does
-    php -d extension="$SO" -m | grep -q '^ladybug$' \
+    modules=$(php -d extension="$SO" -m) && grep -q '^ladybug$' <<<"$modules" \
         && pass "the extension loads" \
         || fail "the extension does not load"
     unverified='INSTALL/LOAD (no vendor/autoload.php, not run)'

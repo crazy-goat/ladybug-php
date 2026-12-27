@@ -36,8 +36,9 @@ final class VerifyStaticSoScriptTest extends TestCase
                 public function connect(): self { return $this; }
                 public function run(string $query): void
                 {
-                    if ($query === getenv('FAKE_FAILING_QUERY')) {
-                        throw new Exception\QueryException((string) getenv('FAKE_MESSAGE'));
+                    $failures = json_decode((string) getenv('FAKE_FAILURES'), true);
+                    if (isset($failures[$query])) {
+                        throw new Exception\QueryException($failures[$query]);
                     }
                 }
                 public function query(string $query): self { return $this; }
@@ -47,35 +48,65 @@ final class VerifyStaticSoScriptTest extends TestCase
         PHP_WRAP;
 
     /**
-     * @return iterable<string, array{string, string, int, string}>
+     * @return iterable<string, array{array<string, string>, int, list<string>}>
      */
     public static function outcomes(): iterable
     {
         $download = 'IO exception: Failed to download extension: json at URL https://example.test/json';
-        $passed = 'ok    INSTALL and LOAD run';
-        $noVerdict = 'note  could not reach the extension server';
+        $status = static fn(int $code, string $version): string => "IO exception: HTTP Returns: {$code}, "
+            . 'Failed to download extension: "json" from '
+            . "https://extension.ladybugdb.com/{$version}/osx_arm64/json/libjson.lbug_extension.";
+        $gone = $status(404, 'v0.19.0');
+        $passed = 'verify-static-so: all checks passed';
+        $unreachable = 'verify-static-so: NOT VERIFIED: INSTALL/LOAD (extension server unreachable)';
+        $upstream = 'verify-static-so: NOT VERIFIED: INSTALL/LOAD (upstream 404';
         $failed = 'FAIL  INSTALL, LOAD or the JSON round-trip failed (exit 255';
 
-        yield 'everything works' => ['', '', 0, $passed];
-        yield 'no connection' => ['INSTALL json', "{$download} (ERROR: Could not establish connection)", 0, $noVerdict];
-        yield 'connection timeout' => ['INSTALL fts', "{$download} (ERROR: Connection timed out)", 0, $noVerdict];
-        yield 'server answers 404' => [
-            'INSTALL json',
-            'IO exception: HTTP Returns: 404, Failed to download extension: "json" from https://example.test/json.',
-            1,
-            $failed,
+        yield 'everything works' => [[], 0, ['ok    INSTALL and LOAD run', $passed]];
+        yield 'no connection' => [
+            ['INSTALL json' => "{$download} (ERROR: Could not establish connection)"],
+            0,
+            [$unreachable],
         ];
-        yield 'undefined symbol on LOAD' => ['LOAD json', 'IO exception: undefined symbol: _ZN4lbug', 1, $failed];
-        yield 'a LOAD failure is never offline' => [
-            'LOAD vector',
-            "{$download} (ERROR: Could not establish connection)",
+        yield 'connection timeout' => [
+            ['INSTALL fts' => "{$download} (ERROR: Connection timed out)"],
+            0,
+            [$unreachable],
+        ];
+        yield '404 for 0.19 skips the LOAD of what did not install' => [
+            ['INSTALL json' => $gone, 'LOAD json' => 'not installed'],
+            0,
+            [
+                '::warning::NOT VERIFIED: INSTALL/LOAD json: upstream has no extensions for 0.19 (404)',
+                $upstream,
+            ],
+        ];
+        yield '404 for every extension' => [
+            ['INSTALL json' => $gone, 'INSTALL fts' => $gone, 'INSTALL vector' => $gone],
+            0,
+            ['NOT VERIFIED: INSTALL/LOAD json, fts, vector:', $upstream],
+        ];
+        yield 'LOAD still fails after a 404' => [
+            ['INSTALL json' => $gone, 'LOAD vector' => 'IO exception: undefined symbol: _ZN4lbug'],
             1,
-            $failed,
+            [$failed],
+        ];
+        yield '404 for another version' => [['INSTALL json' => $status(404, 'v0.20.0')], 1, [$failed]];
+        yield 'server error' => [['INSTALL json' => $status(503, 'v0.19.0')], 1, [$failed]];
+        yield 'undefined symbol on LOAD' => [['LOAD json' => 'IO exception: undefined symbol: _ZN4lbug'], 1, [$failed]];
+        yield 'a LOAD failure is never offline' => [
+            ['LOAD vector' => "{$download} (ERROR: Could not establish connection)"],
+            1,
+            [$failed],
         ];
     }
 
+    /**
+     * @param array<string, string> $failures query => exception message
+     * @param list<string> $lines
+     */
     #[DataProvider('outcomes')]
-    public function testInstallAndLoadVerdict(string $failingQuery, string $message, int $expected, string $line): void
+    public function testInstallAndLoadVerdict(array $failures, int $expected, array $lines): void
     {
         $directory = sys_get_temp_dir() . '/ladybug-verify-' . bin2hex(random_bytes(6));
         $files = [
@@ -95,8 +126,7 @@ final class VerifyStaticSoScriptTest extends TestCase
             $environment = getenv();
             $environment['PATH'] = $directory . '/bin' . PATH_SEPARATOR . \dirname(PHP_BINARY)
                 . PATH_SEPARATOR . ($environment['PATH'] ?? '');
-            $environment['FAKE_FAILING_QUERY'] = $failingQuery;
-            $environment['FAKE_MESSAGE'] = $message;
+            $environment['FAKE_FAILURES'] = json_encode($failures, JSON_THROW_ON_ERROR);
             unset($environment['BASH_ENV']);
 
             // The empty ladybug.so makes PHP warn at startup and carry on, which is all it has to do.
@@ -112,7 +142,9 @@ final class VerifyStaticSoScriptTest extends TestCase
             fclose($pipes[1]);
 
             self::assertSame($expected, proc_close($process), $output);
-            self::assertStringContainsString($line, $output);
+            foreach ($lines as $line) {
+                self::assertStringContainsString($line, $output);
+            }
         } finally {
             foreach (array_keys($files) as $name) {
                 @unlink("{$directory}/{$name}");

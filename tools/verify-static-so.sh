@@ -24,6 +24,7 @@ set -uo pipefail
 
 SO="${1:-ext/modules/ladybug.so}"
 failures=0
+unverified=''
 
 fail() {
     printf '  FAIL  %s\n' "$1"
@@ -115,30 +116,49 @@ php -m | grep -q '^intl$' \
 # INSTALL is reached through the library when there is one, and the artefact is only checked
 # for loadability when this runs against a bare .so outside a checkout.
 if [ -f vendor/autoload.php ]; then
-    # Fed on stdin. Only INSTALL may end without a verdict, and only when no HTTP response came
-    # back: any other failure, and every failure of LOAD, is what this check is here to catch.
+    # Fed on stdin. Only INSTALL may end without a verdict: when no HTTP response came back (75),
+    # or when upstream answers 404 for a 0.19 extension (76). Any other failure, and every failure
+    # of LOAD, is what this check is here to catch.
     php -d extension="$(cd "$(dirname "$SO")" && pwd)/$(basename "$SO")" <<'PHP'
 <?php
 require getcwd() . '/vendor/autoload.php';
 $c = Ladybug\Database::inMemory(new Ladybug\Config(connector: 'ext'))->connect();
+$installed = $missing = [];
 foreach (['json', 'fts', 'vector'] as $extension) {
     try {
         $c->run("INSTALL {$extension}");
     } catch (Ladybug\Exception\QueryException $e) {
         // liblbug's wording for a transport failure; an HTTP status is an answer, not this.
         $offline = '/Failed to download extension: .*\(ERROR: (Could not establish connection|Connection timed out)\)/';
-        if (preg_match($offline, $e->getMessage()) !== 1) {
+        // As of 2026-12, upstream serves no extensions at all for liblbug 0.19.x.
+        $gone = '#HTTP Returns: 404, Failed to download extension: .*extension\.ladybugdb\.com/v0\.19\.#';
+        if (preg_match($offline, $e->getMessage()) === 1) {
+            echo $e->getMessage(), "\n";
+            exit(75);
+        }
+        if (preg_match($gone, $e->getMessage()) !== 1) {
             throw $e;
         }
         echo $e->getMessage(), "\n";
-        exit(75);
+        $missing[] = $extension;
+        continue;
     }
     $c->run("LOAD {$extension}");
+    $installed[] = $extension;
 }
 // Not just loaded: a value has to come back through the type this extension adds.
-$c->run('CREATE NODE TABLE Doc(id INT64, payload JSON, PRIMARY KEY(id))');
-$c->run('CREATE (:Doc {id: 1, payload: to_json({a: 1})})');
-exit($c->query('MATCH (d:Doc) RETURN d.payload')->fetchOne() === '{"a":1}' ? 0 : 1);
+if (in_array('json', $installed, true)) {
+    $c->run('CREATE NODE TABLE Doc(id INT64, payload JSON, PRIMARY KEY(id))');
+    $c->run('CREATE (:Doc {id: 1, payload: to_json({a: 1})})');
+    if ($c->query('MATCH (d:Doc) RETURN d.payload')->fetchOne() !== '{"a":1}') {
+        exit(1);
+    }
+}
+if ($missing !== []) {
+    $line = 'NOT VERIFIED: INSTALL/LOAD ' . implode(', ', $missing) . ': upstream has no extensions for 0.19 (404)';
+    echo $line, "\n::warning::", $line, "\n";
+    exit(76);
+}
 PHP
     status=$?
     # A signalled process reports 128+n with n at most 64. PHP's own fatal error is 255, and an
@@ -151,6 +171,9 @@ PHP
     elif [ "$status" -eq 75 ]; then
         # Offline containers cannot download an extension at all; that is not a linkage fault.
         printf '  note  could not reach the extension server, no verdict on INSTALL and LOAD\n'
+        unverified='INSTALL/LOAD (extension server unreachable)'
+    elif [ "$status" -eq 76 ]; then
+        unverified='INSTALL/LOAD (upstream 404, extensions named above)'
     else
         fail "INSTALL, LOAD or the JSON round-trip failed (exit $status, see above)"
     fi
@@ -176,8 +199,15 @@ if [ -f phpunit.xml ] && [ -x vendor/bin/phpunit ]; then
 fi
 
 echo
+if [ -n "$unverified" ]; then
+    echo "verify-static-so: NOT VERIFIED: $unverified"
+fi
 if [ "$failures" -eq 0 ]; then
-    echo "verify-static-so: all checks passed"
+    if [ -n "$unverified" ]; then
+        echo "verify-static-so: the checks that ran passed"
+    else
+        echo "verify-static-so: all checks passed"
+    fi
     exit 0
 fi
 echo "verify-static-so: $failures check(s) failed"

@@ -11,6 +11,12 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Known issues
+
+- As of 2026-12-27 the upstream server has no `json`, `fts` or `vector` extensions for liblbug
+  0.19.x, so `INSTALL` fails with HTTP 404. `LOAD` still works for extensions already downloaded
+  to `~/.lbdb/extension/`. A later release will move to a newer liblbug. (#8)
+
 ### Added
 
 - `PreparedStatement::isClosed()`, like `Connection::isClosed()` and `Database::isClosed()`. (#5)
@@ -37,7 +43,8 @@ requirement the package refuses to run without — see
 
 - `tools/verify-static-so.sh`, which gates the release binaries, now fails when `INSTALL`,
   `LOAD` or the JSON round-trip fails. It used to report "no verdict" for every failure that was
-  not a signal. Only an unreachable extension server is still no verdict. (#8)
+  not a signal. Only an unreachable extension server, or the upstream 404 for 0.19 extensions,
+  is still no verdict, and the summary names what did not run. (#8)
 - A `QueryException` from a failed prepared-statement execution (and so from `Connection::query()`
   with parameters) or from a later statement of `queryMultiple()` now carries the Cypher text, on both connectors. It was `null`. (#134)
 - `tools/fetch-liblbug.sh` verifies the archive against a pinned SHA-256 before unpacking it, and

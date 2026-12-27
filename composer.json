@@ -26,10 +26,10 @@
         "allow-plugins": {}
     },
     "require-dev": {
-        "friendsofphp/php-cs-fixer": "^3.68",
-        "phpstan/phpstan": "^2.1",
+        "friendsofphp/php-cs-fixer": "3.95.33",
+        "phpstan/phpstan": "2.4.1",
         "phpunit/phpunit": "^11.5",
-        "rector/rector": "^2.9.5"
+        "rector/rector": "2.9.7"
     },
     "keywords": [
         "ladybug",
@@ -47,7 +47,7 @@
         "test:integration": "phpunit --testsuite integration",
         "test:ffi": "LADYBUG_CONNECTOR=ffi phpunit --testsuite integration",
         "test:ext": "LADYBUG_CONNECTOR=ext php -d extension=$PWD/ext/modules/ladybug.so vendor/bin/phpunit --testsuite integration",
-        "stan": "phpstan analyse",
+        "stan": "phpstan analyse --memory-limit=512M",
         "rector": "rector process --dry-run",
         "rector:fix": "rector process",
         "cs": "php-cs-fixer fix --dry-run --diff",

@@ -35,6 +35,8 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- Using a result or statement handle after its connection was closed throws `ConnectionException`
+  on both connectors. The FFI connector threw `ConnectorException`. (#2)
 - A `QueryException` from a failed prepared-statement execution (and so from `Connection::query()`
   with parameters) or from a later statement of `queryMultiple()` now carries the Cypher text, on both connectors. It was `null`. (#134)
 - `tools/fetch-liblbug.sh` verifies the archive against a pinned SHA-256 before unpacking it, and

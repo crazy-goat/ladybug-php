@@ -63,13 +63,21 @@ final class ValueReader
         return $data;
     }
 
-    public function read(CData $value): mixed
+    /**
+     * @param DataType|null $type the value's type when the caller already knows it. Null, or
+     *                            ANY (which names no concrete type), asks liblbug instead.
+     */
+    public function read(CData $value, ?DataType $type = null): mixed
     {
         if ($this->ffi->lbug_value_is_null(\FFI::addr($value))) {
             return null;
         }
 
-        return match ($this->typeOf($value)) {
+        if ($type === null || $type === DataType::Any) {
+            $type = $this->typeOf($value);
+        }
+
+        return match ($type) {
             DataType::Bool => $this->scalar($value, 'lbug_value_get_bool', 'bool'),
             DataType::Int8 => $this->scalar($value, 'lbug_value_get_int8', 'int8_t'),
             DataType::Int16 => $this->scalar($value, 'lbug_value_get_int16', 'int16_t'),
@@ -319,6 +327,8 @@ final class ValueReader
         );
 
         $items = [];
+        // Elements share the list's child type: probe the first non-null one only.
+        $type = null;
         for ($i = 0; $i < $size->cdata; ++$i) {
             $element = $this->alloc('lbug_value');
             $this->checked(
@@ -326,7 +336,10 @@ final class ValueReader
                 "Could not read element {$i} of a LIST value.",
             );
             try {
-                $items[] = $this->read($element);
+                if ($type === null && !$this->ffi->lbug_value_is_null(\FFI::addr($element))) {
+                    $type = $this->typeOf($element);
+                }
+                $items[] = $this->read($element, $type);
             } finally {
                 $this->ffi->lbug_value_destroy(\FFI::addr($element));
             }

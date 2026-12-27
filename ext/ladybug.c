@@ -629,6 +629,7 @@ ZEND_FUNCTION(ladybug_database_open)
     system_config = lbug_default_system_config();
 
     if (config != NULL) {
+        /* NOLINTNEXTLINE(clang-analyzer-security.ArrayBound): zend_string val[1] is the struct hack. */
         ZEND_HASH_FOREACH_STR_KEY_VAL(config, key, value) {
             if (key == NULL) {
                 continue;
@@ -910,6 +911,7 @@ ZEND_FUNCTION(ladybug_execute)
     if (parameters != NULL) {
         bool bind_failed = false;
 
+        /* NOLINTNEXTLINE(clang-analyzer-security.ArrayBound): zend_string val[1] is the struct hack. */
         ZEND_HASH_FOREACH_KEY_VAL(parameters, index, key, value) {
             /* $0 and $1 are valid Cypher names, and PHP turns the key '1' into the integer 1,
              * so an integer key is bound as its decimal name. */
@@ -1226,7 +1228,7 @@ static zend_class_entry *ladybug_register_handle_class(
     registered->create_object = create;
 
     memcpy(handlers, &std_object_handlers, sizeof(zend_object_handlers));
-    handlers->offset = std_offset;
+    handlers->offset = (int) std_offset;
     handlers->free_obj = free_obj;
     handlers->clone_obj = NULL; /* a handle cannot be duplicated */
     if (get_gc != NULL) {

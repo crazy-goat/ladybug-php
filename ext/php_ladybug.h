@@ -62,9 +62,9 @@ typedef enum {
     LADYBUG_NODE_RESULT,
 } ladybug_node_kind;
 
-typedef struct _ladybug_node ladybug_node;
+typedef struct ladybug_node ladybug_node;
 
-struct _ladybug_node {
+struct ladybug_node {
     ladybug_node *parent;
     ladybug_node *children;
     ladybug_node *next;
@@ -88,25 +88,25 @@ struct _ladybug_node {
 /* -- handle objects ------------------------------------------------------------------ */
 
 /* node is NULL for a handle that never got a native resource, or for a closed result. */
-typedef struct _ladybug_database_object {
+typedef struct ladybug_database_object {
     ladybug_node *node;
     zend_object std;
 } ladybug_database_object;
 
-typedef struct _ladybug_connection_object {
+typedef struct ladybug_connection_object {
     ladybug_node *node;
     /* Keeps the database object alive. */
     zval database;
     zend_object std;
 } ladybug_connection_object;
 
-typedef struct _ladybug_statement_object {
+typedef struct ladybug_statement_object {
     ladybug_node *node;
     zval connection;
     zend_object std;
 } ladybug_statement_object;
 
-typedef struct _ladybug_result_object {
+typedef struct ladybug_result_object {
     /* Shared by all results of one query chain. */
     ladybug_node *node;
     /* This handle's view. It is never destroyed itself: node->native.result is. */

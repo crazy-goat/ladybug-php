@@ -267,7 +267,22 @@ A negative value for `setMaxThreads()` or `setQueryTimeout()` throws a `Connecto
 ### Transactions
 
 `transaction()` sends `BEGIN TRANSACTION`, calls your function, and sends `COMMIT`. When the
-function throws, it sends `ROLLBACK` and rethrows.
+function throws, it sends `ROLLBACK` and rethrows. When `COMMIT` fails, it tries `ROLLBACK` and
+rethrows the `COMMIT` error. An error from `COMMIT` does not prove that nothing was stored: a
+query timeout can interrupt `COMMIT` after liblbug has stored the data.
+
+A connection has one transaction. A nested `transaction()` on the same connection, also while a
+Fiber is suspended in one, throws a `QueryException` before anything reaches liblbug: `Nested
+transaction() calls are not supported on one connection.` This refusal does not fail the outer
+transaction. If no query has failed in it, catch the exception inside the outer function to go on
+and commit all its work. Without a catch, the outer transaction rolls back. After a failed query
+the outer transaction cannot commit, and a nested call throws the `This transaction failed.`
+exception above. Do not call `transaction()` after a manual `BEGIN TRANSACTION`:
+liblbug refuses it and rolls the manual transaction back. A `transaction()` on another connection
+commits or rolls back on its own, also when the outer one rolls back.
+
+Do not pass a generator function: its body runs only when the returned `Generator` is iterated,
+after `COMMIT` and without the protection of the transaction.
 
 liblbug rolls a transaction back on a binder or runtime error. So one query error fails the
 whole `transaction()`, also when your function catches it:
@@ -376,12 +391,17 @@ $result->isConsumed();                     // true after a fetch found no more r
 $result->nextResultSet();                  // result of the next statement, or null
 $result->cypher;                           // ?string, the text of the query
 $result->parameters;                       // array, the bound parameters
-(string) $result;                          // remaining rows as text, consumes them (see reset())
+(string) $result;                          // all rows as text; the cursor does not move
 $result->close();                          // optional, the destructor also releases
 ```
 
 If one call sends more than one statement, `nextResultSet()` gives the result of the next
 statement. `queryMultiple()` uses it to collect all the results.
+
+The cursor of a result only moves forward. A second `foreach` over the same result yields no
+rows; call `reset()` first. A `reset()` inside a `foreach` over the same result starts the rows
+again. A string cast shows all rows, also after a fetch, and does not move the cursor. It reads
+the result two times, so do not cast a large result in every iteration.
 
 Duplicate column names (`RETURN p.name, p.name`) would collide as array keys, so repeats
 get a `#2`, `#3` suffix. The first occurrence keeps its name, and a suffix never takes the

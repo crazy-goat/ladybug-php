@@ -24,6 +24,8 @@ requirement the package refuses to run without — see
 - **Breaking:** on Linux and other systems except macOS, `--enable-ladybug-static` now stops
   `./configure` with an error when the linker refuses `ext/ladybug.map`. Before, it built an
   extension that re-exported the C++ runtime and could crash PHP. (#74)
+- **Breaking:** `(string) $result` shows all rows, not only the remaining ones, and no longer
+  consumes them: the cursor stays where it was. (#68)
 
 ### Fixed
 
@@ -33,6 +35,10 @@ requirement the package refuses to run without — see
   as the extension does. A close from a signal handler or a destructor that runs during a query
   or a fetch now waits until that call ends. A later result of a multi-statement query stays
   readable after the first one closes. This removes the known issue of 0.8.0. (#207)
+- A nested `transaction()` on one connection now throws `Nested transaction() calls are not
+  supported on one connection.` before any `BEGIN`, and does not fail the outer transaction. Before, the
+  caller saw liblbug's `BEGIN` error and the outer work was lost. When `COMMIT` fails,
+  `transaction()` now tries `ROLLBACK` and rethrows the `COMMIT` error. (#71)
 - The extension binds a parameter value that is a PHP reference, for example after a
   `foreach` by reference. It refused such a value before. Its error for an unsupported value
   now names a resource the way the FFI connector does. (#198)

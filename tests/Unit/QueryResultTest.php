@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Ladybug\Tests\Unit;
 
+use Ladybug\Exception\ConnectorException;
+use Ladybug\Exception\LadybugException;
 use Ladybug\Exception\QueryException;
+use Ladybug\Exception\TypeException;
 use Ladybug\QueryResult;
 use Ladybug\Tests\Fake\FakeConnector;
 use Ladybug\Tests\Fake\FakeHandle;
@@ -274,6 +277,104 @@ final class QueryResultTest extends TestCase
         $rendered = (string) $this->resultOf([['Ada', 36], ['Piotr', null]]);
 
         self::assertSame("name | age\nAda | 36\nPiotr | NULL", $rendered);
+    }
+
+    /** @return iterable<string, array{int}> */
+    public static function fetchedBeforeACast(): iterable
+    {
+        yield 'no row' => [0];
+        yield 'one row' => [1];
+        yield 'all rows but one' => [2];
+        yield 'all rows' => [3];
+        yield 'past the end' => [4];
+    }
+
+    #[DataProvider('fetchedBeforeACast')]
+    public function testStringificationShowsEveryRowAndKeepsTheCursor(int $fetched): void
+    {
+        $result = $this->resultOf([[1], [2], [3]], ['a']);
+        for ($i = 0; $i < $fetched; ++$i) {
+            $result->fetchRow();
+        }
+
+        foreach (['first cast', 'second cast'] as $cast) {
+            self::assertSame("a\n1\n2\n3", (string) $result, $cast);
+        }
+
+        self::assertSame($fetched > 3, $result->isConsumed());
+        self::assertSame(\array_slice([1, 2, 3], $fetched), $result->fetchColumn());
+    }
+
+    public function testACastInEveryIterationDoesNotChangeTheLoop(): void
+    {
+        $result = $this->resultOf([[1], [2], [3]], ['a']);
+
+        $seen = [];
+        foreach ($result as $row) {
+            $seen[] = $row['a'];
+            self::assertNotSame('', (string) $result);
+            self::assertLessThan(10, \count($seen), 'the loop does not end');
+        }
+
+        self::assertSame([1, 2, 3], $seen);
+    }
+
+    /** @return iterable<string, array{int, int, \RuntimeException}> */
+    public static function failingRows(): iterable
+    {
+        foreach ([new ConnectorException('Bad row.'), new TypeException('Bad row.')] as $error) {
+            $class = $error::class;
+
+            yield "first row, cursor at the start, {$class}" => [0, 0, $error];
+            yield "later row, cursor at the start, {$class}" => [0, 1, $error];
+            yield "row after the cursor, {$class}" => [1, 2, $error];
+            yield "row before the cursor, {$class}" => [2, 0, $error];
+            yield "row before the end, {$class}" => [3, 1, $error];
+        }
+    }
+
+    #[DataProvider('failingRows')]
+    public function testACastThatFailsKeepsTheCursor(int $fetched, int $failingRow, \RuntimeException $error): void
+    {
+        $result = $this->resultOf([[1], [2], [3]], ['a']);
+        $this->connector->failingRow = $failingRow;
+        $this->connector->rowError = $error;
+        for ($i = 0; $i < $fetched; ++$i) {
+            try {
+                $result->fetchRow();
+            } catch (LadybugException) {
+                // The cursor passes the row that fails.
+            }
+        }
+
+        try {
+            self::fail('Cast with a failing row: ' . $result);
+        } catch (LadybugException $e) {
+            self::assertSame($error, $e);
+        }
+
+        $this->connector->failingRow = null;
+        self::assertSame(\array_slice([1, 2, 3], $fetched), $result->fetchColumn());
+    }
+
+    public function testASecondForeachIsEmpty(): void
+    {
+        $result = $this->resultOf([['Ada', 36]]);
+
+        self::assertCount(1, iterator_to_array($result));
+        self::assertSame([], iterator_to_array($result));
+    }
+
+    public function testStringificationOfAClosedResultThrows(): void
+    {
+        $result = $this->resultOf([['Ada', 36]]);
+        $result->columnNames();
+        $result->close();
+
+        $this->expectException(QueryException::class);
+        $this->expectExceptionMessage('This query result is closed.');
+
+        self::fail('Cast of a closed result: ' . $result);
     }
 
     public function testClosingIsIdempotentAndBlocksFurtherUse(): void

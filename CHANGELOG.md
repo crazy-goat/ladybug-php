@@ -11,6 +11,12 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Changed
+
+- The FFI connector reads `DATE` values and timestamps without a fraction of a second faster, and
+  allocates fewer temporary objects for `DATE` and `TIMESTAMP*` values. The returned values do not
+  change. (#39)
+
 ### Fixed
 
 - `Connection::copyInto()` no longer changes or drops string values without an error. A tab-only

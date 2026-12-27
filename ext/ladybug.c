@@ -1115,7 +1115,9 @@ PHP_MINIT_FUNCTION(ladybug)
             liblbug_version != NULL ? liblbug_version : "(unreadable)",
             LADYBUG_LIBLBUG_SERIES,
             LADYBUG_LIBLBUG_VERIFIED,
-            overridden ? "" : ", or set " LADYBUG_ALLOW_ANY_LIBRARY_ENV "=1 to load anyway at your own risk"
+            overridden ? ""
+                       : ", or set " LADYBUG_ALLOW_ANY_LIBRARY_ENV
+                         "=1 to load anyway at your own risk"
         );
 
         if (!overridden) {

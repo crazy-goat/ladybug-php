@@ -617,16 +617,15 @@ ZEND_FUNCTION(ladybug_database_open)
     zval *value;
 
     ZEND_PARSE_PARAMETERS_START(1, 2)
-    Z_PARAM_STR(path)
-    Z_PARAM_OPTIONAL
-    Z_PARAM_ARRAY_HT(config)
+        Z_PARAM_STR(path)
+        Z_PARAM_OPTIONAL
+        Z_PARAM_ARRAY_HT(config)
     ZEND_PARSE_PARAMETERS_END();
 
     system_config = lbug_default_system_config();
 
     if (config != NULL) {
-        ZEND_HASH_FOREACH_STR_KEY_VAL(config, key, value)
-        {
+        ZEND_HASH_FOREACH_STR_KEY_VAL(config, key, value) {
             if (key == NULL) {
                 continue;
             }
@@ -679,7 +678,7 @@ ZEND_FUNCTION(ladybug_database_close)
     ladybug_database_object *object;
 
     ZEND_PARSE_PARAMETERS_START(1, 1)
-    Z_PARAM_OBJECT_OF_CLASS(database, ladybug_database_ce)
+        Z_PARAM_OBJECT_OF_CLASS(database, ladybug_database_ce)
     ZEND_PARSE_PARAMETERS_END();
 
     object = LADYBUG_DATABASE_P(database);
@@ -694,7 +693,7 @@ ZEND_FUNCTION(ladybug_connect)
     lbug_connection conn;
 
     ZEND_PARSE_PARAMETERS_START(1, 1)
-    Z_PARAM_OBJECT_OF_CLASS(database, ladybug_database_ce)
+        Z_PARAM_OBJECT_OF_CLASS(database, ladybug_database_ce)
     ZEND_PARSE_PARAMETERS_END();
 
     db = ladybug_database_of(database);
@@ -720,7 +719,7 @@ ZEND_FUNCTION(ladybug_connection_close)
     ladybug_connection_object *object;
 
     ZEND_PARSE_PARAMETERS_START(1, 1)
-    Z_PARAM_OBJECT_OF_CLASS(connection, ladybug_connection_ce)
+        Z_PARAM_OBJECT_OF_CLASS(connection, ladybug_connection_ce)
     ZEND_PARSE_PARAMETERS_END();
 
     object = LADYBUG_CONNECTION_P(connection);
@@ -734,8 +733,8 @@ ZEND_FUNCTION(ladybug_connection_set_max_threads)
     ladybug_connection_object *object;
 
     ZEND_PARSE_PARAMETERS_START(2, 2)
-    Z_PARAM_OBJECT_OF_CLASS(connection, ladybug_connection_ce)
-    Z_PARAM_LONG(threads)
+        Z_PARAM_OBJECT_OF_CLASS(connection, ladybug_connection_ce)
+        Z_PARAM_LONG(threads)
     ZEND_PARSE_PARAMETERS_END();
 
     object = ladybug_connection_of(connection);
@@ -769,8 +768,8 @@ ZEND_FUNCTION(ladybug_connection_set_query_timeout)
     ladybug_connection_object *object;
 
     ZEND_PARSE_PARAMETERS_START(2, 2)
-    Z_PARAM_OBJECT_OF_CLASS(connection, ladybug_connection_ce)
-    Z_PARAM_LONG(timeout)
+        Z_PARAM_OBJECT_OF_CLASS(connection, ladybug_connection_ce)
+        Z_PARAM_LONG(timeout)
     ZEND_PARSE_PARAMETERS_END();
 
     object = ladybug_connection_of(connection);
@@ -802,7 +801,7 @@ ZEND_FUNCTION(ladybug_connection_interrupt)
     ladybug_connection_object *object;
 
     ZEND_PARSE_PARAMETERS_START(1, 1)
-    Z_PARAM_OBJECT_OF_CLASS(connection, ladybug_connection_ce)
+        Z_PARAM_OBJECT_OF_CLASS(connection, ladybug_connection_ce)
     ZEND_PARSE_PARAMETERS_END();
 
     object = ladybug_connection_of(connection);
@@ -820,8 +819,8 @@ ZEND_FUNCTION(ladybug_query)
     lbug_query_result result;
 
     ZEND_PARSE_PARAMETERS_START(2, 2)
-    Z_PARAM_OBJECT_OF_CLASS(connection, ladybug_connection_ce)
-    Z_PARAM_STR(cypher)
+        Z_PARAM_OBJECT_OF_CLASS(connection, ladybug_connection_ce)
+        Z_PARAM_STR(cypher)
     ZEND_PARSE_PARAMETERS_END();
 
     object = ladybug_connection_of(connection);
@@ -844,8 +843,8 @@ ZEND_FUNCTION(ladybug_prepare)
     lbug_prepared_statement stmt;
 
     ZEND_PARSE_PARAMETERS_START(2, 2)
-    Z_PARAM_OBJECT_OF_CLASS(connection, ladybug_connection_ce)
-    Z_PARAM_STR(cypher)
+        Z_PARAM_OBJECT_OF_CLASS(connection, ladybug_connection_ce)
+        Z_PARAM_STR(cypher)
     ZEND_PARSE_PARAMETERS_END();
 
     object = ladybug_connection_of(connection);
@@ -889,10 +888,10 @@ ZEND_FUNCTION(ladybug_execute)
     zval *value;
 
     ZEND_PARSE_PARAMETERS_START(2, 3)
-    Z_PARAM_OBJECT_OF_CLASS(connection, ladybug_connection_ce)
-    Z_PARAM_OBJECT_OF_CLASS(statement, ladybug_statement_ce)
-    Z_PARAM_OPTIONAL
-    Z_PARAM_ARRAY_HT(parameters)
+        Z_PARAM_OBJECT_OF_CLASS(connection, ladybug_connection_ce)
+        Z_PARAM_OBJECT_OF_CLASS(statement, ladybug_statement_ce)
+        Z_PARAM_OPTIONAL
+        Z_PARAM_ARRAY_HT(parameters)
     ZEND_PARSE_PARAMETERS_END();
 
     connection_object = ladybug_connection_of(connection);
@@ -907,8 +906,7 @@ ZEND_FUNCTION(ladybug_execute)
     if (parameters != NULL) {
         bool bind_failed = false;
 
-        ZEND_HASH_FOREACH_KEY_VAL(parameters, index, key, value)
-        {
+        ZEND_HASH_FOREACH_KEY_VAL(parameters, index, key, value) {
             /* $0 and $1 are valid Cypher names, and PHP turns the key '1' into the integer 1,
              * so an integer key is bound as its decimal name. */
             zend_string *name =
@@ -941,7 +939,7 @@ ZEND_FUNCTION(ladybug_statement_close)
     ladybug_statement_object *object;
 
     ZEND_PARSE_PARAMETERS_START(1, 1)
-    Z_PARAM_OBJECT_OF_CLASS(statement, ladybug_statement_ce)
+        Z_PARAM_OBJECT_OF_CLASS(statement, ladybug_statement_ce)
     ZEND_PARSE_PARAMETERS_END();
 
     object = LADYBUG_STATEMENT_P(statement);
@@ -955,7 +953,7 @@ ZEND_FUNCTION(ladybug_result_column_names)
     uint64_t index;
 
     ZEND_PARSE_PARAMETERS_START(1, 1)
-    Z_PARAM_OBJECT_OF_CLASS(result, ladybug_result_ce)
+        Z_PARAM_OBJECT_OF_CLASS(result, ladybug_result_ce)
     ZEND_PARSE_PARAMETERS_END();
 
     object = ladybug_result_of(result);
@@ -988,7 +986,7 @@ ZEND_FUNCTION(ladybug_result_column_types)
     uint64_t index;
 
     ZEND_PARSE_PARAMETERS_START(1, 1)
-    Z_PARAM_OBJECT_OF_CLASS(result, ladybug_result_ce)
+        Z_PARAM_OBJECT_OF_CLASS(result, ladybug_result_ce)
     ZEND_PARSE_PARAMETERS_END();
 
     object = ladybug_result_of(result);
@@ -1019,7 +1017,7 @@ ZEND_FUNCTION(ladybug_result_row_count)
     ladybug_result_object *object;
 
     ZEND_PARSE_PARAMETERS_START(1, 1)
-    Z_PARAM_OBJECT_OF_CLASS(result, ladybug_result_ce)
+        Z_PARAM_OBJECT_OF_CLASS(result, ladybug_result_ce)
     ZEND_PARSE_PARAMETERS_END();
 
     object = ladybug_result_of(result);
@@ -1085,7 +1083,7 @@ ZEND_FUNCTION(ladybug_result_fetch)
     ladybug_node *root;
 
     ZEND_PARSE_PARAMETERS_START(1, 1)
-    Z_PARAM_OBJECT_OF_CLASS(result, ladybug_result_ce)
+        Z_PARAM_OBJECT_OF_CLASS(result, ladybug_result_ce)
     ZEND_PARSE_PARAMETERS_END();
 
     object = ladybug_result_of(result);
@@ -1109,7 +1107,7 @@ ZEND_FUNCTION(ladybug_result_rewind)
     ladybug_result_object *object;
 
     ZEND_PARSE_PARAMETERS_START(1, 1)
-    Z_PARAM_OBJECT_OF_CLASS(result, ladybug_result_ce)
+        Z_PARAM_OBJECT_OF_CLASS(result, ladybug_result_ce)
     ZEND_PARSE_PARAMETERS_END();
 
     object = ladybug_result_of(result);
@@ -1126,7 +1124,7 @@ ZEND_FUNCTION(ladybug_result_next_set)
     lbug_query_result next;
 
     ZEND_PARSE_PARAMETERS_START(1, 1)
-    Z_PARAM_OBJECT_OF_CLASS(result, ladybug_result_ce)
+        Z_PARAM_OBJECT_OF_CLASS(result, ladybug_result_ce)
     ZEND_PARSE_PARAMETERS_END();
 
     object = ladybug_result_of(result);
@@ -1155,7 +1153,7 @@ ZEND_FUNCTION(ladybug_result_summary)
     lbug_query_summary summary;
 
     ZEND_PARSE_PARAMETERS_START(1, 1)
-    Z_PARAM_OBJECT_OF_CLASS(result, ladybug_result_ce)
+        Z_PARAM_OBJECT_OF_CLASS(result, ladybug_result_ce)
     ZEND_PARSE_PARAMETERS_END();
 
     object = ladybug_result_of(result);
@@ -1184,7 +1182,7 @@ ZEND_FUNCTION(ladybug_result_close)
     ladybug_result_object *object;
 
     ZEND_PARSE_PARAMETERS_START(1, 1)
-    Z_PARAM_OBJECT_OF_CLASS(result, ladybug_result_ce)
+        Z_PARAM_OBJECT_OF_CLASS(result, ladybug_result_ce)
     ZEND_PARSE_PARAMETERS_END();
 
     object = LADYBUG_RESULT_P(result);

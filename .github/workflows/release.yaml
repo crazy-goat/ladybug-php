@@ -29,7 +29,6 @@ concurrency:
 
 env:
   LIBLBUG_VERSION: '0.24.1'
-  COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ secrets.GITHUB_TOKEN }}"}}'
 
 jobs:
   prebuild:
@@ -53,11 +52,15 @@ jobs:
           - { os: macos-latest, platform: macos-arm64 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Check the tag against the extension version
         if: github.ref_type == 'tag'
         run: bash tools/check-release-version.sh "$GITHUB_REF_NAME"
 
+      # The job token is only for `composer install` below. Without the empty input, setup-php
+      # writes it to Composer's auth.json, where every later step can read it.
       # intl is here on purpose: it links the system libstdc++, which is what turns the INSTALL
       # crash from a theoretical hazard into a segfault. Building and testing without it would
       # verify the binary under conditions no real host has.
@@ -68,9 +71,12 @@ jobs:
           ini-values: ffi.enable=1
           coverage: none
           tools: composer:v2
+          github-token: ''
 
       - name: Install dependencies
         run: composer install --no-interaction --no-progress
+        env:
+          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ secrets.GITHUB_TOKEN }}"}}'
 
       # Both variants: the static archive is what gets linked in, and the shared library is what
       # the FFI half of the suite needs — verify-static-so.sh runs both connectors.
@@ -160,6 +166,8 @@ jobs:
           exit 1
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

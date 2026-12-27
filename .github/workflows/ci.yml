@@ -22,13 +22,16 @@ env:
   COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ secrets.GITHUB_TOKEN }}"}}'
 
 jobs:
+  # Actions from outside this organization are pinned to a commit SHA; Dependabot updates the
+  # SHA and the version comment. The reusable workflows of crazy-goat/.github stay on main on
+  # purpose: they belong to the same organization and the shared standard updates them there.
   changes:
     name: Changes
     uses: crazy-goat/.github/.github/workflows/changes.yml@main
     with:
-      # tests/Unit/ExtensionVersionTest.php reads CHANGELOG.md, so a change to it needs the
-      # unit tests and must not count as docs-only. Other Markdown files are not read by tests.
-      docs-regex: '^((README|CONTRIBUTING|AGENTS)\.md|docs/.*|LICENSE.*|\.github/ISSUE_TEMPLATE/.*|\.github/pull_request_template\.md|\.gitignore)$'
+      # Unit tests read CHANGELOG.md and README.md (version and install command checks), so a
+      # change to them must not count as docs-only. Other Markdown files are not read by tests.
+      docs-regex: '^((CONTRIBUTING|AGENTS)\.md|docs/.*|LICENSE.*|\.github/ISSUE_TEMPLATE/.*|\.github/pull_request_template\.md|\.gitignore)$'
 
   docs:
     name: Docs
@@ -43,9 +46,9 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: shivammathur/setup-php@v2
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.2'
           extensions: ffi, bcmath
@@ -89,9 +92,9 @@ jobs:
         php: ['8.2', '8.3', '8.4', '8.5']
         os: [ubuntu-latest]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: shivammathur/setup-php@v2
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: ${{ matrix.php }}
           extensions: ffi, bcmath
@@ -103,7 +106,7 @@ jobs:
         run: composer install --no-interaction --no-progress
 
       - name: Cache liblbug
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: lib
           key: liblbug-${{ env.LIBLBUG_VERSION }}-${{ runner.os }}-${{ runner.arch }}
@@ -143,9 +146,9 @@ jobs:
       # improves. Guessing high only breaks unrelated pull requests.
       COVERAGE_MIN: '77'
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: shivammathur/setup-php@v2
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.3'
           extensions: ffi, bcmath
@@ -187,9 +190,9 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: shivammathur/setup-php@v2
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.3'
           extensions: ffi, bcmath

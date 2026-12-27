@@ -850,8 +850,14 @@ Composer name to differ from any regular package's and reads only a repository r
 [crazy-goat/ladybug-ext](https://github.com/crazy-goat/ladybug-ext) is generated from `ext/` on
 every release:
 
+You do not need a checkout of this repository. Run these commands in an empty directory:
+
 ```bash
-bash tools/fetch-liblbug.sh 0.24.1 --static
+# Download the script of this release, read it, then run it.
+curl -fsSL --create-dirs -o tools/fetch-liblbug.sh \
+  https://raw.githubusercontent.com/crazy-goat/ladybug-php/v0.8.0/tools/fetch-liblbug.sh
+less tools/fetch-liblbug.sh
+bash tools/fetch-liblbug.sh 0.24.1 --static   # unpacks into ./lib
 pie install crazy-goat/ladybug-ext --enable-ladybug-static --with-liblbug="$PWD/lib"
 ```
 

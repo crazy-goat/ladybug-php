@@ -55,6 +55,21 @@ final class InstallCommandsTest extends TestCase
         );
     }
 
+    public function testThePieExampleDownloadsTheScriptOfTheNewestRelease(): void
+    {
+        if (preg_match('/^## \[(\d+\.\d+\.\d+)] - /m', $this->read('CHANGELOG.md'), $released) !== 1) {
+            self::fail('no released version heading found in CHANGELOG.md');
+        }
+
+        preg_match_all(
+            '~raw\.githubusercontent\.com/crazy-goat/ladybug-php/([^/]+)/~',
+            $this->read('README.md'),
+            $m,
+        );
+
+        self::assertSame(['v' . $released[1]], $m[1]);
+    }
+
     private function read(string $path): string
     {
         $contents = file_get_contents(self::ROOT . '/' . $path);

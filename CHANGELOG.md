@@ -17,6 +17,8 @@ requirement the package refuses to run without — see
   `Stringable`. (#50)
 - The README, the `./configure --help` text and the `ladybug-ext` package description now give
   all default liblbug search directories. (#47)
+- The FFI connector builds the error message of a failed value getter only when the getter fails.
+  Reading rows is faster, most for lists and other composite values. (#59)
 
 ### Fixed
 

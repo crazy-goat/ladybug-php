@@ -588,21 +588,23 @@ static int ladybug_map_to_zval(lbug_value *value, zval *out)
 {
     uint64_t size = 0;
     uint64_t index;
+    uint64_t read = 0;
+    uint64_t i;
     bool usable_keys = true;
-    zval pairs;
+    zval *entries; /* key, value, key, value, ... */
 
     if (lbug_value_get_map_size(value, &size) != LbugSuccess) {
         ladybug_throw(ladybug_exception_ce, "Could not read the size of a MAP value.");
         return FAILURE;
     }
 
-    array_init_size(&pairs, (uint32_t) size);
+    /* The shape of the result is known only after the last key, so hold the entries flat. */
+    entries = safe_emalloc(size, 2 * sizeof(zval), 0);
     for (index = 0; index < size; ++index) {
         lbug_value key_value;
         lbug_value entry_value;
         zval key;
         zval entry;
-        zval pair;
 
         if (lbug_value_get_map_key(value, index, &key_value) != LbugSuccess) {
             ladybug_throw(
@@ -634,44 +636,40 @@ static int ladybug_map_to_zval(lbug_value *value, zval *out)
             usable_keys = false;
         }
 
-        array_init_size(&pair, 2);
-        add_assoc_zval(&pair, "key", &key);
-        add_assoc_zval(&pair, "value", &entry);
-        add_next_index_zval(&pairs, &pair);
+        ZVAL_COPY_VALUE(&entries[2 * read], &key);
+        ZVAL_COPY_VALUE(&entries[2 * read + 1], &entry);
+        ++read;
     }
 
-    if (!usable_keys) {
-        ZVAL_COPY_VALUE(out, &pairs);
-        return SUCCESS;
-    }
-
-    /* Flatten the pairs into a plain associative array. */
     array_init_size(out, (uint32_t) size);
-    {
-        zval *pair;
-        ZEND_HASH_FOREACH_VAL(Z_ARRVAL(pairs), pair)
-        {
-            zval *key = zend_hash_str_find(Z_ARRVAL_P(pair), "key", 3);
-            zval *entry = zend_hash_str_find(Z_ARRVAL_P(pair), "value", 5);
+    for (i = 0; i < read; ++i) {
+        zval *key = &entries[2 * i];
+        zval *entry = &entries[2 * i + 1];
 
-            if (key == NULL || entry == NULL) {
-                continue;
-            }
-            Z_TRY_ADDREF_P(entry);
-            if (Z_TYPE_P(key) == IS_LONG) {
-                zend_hash_index_update(Z_ARRVAL_P(out), Z_LVAL_P(key), entry);
-            } else {
-                zend_symtable_update(Z_ARRVAL_P(out), Z_STR_P(key), entry);
-            }
+        /* The array takes over the references the buffer holds. */
+        if (!usable_keys) {
+            zval pair;
+
+            array_init_size(&pair, 2);
+            zend_hash_add_new(Z_ARRVAL(pair), ZSTR_KNOWN(ZEND_STR_KEY), key);
+            zend_hash_add_new(Z_ARRVAL(pair), ZSTR_KNOWN(ZEND_STR_VALUE), entry);
+            add_next_index_zval(out, &pair);
+        } else if (Z_TYPE_P(key) == IS_LONG) {
+            zend_hash_index_update(Z_ARRVAL_P(out), Z_LVAL_P(key), entry);
+        } else {
+            zend_symtable_update(Z_ARRVAL_P(out), Z_STR_P(key), entry);
+            zval_ptr_dtor(key);
         }
-        ZEND_HASH_FOREACH_END();
     }
-    zval_ptr_dtor(&pairs);
+    efree(entries);
 
     return SUCCESS;
 
 failed:
-    zval_ptr_dtor(&pairs);
+    for (i = 0; i < 2 * read; ++i) {
+        zval_ptr_dtor(&entries[i]);
+    }
+    efree(entries);
     ZVAL_UNDEF(out);
     return FAILURE;
 }

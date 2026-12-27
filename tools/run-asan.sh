@@ -80,7 +80,8 @@ export ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0:verify_asan_link_order=0:exi
 # PHP dlopens opcache with RTLD_DEEPBIND, which the sanitizer runtime refuses to run
 # alongside — it aborts before the first test. Nothing here can unload a zend_extension, so
 # say what to do rather than letting the abort speak for itself.
-if php -m 2>/dev/null | grep -qi '^Zend OPcache$'; then
+# A here-string, not a pipe: under pipefail an early `grep -q` exit can hide the match.
+if grep -qi '^Zend OPcache$' <<<"$(php -m 2>/dev/null)"; then
     echo "run-asan: warning — opcache is loaded. The sanitizer cannot coexist with its" >&2
     echo "  RTLD_DEEPBIND dlopen; run with an opcache-free php (setup-php: ':opcache')." >&2
 fi

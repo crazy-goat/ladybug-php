@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ladybug\Connector\Ffi;
 
 use FFI\Exception;
+use Ladybug\Exception\ConnectorException;
 
 /**
  * The one place that loads liblbug into the process, so that the availability probe and the
@@ -14,11 +15,30 @@ use FFI\Exception;
  */
 final class LibraryLoader
 {
+    /** The first liblbug that cdef() bound: the maps only show one that is named liblbug*.so*. */
+    private static ?string $opened = null;
+
+    /**
+     * @throws Exception if FFI cannot load it
+     * @throws ConnectorException if loading $path would crash the process, see refusal()
+     */
     public static function cdef(string $code, string $path): \FFI
     {
+        $refusal = self::refusal($path);
+        if ($refusal !== null) {
+            throw new ConnectorException($refusal);
+        }
+
         self::loadAheadOfFfi($path);
 
-        return \FFI::cdef($code, $path);
+        $ffi = \FFI::cdef($code, $path);
+        // Not after the '' probe of canLoad(), which succeeds for any shared library. A bare name
+        // stays as it is: the loader does not look for it where realpath() does.
+        if ($code !== '') {
+            self::$opened ??= str_contains($path, '/') ? (realpath($path) ?: $path) : $path;
+        }
+
+        return $ffi;
     }
 
     /**
@@ -48,9 +68,73 @@ final class LibraryLoader
             self::cdef('', $name);
 
             return true;
-        } catch (Exception) {
+        } catch (Exception|ConnectorException) {
             return false;
         }
+    }
+
+    /**
+     * Why $path must not be loaded into this process, or null. It loads nothing.
+     *
+     * On Linux, a second and different liblbug file next to the first one segfaults on `INSTALL`,
+     * and with the system libstdc++ mapped and the preload of loadAheadOfFfi() already on the
+     * first query. A dynamically linked extension brings such a first file; a static one does not.
+     */
+    public static function refusal(string $path): ?string
+    {
+        if (PHP_OS_FAMILY !== 'Linux') {
+            return null;
+        }
+
+        $loaded = self::$opened;
+        if ($loaded === null) {
+            $maps = @file_get_contents('/proc/self/maps');
+            if (!\is_string($maps) || preg_match('~/.*/liblbug[^/\n]*\.so[^/\n]*$~m', $maps, $match) !== 1) {
+                return null;
+            }
+
+            $loaded = $match[0];
+        }
+
+        // A path that is no ELF file cannot become a second copy: let FFI say what is wrong with it.
+        if (str_contains($path, '/') && @file_get_contents($path, length: 4) !== "\x7fELF") {
+            return null;
+        }
+
+        // RTLD_LAZY | RTLD_NOLOAD: a handle only if this name is a file that is already loaded.
+        foreach (['libdl.so.2', 'libc.so.6'] as $provider) {
+            try {
+                $dl = \FFI::cdef('void *dlopen(const char *filename, int flags);', $provider);
+                if ($dl->dlopen($path, 1 | 4) !== null) {
+                    return null;
+                }
+
+                // For a bare name, "not loaded" does not tell whether such a file exists.
+                $reason = str_contains($path, '/')
+                    ? "Refusing to load liblbug from {$path}: this process already has another liblbug "
+                        . "({$loaded}), and two different copies would segfault."
+                    : "Cannot load liblbug \"{$path}\": no loaded library answers to this name, and the loader "
+                        . "is not asked to load it next to {$loaded}.";
+
+                return $reason . ' ' . self::advice($path, $loaded);
+            } catch (\Throwable) {
+                continue;
+            }
+        }
+
+        return null;
+    }
+
+    /** What to change, by where $path came from. */
+    private static function advice(string $path, string $loaded): string
+    {
+        $advice = match (true) {
+            getenv('LADYBUG_LIBRARY') === $path => "Point LADYBUG_LIBRARY (or Config::\$libraryPath, which wins over it) at {$loaded}",
+            \in_array($path, LibraryLocator::candidates(), true) => "Set LADYBUG_LIBRARY or Config::\$libraryPath to {$loaded}",
+            default => "Set Config::\$libraryPath to {$loaded}, or remove it",
+        };
+
+        return $advice . (\extension_loaded('ladybug') ? ', or link the extension statically.' : '.');
     }
 
     /**

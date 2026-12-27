@@ -285,9 +285,17 @@ final class ExtConnector implements Connector
     /** @return list<mixed>|null */
     public function fetch(Handle $result): ?array
     {
-        $native = $this->native($result, 'result', ExtResult::class);
+        // Runs once per row: an open result handle carries its narrowed object, and native()
+        // is only reached to throw. No closure on success; guard() still translates a failure.
+        $native = $result instanceof ExtHandle && $result->result instanceof ExtResult
+            ? $result->result
+            : $this->native($result, 'result', ExtResult::class);
 
-        return $this->guard(static fn(): ?array => ladybug_result_fetch($native));
+        try {
+            return ladybug_result_fetch($native);
+        } catch (\Throwable $e) {
+            return $this->guard(static fn(): never => throw $e);
+        }
     }
 
     public function rewind(Handle $result): void

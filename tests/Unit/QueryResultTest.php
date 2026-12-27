@@ -190,12 +190,12 @@ final class QueryResultTest extends TestCase
 
     /**
      * The head of a chain owns the C-side memory of the others, so whatever the close order,
-     * each link is released exactly once and always tail first.
+     * each link is released exactly once and the head last.
      *
      * @param list<int> $order
      */
     #[DataProvider('closeOrders')]
-    public function testEveryResultOfAChainIsReleasedOnceAndTailFirst(array $order): void
+    public function testEveryResultOfAChainIsReleasedOnceAndTheHeadLast(array $order): void
     {
         $this->connector->nextResultSets = 2;
         $head = $this->resultOf([]);
@@ -216,7 +216,9 @@ final class QueryResultTest extends TestCase
         unset($chain);
         gc_collect_cycles();
 
-        self::assertSame(array_reverse($handles), $this->connector->closedResults);
+        $released = $this->connector->closedResults;
+        self::assertEqualsCanonicalizing(array_map(spl_object_id(...), $handles), array_map(spl_object_id(...), $released));
+        self::assertSame($handles[0], $released[2]);
     }
 
     /** @return iterable<string, array{list<int>}> */
@@ -226,6 +228,23 @@ final class QueryResultTest extends TestCase
         yield 'tail first' => [[2, 1, 0]];
         yield 'middle first' => [[1, 0, 2]];
         yield 'only unset' => [[]];
+    }
+
+    /** A link per statement of a script: destroying the chain must not recurse per link. */
+    public function testALongChainCanBeDroppedWithoutBeingClosed(): void
+    {
+        $links = 100_000;
+        $this->connector->nextResultSets = $links - 1;
+        $chain = [$this->resultOf([])];
+        while (($next = $chain[array_key_last($chain)]->nextResultSet()) instanceof QueryResult) {
+            $chain[] = $next;
+        }
+        unset($next);
+
+        unset($chain);
+
+        self::assertCount($links, $this->connector->closedResults);
+        self::assertCount($links, array_unique(array_map(spl_object_id(...), $this->connector->closedResults)));
     }
 
     public function testTheFailingCypherIsCarriedOnTheException(): void

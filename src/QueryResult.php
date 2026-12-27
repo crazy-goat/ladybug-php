@@ -37,12 +37,14 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
     private bool $consumed = false;
 
     /**
-     * The predecessor in a multi-statement chain, if any. Its C-side result is the backing
-     * store of this one, so it is released only after this result has been.
+     * The first result of a multi-statement chain, null on that result itself. Its C-side
+     * result owns those of all the others, so it is released last. Every successor points
+     * straight at it: links to the direct predecessor would make PHP destroy a long chain
+     * recursively and overflow the C stack.
      */
-    private ?self $predecessor = null;
+    private ?self $head = null;
 
-    /** How many successors of this result are not released yet. */
+    /** On the head of a chain: how many of its successors are not released yet. */
     private int $unreleasedSuccessors = 0;
 
     /** @internal produced by Connection and PreparedStatement */
@@ -269,8 +271,8 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
         }
 
         $successor = new self($this->connector, $next, $this->cypher, owner: $this->owner);
-        $successor->predecessor = $this;
-        ++$this->unreleasedSuccessors;
+        $successor->head = $this->head ?? $this;
+        ++$successor->head->unreleasedSuccessors;
 
         return $successor;
     }
@@ -302,7 +304,7 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
 
         $this->closed = true;
 
-        /* Freeing the C-side result of a chain link can free its successors with it, so the
+        /* Freeing the C-side result of a chain's head frees all the others with it, so its
          * release waits for them; the last one to be released triggers it. */
         if ($this->unreleasedSuccessors === 0) {
             $this->release();
@@ -314,9 +316,9 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
     {
         $this->connector->closeResult($this->handle);
 
-        $predecessor = $this->predecessor;
-        if ($predecessor instanceof self && --$predecessor->unreleasedSuccessors === 0 && $predecessor->closed) {
-            $predecessor->release();
+        $head = $this->head;
+        if ($head instanceof self && --$head->unreleasedSuccessors === 0 && $head->closed) {
+            $head->release();
         }
     }
 

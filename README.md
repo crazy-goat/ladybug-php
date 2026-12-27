@@ -247,6 +247,10 @@ Rows may be associative (the first row's keys name the columns) or lists (the ta
 order; for a REL table, the FROM and TO primary keys first). An `iterable` is enough — a
 generator never has to be materialised.
 
+Every row must have the shape of the first one: keyed rows the same columns, positional rows the
+same number of values. A row that mixes names and positions is refused. With `columns:`, a
+positional row has one value per column, plus the two keys first in a REL table.
+
 Strings are read back as you passed them, including whitespace, tabs and quotes. Three limits
 remain:
 

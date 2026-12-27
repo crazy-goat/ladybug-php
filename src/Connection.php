@@ -180,7 +180,9 @@ final class Connection
      *
      * Rows may be associative (the keys name the columns, taken from the first row) or lists
      * (positional, in the table's own column order). For a REL table the first two positions
-     * are the FROM and TO primary keys.
+     * are the FROM and TO primary keys. Every row must have the shape of the first one, and
+     * positional rows as many values as the first (with `$columns`: one per column, plus the
+     * two keys for a REL table).
      *
      * Values may be scalars, null or `DateTimeInterface`. Lists, structs and maps have no CSV
      * spelling and are rejected — use `CREATE` with parameters for those.
@@ -202,14 +204,45 @@ final class Connection
             $this->assertIdentifier($column, 'column');
         }
 
+        // An empty list names no column, so it is the same as none.
+        if ($columns === []) {
+            $columns = null;
+        }
+
         $spool = CsvSpool::create();
 
         try {
+            $keyed = false;
+            $width = 0;
             foreach ($rows as $row) {
-                // The first row settles the column list, so every later row is checked
-                // against it rather than silently writing fields in a different order.
-                $columns ??= $this->columnsOf($row);
-                $spool->writeRow($this->orderRow($row, $columns, $spool->rows() + 1));
+                $number = $spool->rows() + 1;
+                // The first row settles the shape and the column list, so every later row is
+                // checked against it rather than silently writing fields in a different order.
+                if ($number === 1) {
+                    $keyed = $this->isKeyed($row, $number);
+                    $width = \count($row);
+                    if ($keyed) {
+                        $columns ??= $this->columnsOf($row);
+                    } elseif ($columns !== null) {
+                        $this->assertWidth($width, $columns);
+                    }
+                } elseif ($this->isKeyed($row, $number) !== $keyed) {
+                    throw new InvalidArgumentException(\sprintf(
+                        'Row %d is %s, but the first row is %s. Every row must have the same shape.',
+                        $number,
+                        $keyed ? 'positional' : 'keyed',
+                        $keyed ? 'keyed' : 'positional',
+                    ));
+                } elseif (!$keyed && \count($row) !== $width) {
+                    throw new InvalidArgumentException(\sprintf(
+                        'Row %d has %d values but %d were expected, as in the first row.',
+                        $number,
+                        \count($row),
+                        $width,
+                    ));
+                }
+
+                $spool->writeRow($keyed ? $this->orderRow($row, $columns ?? [], $number) : array_values($row));
             }
 
             $spool->close();
@@ -259,7 +292,47 @@ final class Connection
     }
 
     /**
-     * @param array<string, mixed>|list<mixed> $row
+     * True for a row keyed by column names, false for a positional one. A row with both
+     * kinds of key is neither.
+     *
+     * @param array<array-key, mixed> $row
+     */
+    private function isKeyed(array $row, int $number): bool
+    {
+        $names = \count(array_filter(array_keys($row), \is_string(...)));
+        if ($names !== 0 && $names !== \count($row)) {
+            throw new InvalidArgumentException(\sprintf(
+                'Row %d mixes column names and positions. Use one or the other.',
+                $number,
+            ));
+        }
+
+        return $names !== 0;
+    }
+
+    /**
+     * A positional row carries one value per listed column, plus the FROM and TO keys in a
+     * REL table. Telling the two kinds of table apart costs a query, so both widths pass here
+     * and liblbug rejects the one that does not fit its table.
+     *
+     * @param list<string> $columns
+     */
+    private function assertWidth(int $width, array $columns): void
+    {
+        $count = \count($columns);
+        if ($width !== $count && $width !== $count + 2) {
+            throw new InvalidArgumentException(\sprintf(
+                'Row 1 has %d values but %d were expected (%s), or %d for a REL table.',
+                $width,
+                $count,
+                implode(', ', $columns),
+                $count + 2,
+            ));
+        }
+    }
+
+    /**
+     * @param array<array-key, mixed> $row
      *
      * @return list<string>
      */
@@ -267,12 +340,7 @@ final class Connection
     {
         $names = [];
         foreach (array_keys($row) as $key) {
-            if (!\is_string($key)) {
-                // A positional row copies into the table's own column order, so there is no
-                // column list to build.
-                return [];
-            }
-
+            $key = (string) $key;
             $this->assertIdentifier($key, 'column');
             $names[] = $key;
         }
@@ -281,19 +349,13 @@ final class Connection
     }
 
     /**
-     * @param array<string, mixed>|list<mixed> $row
-     * @param list<string>                     $columns
+     * @param array<array-key, mixed> $row    keyed by column names
+     * @param list<string>            $columns
      *
      * @return list<mixed>
      */
     private function orderRow(array $row, array $columns, int $number): array
     {
-        // A positional row is copied in its own order — the column list only tells liblbug
-        // which columns those positions refer to, so there is nothing to reorder.
-        if ($columns === [] || array_is_list($row)) {
-            return array_values($row);
-        }
-
         $ordered = [];
         foreach ($columns as $column) {
             if (!\array_key_exists($column, $row)) {

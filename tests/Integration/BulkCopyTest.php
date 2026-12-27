@@ -178,6 +178,66 @@ final class BulkCopyTest extends IntegrationTestCase
         self::assertStringContainsString('age', $message);
     }
 
+    /** @return iterable<string, array{list<array<array-key, mixed>>, list<string>|null, string}> */
+    public static function batchesOfMixedShape(): iterable
+    {
+        $keyed = ['age' => 36, 'name' => 'Ada'];
+
+        yield 'positional after keyed' => [[$keyed, ['Alan', 41]], null, 'Row 2'];
+        yield 'keyed after positional' => [[['Ada', 36], ['age' => 41, 'name' => 'Alan']], null, 'Row 2'];
+        yield 'one row with both kinds of key' => [[['Ada', 'age' => 36]], null, 'Row 1'];
+        yield 'a later row with both kinds of key' => [[$keyed, ['name' => 'Alan', 0 => 41]], null, 'Row 2'];
+        yield 'positional after keyed, with columns' => [[$keyed, ['Alan', 41]], ['name', 'age'], 'Row 2'];
+        yield 'keyed after positional, with columns' => [[['Ada', 36], $keyed], ['name', 'age'], 'Row 2'];
+        yield 'short positional row' => [[['Ada', 36], ['Alan']], null, 'Row 2'];
+        yield 'long positional row' => [[['Ada', 36], ['Alan', 41, 1]], null, 'Row 2'];
+        yield 'first row narrower than the columns' => [[['Ada']], ['name', 'age'], 'Row 1'];
+        yield 'first row one wider than the columns' => [[['Ada', 36, null]], ['name', 'age'], 'Row 1'];
+        yield 'keyed row after positional with empty columns' => [[['Ada', 36], $keyed], [], 'Row 2'];
+    }
+
+    /**
+     * @param list<array<array-key, mixed>> $rows
+     * @param list<string>|null             $columns
+     */
+    #[DataProvider('batchesOfMixedShape')]
+    public function testARowOfAnotherShapeIsRefusedWithItsNumber(array $rows, ?array $columns, string $row): void
+    {
+        $this->createPeople();
+
+        try {
+            // @phpstan-ignore argument.type (mixed keys are what this test is about)
+            $this->connection->copyInto('Bulk', $rows, $columns);
+            self::fail('Expected an InvalidArgumentException.');
+        } catch (InvalidArgumentException $e) {
+            self::assertStringContainsString($row, $e->getMessage());
+        }
+
+        self::assertSame(0, $this->connection->query('MATCH (b:Bulk) RETURN count(*)')->fetchOne());
+    }
+
+    public function testKeyedRowsWithEmptyColumnsAreStillCopiedByName(): void
+    {
+        $this->createPeople();
+
+        $this->connection->copyInto('Bulk', [['age' => 36, 'name' => 'Ada']], []);
+
+        self::assertSame(
+            [['b.name' => 'Ada', 'b.age' => 36]],
+            $this->connection->query('MATCH (b:Bulk) RETURN b.name, b.age')->fetchAll(),
+        );
+    }
+
+    public function testRelationshipRowsMayCarryAnExplicitPropertyList(): void
+    {
+        // The two keys come on top of the listed columns.
+        $this->createPeople();
+        $this->connection->copyInto('Bulk', [['Ada', 36], ['Alan', 41]]);
+        $this->connection->run('CREATE REL TABLE BulkKnows(FROM Bulk TO Bulk, since INT64)');
+
+        self::assertSame(1, $this->connection->copyInto('BulkKnows', [['Ada', 'Alan', 2001]], ['since']));
+    }
+
     public function testAnEmptyStringIsRefusedRatherThanSilentlyStoredAsNull(): void
     {
         // liblbug's CSV reader reads an empty field as NULL and has no sentinel to separate

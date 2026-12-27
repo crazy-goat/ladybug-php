@@ -11,6 +11,13 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Fixed
+
+- `copyInto()` checks the shape of every row against the first one, also with `columns:`. A
+  batch that mixed keyed and positional rows could store values in the wrong columns; it now
+  throws `InvalidArgumentException` with the row number, as does a positional row with another
+  number of values. (#54)
+
 ## [0.7.0] - 2026-12-27
 
 Supports liblbug 0.24.x. liblbug 0.19.x is refused.

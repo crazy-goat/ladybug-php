@@ -65,6 +65,17 @@ final class FfiHandle implements Handle
         return $this->data;
     }
 
+    /**
+     * Marks the handle closed and hands out its struct for the destroy call, also when the
+     * parent is already closed and data() would refuse. Null if it was already closed.
+     *
+     * @internal for FfiConnector only; only for a child that liblbug can free after its parent
+     */
+    public function release(): ?CData
+    {
+        return $this->markClosed() ? $this->data : null;
+    }
+
     /** @internal returns false if it was already closed, so callers can skip the C call */
     public function markClosed(): bool
     {

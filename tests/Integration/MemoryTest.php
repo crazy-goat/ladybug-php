@@ -145,6 +145,18 @@ final class MemoryTest extends IntegrationTestCase
         self::assertLessThan(self::ALLOWED_GROWTH_KB, $growth, $this->explain($growth, self::ITERATIONS));
     }
 
+    public function testClosingAResultAfterItsConnectionDoesNotLeak(): void
+    {
+        $growth = $this->growthOver(function (): void {
+            $connection = $this->database->connect();
+            $result = $connection->query('UNWIND range(1, 20000) AS i RETURN i');
+            $connection->close();
+            $result->close();
+        }, iterations: 200, warmup: 20);
+
+        self::assertLessThan(self::ALLOWED_GROWTH_KB, $growth, $this->explain($growth, 200));
+    }
+
     /**
      * Runs $workload, discarding the warm-up, and returns how much the resident set grew in
      * kilobytes over the measured iterations.

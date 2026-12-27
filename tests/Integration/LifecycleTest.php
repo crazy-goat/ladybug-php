@@ -199,6 +199,29 @@ final class LifecycleTest extends IntegrationTestCase
         $result->fetchOne();
     }
 
+    /** Frees the C objects after their parents are gone, which must neither throw nor crash. */
+    public function testChildrenCanBeClosedAfterTheDatabase(): void
+    {
+        $result = $this->connection->query('UNWIND range(1, 10000) AS i RETURN i');
+        $chain = $this->connection->queryMultiple('RETURN 1; RETURN 2');
+        $statement = $this->connection->prepare('RETURN $n');
+        $streaming = $statement->execute(['n' => 1]);
+        self::assertSame(1, $result->fetchOne());
+
+        $this->database->close();
+
+        $result->close();
+        foreach ($chain as $link) {
+            $link->close();
+        }
+        $streaming->close();
+        $statement->close();
+
+        $reopened = $this->reopen();
+        self::assertSame(1, $reopened->connect()->query('RETURN 1')->fetchOne());
+        $reopened->close();
+    }
+
     /** The public API closes statements first, so only the connector can reach this. */
     public function testAStatementHandleIsUnusableOnceItsConnectionIsGone(): void
     {

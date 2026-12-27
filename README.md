@@ -158,7 +158,25 @@ mkdir -p lib && tar xzf liblbug.tar.gz -C lib
 `Config::$libraryPath`, or else `LADYBUG_LIBRARY`, names the one library to load: if it
 does not work, the connector fails and tries nothing else. Without either, the search order
 is `lib/` in this package → platform library directories → bare soname (if the dynamic
-loader can open it).
+loader can open it). On macOS the bare soname is not tried when the current directory has a
+file of that name, because the loader can load it from there.
+
+**Trust model.** Loading a library runs its code. Whoever controls one of these controls the
+PHP process:
+
+- `Config::$libraryPath` and `LADYBUG_LIBRARY`
+- `lib/` in this package
+- the platform library directories in the search order, such as `/opt/homebrew/lib` (normally
+  writable without root) and `/usr/local/lib`
+- the loader search path, such as `LD_LIBRARY_PATH`, `DYLD_LIBRARY_PATH` and
+  `DYLD_FALLBACK_LIBRARY_PATH`
+
+Do not build them from untrusted input. In a hardened deployment, give an absolute path to a
+file that only trusted users can write: a relative path, or a bare name that you set
+yourself, can resolve differently from one current directory to another. An absolute path
+does not protect against the loader environment variables. On macOS, `DYLD_LIBRARY_PATH` can
+replace even a full path with a file of the same name, so control the environment of the
+process too.
 
 ## API
 

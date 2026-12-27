@@ -11,6 +11,13 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Security
+
+- On macOS, the FFI connector no longer loads liblbug by its bare name when the current
+  directory has a file of that name. Before, if no liblbug was in `lib/` or a system directory, a
+  `liblbug.dylib` in the current directory was loaded. An explicit `Config::$libraryPath` or
+  `LADYBUG_LIBRARY` works as before; the README now describes what you must trust. (#43)
+
 ### Changed
 
 - The FFI connector reads `DATE` values and timestamps without a fraction of a second faster, and
@@ -19,6 +26,12 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- The FFI connector no longer leaks native memory when a result or a prepared statement is
+  closed after its connection or database: it now frees the liblbug object, as the extension
+  does. (#27)
+- The results of a `queryMultiple()` or `nextResultSet()` chain are now all released, in any
+  close order and also when they are only dropped. Before, the FFI connector leaked the whole
+  chain unless it was closed from the last result to the first. (#27)
 - `Connection::copyInto()` no longer changes or drops string values without an error. A tab-only
   string, a byte order mark or two single quotes could be stored as something else, and a `|`, `;`
   or tab could be taken for the delimiter, which split the value or lost the row. Text is now

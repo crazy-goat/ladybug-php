@@ -11,15 +11,6 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
-### Fixed
-
-- The extension binds a parameter value that is a PHP reference, for example after a
-  `foreach` by reference. It refused such a value before. Its error for an unsupported value
-  now names a resource the way the FFI connector does. (#198)
-- A prepared statement does not change a referenced variable any more: a `Stringable` object
-  in such a variable stays an object. This applied to both connectors. (#198)
-- The extension frees the version string that liblbug allocates. It leaked a small block on
-  each `ladybug_version()` and `phpinfo()` call, and once at load. (#223)
 ### Changed
 
 - **Breaking:** on Linux and other systems except macOS, `--enable-ladybug-static` now stops
@@ -28,6 +19,15 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- The extension binds a parameter value that is a PHP reference, for example after a
+  `foreach` by reference. It refused such a value before. Its error for an unsupported value
+  now names a resource the way the FFI connector does. (#198)
+- A prepared statement does not change a referenced variable any more: a `Stringable` object
+  in such a variable stays an object. This applied to both connectors. (#198)
+- The `parameters` of a result and of a `QueryException` hold the values that were sent. A
+  later write to a referenced variable does not change them any more. (#198)
+- The extension frees the version string that liblbug allocates. It leaked a small block on
+  each `ladybug_version()` and `phpinfo()` call, and once at load. (#223)
 - `count()` on a result throws `QueryException` when the row count does not fit in a PHP `int`.
   It no longer reports such a result as empty. (#81)
 - `fetchColumn()` and `fetchAllKeyedBy()` accept the `#2`, `#3` names that `fetchRow()` gives to

@@ -54,6 +54,10 @@ final class PreparedStatement
             throw new QueryException('This prepared statement is closed.', $this->cypher);
         }
 
+        // A value can be a reference to a variable of the caller. This copy has none: nothing
+        // here writes into that variable, and the result and the exception keep what was sent.
+        $parameters = array_map(static fn(mixed $value): mixed => $value, $parameters);
+
         // Before anything changes: a refused call leaves the statement as it was.
         $bound = $this->asCStrings($parameters);
 
@@ -93,16 +97,12 @@ final class PreparedStatement
      * that is refused here, for both connectors. A Stringable is converted here too, so that
      * the string which was checked is the one which is bound.
      *
-     * The result is a new array: a value of $parameters can be a reference to a variable of
-     * the caller, so writing into $parameters would change that variable.
-     *
      * @param array<array-key, mixed> $parameters
      *
      * @return array<array-key, mixed>
      */
     private function asCStrings(array $parameters): array
     {
-        $bound = [];
         foreach ($parameters as $name => $value) {
             if (str_contains((string) $name, "\0")) {
                 throw new InvalidArgumentException(
@@ -112,7 +112,7 @@ final class PreparedStatement
 
             // A date that is also Stringable is bound as a date, not as its string.
             if ($value instanceof \Stringable && !$value instanceof \DateTimeInterface) {
-                $value = (string) $value;
+                $parameters[$name] = $value = (string) $value;
             }
 
             if (\is_string($value) && str_contains($value, "\0")) {
@@ -121,11 +121,9 @@ final class PreparedStatement
                     $name,
                 ));
             }
-
-            $bound[$name] = $value;
         }
 
-        return $bound;
+        return $parameters;
     }
 
     public function isClosed(): bool

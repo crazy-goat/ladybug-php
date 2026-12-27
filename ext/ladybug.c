@@ -518,10 +518,6 @@ static int ladybug_bind_parameter(zval *connection, zval *statement, zend_string
     lbug_prepared_statement *stmt = &LADYBUG_STATEMENT_P(statement)->node->native.stmt;
     lbug_state state;
 
-    /* An element of the parameter array can be a reference, for example after a
-     * foreach by reference. It is only read here. */
-    ZVAL_DEREF(value);
-
     switch (Z_TYPE_P(value)) {
         case IS_NULL: {
             /* There is no bind_null; build a NULL value and bind that. Note that
@@ -920,8 +916,19 @@ ZEND_FUNCTION(ladybug_execute)
             zend_string *name =
                 key != NULL ? zend_string_copy(key) : zend_long_to_str((zend_long) index);
 
-            bind_failed = ladybug_bind_parameter(connection, statement, name, value) != SUCCESS;
+            /* A value can be a reference, for example after a foreach by reference. format()
+             * may change that variable, so the value is held here while it is bound. */
+            zval held;
+
+            ZVAL_COPY_DEREF(&held, value);
+            bind_failed = ladybug_bind_parameter(connection, statement, name, &held) != SUCCESS;
             zend_string_release(name);
+            zval_ptr_dtor(&held);
+            /* That may have run a destructor, which may throw or close a handle. */
+            if (!bind_failed) {
+                bind_failed = EG(exception) || ladybug_statement_of(statement) == NULL ||
+                              ladybug_connection_of(connection) == NULL;
+            }
             if (bind_failed) {
                 break;
             }

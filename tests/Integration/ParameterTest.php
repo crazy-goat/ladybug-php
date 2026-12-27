@@ -105,6 +105,38 @@ final class ParameterTest extends IntegrationTestCase
         self::assertSame($value, $variable);
     }
 
+    public function testTheResultReportsTheValuesWhichWereSent(): void
+    {
+        $value = 'sent';
+        $result = $this->connection->query('RETURN $v AS v', ['v' => &$value]);
+        $value = 'changed later';
+
+        self::assertSame(['v' => 'sent'], $result->parameters);
+        self::assertSame('changed later', $value);
+    }
+
+    /** One failure is found by the connector at execution, the other while the value is bound. */
+    #[DataProvider('failingQueries')]
+    public function testAnExceptionReportsTheValuesWhichWereSent(string $cypher, mixed $sent): void
+    {
+        $value = $sent;
+        try {
+            $this->connection->query($cypher, ['v' => &$value]);
+            self::fail('The query ran.');
+        } catch (QueryException $e) {
+            $value = 'changed later';
+
+            self::assertSame(['v' => $sent], $e->parameters);
+        }
+    }
+
+    /** @return iterable<string, array{string, mixed}> */
+    public static function failingQueries(): iterable
+    {
+        yield 'execution' => ['RETURN CAST($v AS INT64)', 'sent'];
+        yield 'binding' => ['RETURN $v AS v', [1, 2]];
+    }
+
     /** @return iterable<string, array{mixed, string}> */
     public static function unsupportedReferenceProvider(): iterable
     {

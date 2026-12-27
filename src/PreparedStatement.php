@@ -100,6 +100,8 @@ final class PreparedStatement
     }
 
     /**
+     * Turns the values into what the connector binds. A date is converted to UTC.
+     *
      * liblbug takes names and strings as C strings and would cut them at the first NUL, so
      * that is refused here, for both connectors. A Stringable is converted here too, so that
      * the string which was checked is the one which is bound.
@@ -118,7 +120,9 @@ final class PreparedStatement
             }
 
             // A date that is also Stringable is bound as a date, not as its string.
-            if ($value instanceof \Stringable && !$value instanceof \DateTimeInterface) {
+            if ($value instanceof \DateTimeInterface) {
+                $parameters[$name] = Utc::of($value);
+            } elseif ($value instanceof \Stringable) {
                 $parameters[$name] = $value = (string) $value;
             }
 

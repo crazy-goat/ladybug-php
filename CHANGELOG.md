@@ -13,6 +13,14 @@ requirement the package refuses to run without — see
 
 ### Changed
 
+- **Breaking:** a `DateTimeInterface` parameter and a `DateTimeInterface` value in `copyInto()`
+  are converted to UTC before they are written. Before, the zone was dropped and the local time
+  was stored as UTC. A `DATE` column in `copyInto()` keeps the calendar day of the zone of the
+  value. The FROM and TO keys are converted also when the key is a `DATE`: a midnight date of
+  another zone, which worked as such a key before, is now refused or selects another day. Pass
+  midnight in UTC. A `format()` method of a date subclass is no longer called. Values in UTC are stored as
+  before. Data that older versions stored from other zones does not change: rewrite it once, as
+  "Time zones" in the README shows. (#69)
 - A query error inside `transaction()` now fails the whole transaction, also when the callback
   catches it. Later queries and statement executions on that connection throw a `QueryException`,
   and `transaction()` rolls back and throws, with the query error as the previous exception.

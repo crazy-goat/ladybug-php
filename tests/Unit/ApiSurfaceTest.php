@@ -38,6 +38,7 @@ use Ladybug\Type\InternalId;
 use Ladybug\Type\Node;
 use Ladybug\Type\Path;
 use Ladybug\Type\Rel;
+use Ladybug\Utc;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\TestCase;
 
@@ -107,6 +108,7 @@ final class ApiSurfaceTest extends TestCase
         ValueReader::class,
         OpenFailure::class,
         TransactionState::class,
+        Utc::class,
     ];
 
     /**

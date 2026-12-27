@@ -35,6 +35,9 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- `tools/verify-static-so.sh`, which gates the release binaries, now fails when `INSTALL`,
+  `LOAD` or the JSON round-trip fails. It used to report "no verdict" for every failure that was
+  not a signal. Only an unreachable extension server is still no verdict. (#8)
 - A `QueryException` from a failed prepared-statement execution (and so from `Connection::query()`
   with parameters) or from a later statement of `queryMultiple()` now carries the Cypher text, on both connectors. It was `null`. (#134)
 - `tools/fetch-liblbug.sh` verifies the archive against a pinned SHA-256 before unpacking it, and

@@ -115,12 +115,24 @@ php -m | grep -q '^intl$' \
 # INSTALL is reached through the library when there is one, and the artefact is only checked
 # for loadability when this runs against a bare .so outside a checkout.
 if [ -f vendor/autoload.php ]; then
-    cat > /tmp/verify-install.php <<'PHP'
+    # Fed on stdin. Only INSTALL may end without a verdict, and only when no HTTP response came
+    # back: any other failure, and every failure of LOAD, is what this check is here to catch.
+    php -d extension="$(cd "$(dirname "$SO")" && pwd)/$(basename "$SO")" <<'PHP'
 <?php
 require getcwd() . '/vendor/autoload.php';
 $c = Ladybug\Database::inMemory(new Ladybug\Config(connector: 'ext'))->connect();
 foreach (['json', 'fts', 'vector'] as $extension) {
-    $c->run("INSTALL {$extension}");
+    try {
+        $c->run("INSTALL {$extension}");
+    } catch (Ladybug\Exception\QueryException $e) {
+        // liblbug's wording for a transport failure; an HTTP status is an answer, not this.
+        $offline = '/Failed to download extension: .*\(ERROR: (Could not establish connection|Connection timed out)\)/';
+        if (preg_match($offline, $e->getMessage()) !== 1) {
+            throw $e;
+        }
+        echo $e->getMessage(), "\n";
+        exit(75);
+    }
     $c->run("LOAD {$extension}");
 }
 // Not just loaded: a value has to come back through the type this extension adds.
@@ -128,7 +140,6 @@ $c->run('CREATE NODE TABLE Doc(id INT64, payload JSON, PRIMARY KEY(id))');
 $c->run('CREATE (:Doc {id: 1, payload: to_json({a: 1})})');
 exit($c->query('MATCH (d:Doc) RETURN d.payload')->fetchOne() === '{"a":1}' ? 0 : 1);
 PHP
-    php -d extension="$(cd "$(dirname "$SO")" && pwd)/$(basename "$SO")" /tmp/verify-install.php
     status=$?
     # A signalled process reports 128+n with n at most 64. PHP's own fatal error is 255, and an
     # uncaught exception has to stay distinguishable from a segfault — the two mean opposite
@@ -137,9 +148,11 @@ PHP
         pass "INSTALL and LOAD run for json, fts and vector, and a JSON value round-trips"
     elif [ "$status" -gt 128 ] && [ "$status" -le 192 ]; then
         fail "died on signal $((status - 128)) — the INSTALL crash is not avoided"
-    else
+    elif [ "$status" -eq 75 ]; then
         # Offline containers cannot download an extension at all; that is not a linkage fault.
-        printf '  note  exited %d without a signal (offline, or an error above), no verdict\n' "$status"
+        printf '  note  could not reach the extension server, no verdict on INSTALL and LOAD\n'
+    else
+        fail "INSTALL, LOAD or the JSON round-trip failed (exit $status, see above)"
     fi
 else
     # shellcheck disable=SC2015 # pass never fails, so fail only runs when grep does

@@ -16,10 +16,10 @@ use Ladybug\Exception\TypeException;
  *
  * Verified against liblbug 0.24.1:
  * - an empty unquoted field is NULL, so `null` writes as nothing at all
- * - quotes are doubled, RFC 4180 style, and text is always quoted: an unquoted tab-only field
- *   is read as NULL
+ * - quotes are doubled, RFC 4180 style, and text is always quoted, so no value can be taken for
+ *   NULL or lose characters
  * - without a pinned dialect the reader guesses one from the file, see {@see DIALECT}
- * - a NUL byte cannot be carried, quoted or not
+ * - a NUL byte cannot be carried: liblbug's C API cuts a string at the first NUL on the way back
  * - a newline inside a quoted field needs `PARALLEL=FALSE` on the copy, which is why
  *   {@see needsSerialRead()} exists — paying for it unconditionally would halve throughput
  *
@@ -156,10 +156,10 @@ final class CsvSpool
             );
         }
 
-        // liblbug cuts the value at the NUL or fails with "unterminated quotes".
+        // liblbug's C API returns strings NUL-terminated, so the value would come back cut.
         if (str_contains($value, "\0")) {
             throw new TypeException(
-                "Cannot copy a string with a NUL byte: liblbug's CSV reader cannot read it back unchanged.",
+                'Cannot copy a string with a NUL byte: liblbug cannot read it back unchanged.',
             );
         }
 

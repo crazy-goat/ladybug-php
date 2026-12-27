@@ -231,7 +231,7 @@ remain:
 
 - **An empty string is refused.** `copyInto()` throws instead of copying `''`. Pass `null` if
   that is what you mean, or insert that row with `CREATE`.
-- **A string with a NUL byte is refused.** liblbug cuts it at the NUL or fails on the file.
+- **A string with a NUL byte is refused.** liblbug cuts a string at the NUL when it returns it.
 - **Only scalars, `null` and `DateTimeInterface`.** Lists, structs and maps have no CSV
   spelling; use `CREATE` with parameters for those.
 

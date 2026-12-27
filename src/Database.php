@@ -8,6 +8,7 @@ use Ladybug\Connector\Connector;
 use Ladybug\Connector\ConnectorFactory;
 use Ladybug\Connector\Handle;
 use Ladybug\Exception\DatabaseException;
+use Ladybug\Exception\InvalidArgumentException;
 
 /**
  * An open LadybugDB database. Create one per data directory and share it; connections are
@@ -31,11 +32,19 @@ final class Database
     /** @var list<\WeakReference<Connection>> */
     private array $connections = [];
 
+    /**
+     * @throws InvalidArgumentException on a path with a NUL byte
+     */
     public function __construct(
         public readonly string $path,
         public readonly Config $config = new Config(),
         ?Connector $connector = null,
     ) {
+        // liblbug takes a C string, so it would open the path that ends at the NUL.
+        if (str_contains($path, "\0")) {
+            throw new InvalidArgumentException('Cannot open a database path with a NUL byte: liblbug would cut it there.');
+        }
+
         $this->connector = $connector ?? ConnectorFactory::create($config);
         $this->handle = $this->connector->openDatabase($path, $config);
     }

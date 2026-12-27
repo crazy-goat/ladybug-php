@@ -57,6 +57,8 @@ final class Connection
         $this->assertOpen();
 
         if ($parameters === []) {
+            $this->assertNoNulByte($cypher);
+
             return new QueryResult($this->connector, $this->connector->query($this->handle, $cypher), $cypher, owner: $this);
         }
 
@@ -87,6 +89,7 @@ final class Connection
     public function queryMultiple(string $cypher): array
     {
         $this->assertOpen();
+        $this->assertNoNulByte($cypher);
 
         $first = new QueryResult($this->connector, $this->connector->query($this->handle, $cypher), $cypher, owner: $this);
         $results = [$first];
@@ -102,6 +105,7 @@ final class Connection
     public function prepare(string $cypher): PreparedStatement
     {
         $this->assertOpen();
+        $this->assertNoNulByte($cypher);
 
         if (isset($this->statementCache[$cypher])) {
             $statement = $this->statementCache[$cypher];
@@ -554,6 +558,16 @@ final class Connection
     {
         if ($value < 0) {
             throw new ConnectorException("The {$setting} cannot be negative, got {$value}.");
+        }
+    }
+
+    /** liblbug takes the text as a C string, so it would run only what is before the NUL. */
+    private function assertNoNulByte(string $cypher): void
+    {
+        if (str_contains($cypher, "\0")) {
+            throw new InvalidArgumentException(
+                'Cannot run a query text with a NUL byte: liblbug would cut it there.',
+            );
         }
     }
 

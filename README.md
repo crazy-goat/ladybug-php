@@ -206,6 +206,10 @@ Every `Config` field defaults to `null`, meaning "leave liblbug's own default al
 only what you set is overwritten. A negative size or thread count throws an
 `InvalidArgumentException`.
 
+**A database file is trusted input.** liblbug reads the file, and the sizes stored in it drive
+how much memory a query uses. A damaged or hostile file can use all the memory of the process.
+Do not open a database file from a source that you do not trust.
+
 ### Connection
 
 ```php
@@ -229,6 +233,17 @@ The cache never hands out a dead statement. A statement you `close()` is prepare
 next `prepare()` or `query()` with the same text. When the 65th statement pushes the oldest out
 of the cache, that one is not closed: whoever still holds it (or a result from it) can keep
 using it, and it is freed when nothing refers to it any more, or when the connection closes.
+
+### NUL bytes
+
+liblbug takes text as a C string, which ends at the first NUL byte. So both connectors refuse a
+NUL byte before liblbug sees it:
+
+- in a bound string or `Stringable` value: `TypeException`;
+- in query text, a parameter name or a database path: `InvalidArgumentException`.
+
+The same limit applies to reading. liblbug can store a string with a NUL byte (for example one
+that a query builds), but both connectors return it cut at the NUL, without an error.
 
 ### Bulk loading
 

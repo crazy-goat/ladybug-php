@@ -25,7 +25,8 @@ final class ReadmeQueryResultTest extends TestCase
         $class = new \ReflectionClass(QueryResult::class);
 
         foreach ($class->getMethods(\ReflectionMethod::IS_PUBLIC) as $method) {
-            if (\in_array($method->name, ['__construct', '__destruct'], true)) {
+            if (\in_array($method->name, ['__construct', '__destruct'], true)
+                || str_contains((string) $method->getDocComment(), '@internal')) {
                 continue;
             }
 

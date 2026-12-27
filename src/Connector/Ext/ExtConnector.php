@@ -366,7 +366,7 @@ final class ExtConnector implements Connector
         try {
             return $operation();
         } catch (QueryError $e) {
-            throw new QueryException($e->getMessage(), $cypher, $parameters);
+            throw new QueryException($e->getMessage(), $cypher, $parameters, $e);
         } catch (DatabaseError $e) {
             // For a failed open, the extension's message is only liblbug's reason.
             $message = $openPath !== null

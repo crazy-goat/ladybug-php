@@ -13,6 +13,14 @@ requirement the package refuses to run without — see
 
 ### Changed
 
+- A query error inside `transaction()` now fails the whole transaction, also when the callback
+  catches it. Later queries and statement executions on that connection throw a `QueryException`,
+  and `transaction()` rolls back and throws, with the query error as the previous exception.
+  Before, liblbug could already have rolled back, so later writes were committed one by one and
+  a part of the work stayed in the database. This includes a parameter that the library refuses
+  with a `QueryException`, such as an array: before, a caught one still committed. Inside `transaction()`, `query()` and `run()` now
+  also throw the error of a later statement of a `;` chain. A manual `BEGIN TRANSACTION` is not
+  covered. (#224)
 - **Breaking:** on Linux and other systems except macOS, `--enable-ladybug-static` now stops
   `./configure` with an error when the linker refuses `ext/ladybug.map`. Before, it built an
   extension that re-exported the C++ runtime and could crash PHP. (#74)

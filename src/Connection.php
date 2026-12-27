@@ -10,6 +10,7 @@ use Ladybug\Connector\Handle;
 use Ladybug\Exception\ConnectionException;
 use Ladybug\Exception\ConnectorException;
 use Ladybug\Exception\InvalidArgumentException;
+use Ladybug\Exception\QueryException;
 use Ladybug\Exception\TypeException;
 
 /**
@@ -37,6 +38,8 @@ final class Connection
 
     private bool $closed = false;
 
+    private readonly TransactionState $transaction;
+
     /** @internal use Database::connect() */
     public function __construct(
         private readonly Connector $connector,
@@ -44,6 +47,7 @@ final class Connection
         private readonly Database $database,
     ) {
         $this->statements = new \WeakMap();
+        $this->transaction = new TransactionState();
     }
 
     /**
@@ -56,10 +60,19 @@ final class Connection
     {
         $this->assertOpen();
 
+        $this->transaction->assertUsable($cypher, $parameters);
+
         if ($parameters === []) {
             $this->assertNoNulByte($cypher);
+            $result = $this->directQuery($cypher);
 
-            return new QueryResult($this->connector, $this->connector->query($this->handle, $cypher), $cypher, owner: $this);
+            // liblbug reports a failed later statement only when its result set is asked
+            // for, and it has rolled the transaction back by then.
+            if ($this->transaction->isActive()) {
+                $this->transaction->watch($result->readAhead(...));
+            }
+
+            return $result;
         }
 
         return $this->prepare($cypher)->execute($parameters);
@@ -89,12 +102,13 @@ final class Connection
     public function queryMultiple(string $cypher): array
     {
         $this->assertOpen();
+        $this->transaction->assertUsable($cypher);
         $this->assertNoNulByte($cypher);
 
-        $first = new QueryResult($this->connector, $this->connector->query($this->handle, $cypher), $cypher, owner: $this);
+        $first = $this->directQuery($cypher);
         $results = [$first];
         $current = $first;
-        while (($next = $current->nextResultSet()) instanceof QueryResult) {
+        while (($next = $this->transaction->watch($current->nextResultSet(...))) instanceof QueryResult) {
             $results[] = $next;
             $current = $next;
         }
@@ -128,10 +142,11 @@ final class Connection
 
         $statement = new PreparedStatement(
             $this->connector,
-            $this->connector->prepare($this->handle, $cypher),
+            $this->transaction->watch(fn(): Handle => $this->connector->prepare($this->handle, $cypher)),
             $this->handle,
             $cypher,
             $this,
+            $this->transaction,
         );
         $this->statements[$statement] = true;
 
@@ -142,30 +157,63 @@ final class Connection
      * Runs $work inside an explicit transaction, committing on return and rolling back if
      * anything is thrown.
      *
+     * A query error inside $work fails the whole transaction, also when $work catches it:
+     * every later query on this connection is refused, and this method rolls back and
+     * throws. A manual BEGIN has no such protection.
+     *
      * @template T
      * @param callable(self): T $work
      * @return T
+     *
+     * @throws QueryException if the transaction failed and $work returned normally; the
+     *                        query error is its previous exception
      */
     public function transaction(callable $work, bool $readOnly = false): mixed
     {
         $this->assertOpen();
         $this->run($readOnly ? 'BEGIN TRANSACTION READ ONLY' : 'BEGIN TRANSACTION');
 
+        $this->transaction->begin();
+
+        // finally, not catch: a Fiber that is destroyed while $work is suspended runs only
+        // finally blocks. rollBack() throws nothing, so it hides no exception.
+        $returned = false;
         try {
             $outcome = $work($this);
-        } catch (\Throwable $e) {
-            try {
-                $this->run('ROLLBACK');
-            } catch (\Throwable) {
-                // The original failure is what the caller needs to see.
+            $returned = true;
+        } finally {
+            $failure = $this->transaction->end();
+            if (!$returned) {
+                $this->rollBack();
             }
+        }
 
-            throw $e;
+        if ($failure instanceof QueryException) {
+            $this->rollBack();
+
+            throw $this->transaction->refusal($failure);
         }
 
         $this->run('COMMIT');
 
         return $outcome;
+    }
+
+    private function rollBack(): void
+    {
+        try {
+            $this->run('ROLLBACK');
+        } catch (\Throwable) {
+            // The failure that led here is what the caller needs to see. liblbug refuses
+            // the ROLLBACK when it has already rolled back.
+        }
+    }
+
+    private function directQuery(string $cypher): QueryResult
+    {
+        $handle = $this->transaction->watch(fn(): Handle => $this->connector->query($this->handle, $cypher));
+
+        return new QueryResult($this->connector, $handle, $cypher, owner: $this);
     }
 
     /**

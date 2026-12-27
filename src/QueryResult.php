@@ -37,16 +37,15 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
     private bool $consumed = false;
 
     /**
-     * The successor in a multi-statement chain, if any. Held so that close() on this
-     * result can be deferred while the successor still needs its C-side backing store.
+     * The first result of a multi-statement chain, null on that result itself. Its C-side
+     * result owns those of all the others, so it is released last. Every successor points
+     * straight at it: links to the direct predecessor would make PHP destroy a long chain
+     * recursively and overflow the C stack.
      */
-    private ?self $successor = null;
+    private ?self $head = null;
 
-    /**
-     * The predecessor in a multi-statement chain, if any. When this result is closed,
-     * the predecessor's deferred close is triggered as well.
-     */
-    private ?self $predecessor = null;
+    /** On the head of a chain: how many of its successors are not released yet. */
+    private int $unreleasedSuccessors = 0;
 
     /** @internal produced by Connection and PreparedStatement */
     public function __construct(
@@ -272,8 +271,8 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
         }
 
         $successor = new self($this->connector, $next, $this->cypher, owner: $this->owner);
-        $successor->predecessor = $this;
-        $this->successor = $successor;
+        $successor->head = $this->head ?? $this;
+        ++$successor->head->unreleasedSuccessors;
 
         return $successor;
     }
@@ -305,19 +304,21 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
 
         $this->closed = true;
 
-        /* In a multi-statement chain the C-side result owned by this handle is also the
-         * backing store for its successor. Defer the actual close until the successor is
-         * closed too, so freeing this result cannot free the successor out from under
-         * the caller. */
-        if ($this->successor instanceof \Ladybug\QueryResult && !$this->successor->closed) {
-            return;
+        /* Freeing the C-side result of a chain's head frees all the others with it, so its
+         * release waits for them; the last one to be released triggers it. */
+        if ($this->unreleasedSuccessors === 0) {
+            $this->release();
         }
+    }
 
+    /** Called exactly once: by close(), or by the last successor if close() had to wait. */
+    private function release(): void
+    {
         $this->connector->closeResult($this->handle);
 
-        /* If the predecessor deferred its close because of us, it can now be closed. */
-        if ($this->predecessor instanceof \Ladybug\QueryResult && $this->predecessor->closed) {
-            $this->predecessor->close();
+        $head = $this->head;
+        if ($head instanceof self && --$head->unreleasedSuccessors === 0 && $head->closed) {
+            $head->release();
         }
     }
 

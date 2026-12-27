@@ -26,6 +26,12 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- The FFI connector no longer leaks native memory when a result or a prepared statement is
+  closed after its connection or database: it now frees the liblbug object, as the extension
+  does. (#27)
+- The results of a `queryMultiple()` or `nextResultSet()` chain are now all released, in any
+  close order and also when they are only dropped. Before, the FFI connector leaked the whole
+  chain unless it was closed from the last result to the first. (#27)
 - `Connection::copyInto()` no longer changes or drops string values without an error. A tab-only
   string, a byte order mark or two single quotes could be stored as something else, and a `|`, `;`
   or tab could be taken for the delimiter, which split the value or lost the row. Text is now
@@ -53,6 +59,9 @@ requirement the package refuses to run without — see
   landed with `NULL` on both connectors. Text now reaches the copy file through a single encoder,
   whatever the caller passed, so the guard has no way around it. Non-empty `Stringable`s are
   written exactly as before. Closes #28.
+- The README and CONTRIBUTING now agree that `AsyncConnection`, user-defined functions and
+  Windows are out of scope, and CONTRIBUTING no longer says that liblbug exposes the first two.
+  (#36)
 
 ## [0.6.0] - 2026-12-27
 

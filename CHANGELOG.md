@@ -37,6 +37,9 @@ requirement the package refuses to run without — see
 
 - Using a result or statement handle after its connection was closed throws `ConnectionException`
   on both connectors. The FFI connector threw `ConnectorException`. (#2)
+- `bin/lint.sh` works with Rector 2.9 again, which removed `SetList::EARLY_RETURN`; the
+  development requirement is now `rector/rector: ^2.9.5`. The early-return rules still in Rector
+  run as part of `SetList::CODE_QUALITY`. (#143)
 - A `QueryException` from a failed prepared-statement execution (and so from `Connection::query()`
   with parameters) or from a later statement of `queryMultiple()` now carries the Cypher text, on both connectors. It was `null`. (#134)
 - `tools/fetch-liblbug.sh` verifies the archive against a pinned SHA-256 before unpacking it, and

@@ -387,13 +387,15 @@ final readonly class FfiConnector implements Connector
         }
 
         try {
-            $columns = (int) $this->ffi->lbug_query_result_get_num_columns($address);
+            // liblbug builds the tuple's values from the column types, so they cannot differ
+            // from row to row and need to be asked for only once.
+            $types = $handle->columnTypes ??= $this->columnTypes($handle);
             $row = [];
-            for ($i = 0; $i < $columns; ++$i) {
+            foreach ($types as $i => $type) {
                 $value = $this->alloc('lbug_value');
                 $this->ffi->lbug_flat_tuple_get_value(\FFI::addr($tuple), $i, \FFI::addr($value));
                 try {
-                    $row[] = $this->reader->read($value);
+                    $row[] = $this->reader->read($value, $type);
                 } finally {
                     $this->ffi->lbug_value_destroy(\FFI::addr($value));
                 }

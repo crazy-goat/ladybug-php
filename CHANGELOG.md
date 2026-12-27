@@ -26,6 +26,8 @@ requirement the package refuses to run without — see
 
 ### Changed
 
+- The FFI connector reads each column's type once per result, and a list's element type once per
+  list, instead of asking liblbug again for every value. Returned values are unchanged. (#14)
 - CI: the `lint` job installs pinned tools and runs only `bin/lint.sh`; heavy jobs run only for
   code changes; an aggregate `ci-ok` check is the one to require. CI no longer runs on tag
   pushes.

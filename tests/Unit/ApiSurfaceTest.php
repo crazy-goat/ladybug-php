@@ -33,6 +33,7 @@ use Ladybug\Exception\TypeException;
 use Ladybug\PreparedStatement;
 use Ladybug\QueryResult;
 use Ladybug\TransactionState;
+use Ladybug\Utc;
 use Ladybug\Type\DataType;
 use Ladybug\Type\InternalId;
 use Ladybug\Type\Node;
@@ -107,6 +108,7 @@ final class ApiSurfaceTest extends TestCase
         ValueReader::class,
         OpenFailure::class,
         TransactionState::class,
+        Utc::class,
     ];
 
     /**

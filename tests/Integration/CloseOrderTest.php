@@ -242,12 +242,12 @@ final class CloseOrderTest extends IntegrationTestCase
         yield 'parameter conversion closes the database' => [
             <<<'PHP'
                 $statement = $connection->prepare('RETURN $a');
-                $date = new class ('2000-01-01') extends DateTimeImmutable {
+                $value = new class implements Stringable {
                     public static ?Ladybug\Database $database = null;
-                    public function format(string $format): string { self::$database->close(); return parent::format($format); }
+                    public function __toString(): string { self::$database->close(); return 'text'; }
                 };
-                $date::$database = $database;
-                refused(fn() => $statement->execute(['a' => $date]));
+                $value::$database = $database;
+                refused(fn() => $statement->execute(['a' => $value]));
                 PHP,
             "Ladybug\\Exception\\ConnectorException: This statement handle is already closed.\n",
         ];

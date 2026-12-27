@@ -35,6 +35,9 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- `make mirror-ext PUSH=vX.Y.Z` refuses to publish when the working tree has untracked files,
+  not only modified or staged ones, and lists what is in the way. Only the `.phpt` files of
+  `ext/tests/` go into the mirror, so ignored test output is no longer published. (#6)
 - Using a result or statement handle after its connection was closed throws `ConnectionException`
   on both connectors. The FFI connector threw `ConnectorException`. (#2)
 - `bin/lint.sh` works with Rector 2.9 again, which removed `SetList::EARLY_RETURN`; the

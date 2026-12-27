@@ -279,21 +279,32 @@ final class BulkCopyTest extends IntegrationTestCase
     public function testNoTemporaryFilesAreLeftBehind(): void
     {
         $this->createPeople();
-        $before = $this->copyFilesInTemp();
+        // Other processes spool into the same temporary directory, so counting the files there
+        // fails at random. Only a file that holds this test's marker is a file of this test.
+        $marker = bin2hex(random_bytes(8));
 
-        $this->connection->copyInto('Bulk', [['name' => 'Ada', 'age' => 36]]);
+        $this->connection->copyInto('Bulk', [['name' => "good {$marker}", 'age' => 36]]);
         try {
-            $this->connection->copyInto('Bulk', [['name' => 'Bad', 'age' => new \stdClass()]]);
+            $this->connection->copyInto('Bulk', [
+                ['name' => "first {$marker}", 'age' => 36],
+                ['name' => 'Bad', 'age' => new \stdClass()],
+            ]);
+            self::fail('Expected a TypeException.');
         } catch (TypeException) {
             // The failing path has to clean up too.
         }
 
-        self::assertSame($before, $this->copyFilesInTemp());
+        self::assertSame([], $this->copyFilesContaining($marker));
     }
 
-    private function copyFilesInTemp(): int
+    /** @return list<string> */
+    private function copyFilesContaining(string $marker): array
     {
-        return \count(glob(sys_get_temp_dir() . '/ladybug-copy-*') ?: []);
+        return array_values(array_filter(
+            glob(sys_get_temp_dir() . '/ladybug-copy-*') ?: [],
+            // Silenced: another process may delete its file between glob() and the read.
+            static fn(string $file): bool => str_contains((string) @file_get_contents($file), $marker),
+        ));
     }
 
     private function stringableReturning(string $text): \Stringable

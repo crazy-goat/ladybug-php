@@ -2,8 +2,8 @@
  * Linker version script for the statically linked build (see config.m4).
  *
  * A static link pulls liblbug's object files into our .so, and the linker re-exports every
- * global symbol it takes — 2712 of them, including 130 STB_GNU_UNIQUE locale facet ids from
- * libstdc++'s template instantiations. glibc binds unique symbols process-wide and ignores
+ * global symbol it takes, including STB_GNU_UNIQUE locale facet ids from libstdc++'s template
+ * instantiations (counts below). glibc binds unique symbols process-wide and ignores
  * RTLD_DEEPBIND, so re-exporting those would make this extension the first half of exactly
  * the crash it was built to avoid: the next library to load would bind its locale registry
  * to our copy instead of the system libstdc++'s. tools/repro-install-crash-dlopen.c has the

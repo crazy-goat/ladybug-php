@@ -61,18 +61,19 @@ final class ConnectorFactory
             return self::createSpecific($requested, $config);
         }
 
-        foreach (self::availableIds() as $id) {
+        $failures = '';
+        foreach (self::candidateIds($config) as $id) {
             try {
                 return self::instantiate($id, $config);
-            } catch (ConnectorException) {
-                // isAvailable() said yes but construction failed (e.g. a library that is
-                // present but unloadable). Fall through to the next candidate.
-                continue;
+            } catch (ConnectorException $e) {
+                // A candidate can still fail to construct (e.g. a library that is present
+                // but unloadable, or a wrong libraryPath). Fall through to the next one.
+                $failures .= "\n{$id}: {$e->getMessage()}";
             }
         }
 
         throw new ConnectorException(
-            "No LadybugDB connector is available.\n" . self::diagnosticsText(),
+            "No LadybugDB connector is available.\n" . self::diagnosticsText() . $failures,
         );
     }
 
@@ -88,7 +89,7 @@ final class ConnectorFactory
 
         try {
             $class = self::$registry[$id];
-            if (!$class::isAvailable()) {
+            if (!self::bringsOwnLibrary($id, $config) && !$class::isAvailable()) {
                 throw new ConnectorException(self::diagnostics()[$id]['detail']);
             }
 
@@ -112,19 +113,43 @@ final class ConnectorFactory
         return self::$instances[$id] ??= new (self::$registry[$id])();
     }
 
+    /**
+     * isAvailable() only knows the default search, so a Config::$libraryPath makes FFI a
+     * candidate on its own; the constructor then reports whether the path works.
+     */
+    private static function bringsOwnLibrary(string $id, ?Config $config): bool
+    {
+        return $id === 'ffi'
+            && ($config->libraryPath ?? '') !== ''
+            && FfiConnector::ffiIsUsable();
+    }
+
     /** @return list<string> available backends, best first */
     public static function availableIds(): array
     {
-        $available = [];
+        return iterator_to_array(self::candidateIds(null), false);
+    }
+
+    /**
+     * Lazy, best first: the FFI availability check can load liblbug, which must not happen
+     * in a process where a better backend (with its own copy of liblbug) wins.
+     *
+     * @return \Generator<int, string>
+     */
+    private static function candidateIds(?Config $config): \Generator
+    {
+        $priorities = [];
         foreach (self::$registry as $id => $class) {
-            if ($class::isAvailable()) {
-                $available[$id] = $class::priority();
-            }
+            $priorities[$id] = $class::priority();
         }
 
-        arsort($available);
+        arsort($priorities);
 
-        return array_keys($available);
+        foreach (array_keys($priorities) as $id) {
+            if (self::bringsOwnLibrary($id, $config) || self::$registry[$id]::isAvailable()) {
+                yield $id;
+            }
+        }
     }
 
     /**

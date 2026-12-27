@@ -155,8 +155,10 @@ curl -sL -o liblbug.tar.gz https://github.com/LadybugDB/ladybug/releases/downloa
 mkdir -p lib && tar xzf liblbug.tar.gz -C lib
 ```
 
-Search order: `Config::$libraryPath` → `LADYBUG_LIBRARY` → `lib/` in this package →
-platform library directories → bare soname (left to the dynamic loader).
+`Config::$libraryPath`, or else `LADYBUG_LIBRARY`, names the one library to load: if it
+does not work, the connector fails and tries nothing else. Without either, the search order
+is `lib/` in this package → platform library directories → bare soname (if the dynamic
+loader can open it).
 
 ## API
 
@@ -178,7 +180,8 @@ $database->close();                        // optional; the destructor also rele
 ```
 
 Every `Config` field defaults to `null`, meaning "leave liblbug's own default alone" —
-only what you set is overwritten.
+only what you set is overwritten. A negative size or thread count throws an
+`InvalidArgumentException`.
 
 ### Connection
 
@@ -191,6 +194,8 @@ $connection->transaction(fn () => …);      // commit on return, rollback on th
 $connection->setMaxThreads(4)->setQueryTimeout(30_000);
 $connection->interrupt();
 ```
+
+A negative value for `setMaxThreads()` or `setQueryTimeout()` throws a `ConnectorException`.
 
 `query()` without parameters uses liblbug's direct path; with parameters it prepares and
 caches the statement, so a loop over bound values re-plans nothing. Each execution sees only
@@ -221,11 +226,13 @@ Rows may be associative (the first row's keys name the columns) or lists (the ta
 order; for a REL table, the FROM and TO primary keys first). An `iterable` is enough — a
 generator never has to be materialised.
 
-Two limits come from liblbug's CSV reader rather than from choice:
+Strings are read back as you passed them, including whitespace, tabs and quotes. Three limits
+remain:
 
 - **An empty string is refused.** liblbug reads an empty field as `NULL` and offers no
   sentinel to separate the two, so copying `''` would silently store `NULL`. `copyInto()`
   throws instead; pass `null` if that is what you mean, or insert that row with `CREATE`.
+- **A string with a NUL byte is refused.** liblbug cuts it at the NUL or fails on the file.
 - **Only scalars, `null` and `DateTimeInterface`.** Lists, structs and maps have no CSV
   spelling; use `CREATE` with parameters for those.
 
@@ -562,8 +569,10 @@ liblbug moved off the machine entirely.
 Not done yet:
 
 - Arrow and bulk-copy ingestion (`lbug_connection_create_arrow_table` and friends)
-- user-defined functions (`create_function` in the Python client) and `AsyncConnection`
-- Windows — see [Platforms](#platforms) for what that means exactly
+
+Out of scope, deliberately: user-defined functions (`create_function` in the Python client),
+`AsyncConnection` and Windows. [CONTRIBUTING.md](CONTRIBUTING.md#scope) gives the reasons, and
+[Platforms](#platforms) says what the Windows case means exactly.
 
 ## What counts as public API
 

@@ -30,7 +30,16 @@ final class ValueReader
     /** @var array<string, CData> one reusable out parameter per C type, see out() */
     private array $outs = [];
 
-    public function __construct(private readonly \FFI $ffi) {}
+    private readonly \DateTimeZone $utc;
+
+    /** Base of every DATE and whole-second timestamp. Never handed out: setTimestamp() returns a new instance. */
+    private readonly \DateTimeImmutable $epoch;
+
+    public function __construct(private readonly \FFI $ffi)
+    {
+        $this->utc = new \DateTimeZone('UTC');
+        $this->epoch = new \DateTimeImmutable('1970-01-01 00:00:00', $this->utc);
+    }
 
     /**
      * Every liblbug getter reports success through lbug_state, and on failure it leaves the
@@ -128,8 +137,8 @@ final class ValueReader
             DataType::RecursiveRel => $this->path($value),
             DataType::Node => $this->node($value),
             DataType::Rel => $this->rel($value),
-            // RECURSIVE_REL and anything the header gains later: keep the data reachable
-            // as a string rather than silently dropping the column.
+            // Anything the header gains later: keep the data reachable as a string rather
+            // than silently dropping the column.
             default => $this->toString($value),
         };
     }
@@ -268,8 +277,8 @@ final class ValueReader
             'Could not read a DATE value from the result.',
         );
 
-        return (new \DateTimeImmutable('1970-01-01 00:00:00', new \DateTimeZone('UTC')))
-            ->modify(\sprintf('%+d days', $out->days));
+        // days is an int32, so the product fits a PHP int; a UTC day is always 86400 seconds.
+        return $this->epoch->setTimestamp($out->days * 86_400);
     }
 
     /**
@@ -296,15 +305,20 @@ final class ValueReader
             ? intdiv($fraction, intdiv($perSecond, 1_000_000))
             : $fraction * intdiv(1_000_000, $perSecond);
 
-        $utc = new \DateTimeZone('UTC');
-        $timestamp = \DateTimeImmutable::createFromFormat('U.u', \sprintf('%d.%06d', $seconds, $micros), $utc);
+        // A whole second needs one object and no parsing. Fractions keep createFromFormat():
+        // modify() would build one object too, but it was not faster.
+        if ($micros === 0) {
+            return $this->epoch->setTimestamp($seconds);
+        }
+
+        $timestamp = \DateTimeImmutable::createFromFormat('U.u', \sprintf('%d.%06d', $seconds, $micros), $this->utc);
         if ($timestamp === false) {
             throw new TypeException(\sprintf('Could not convert the timestamp value %d to a DateTimeImmutable.', $raw));
         }
 
         // createFromFormat('U.u') yields a +00:00 offset zone; name it UTC instead so
         // callers see a stable getTimezone()->getName().
-        return $timestamp->setTimezone($utc);
+        return $timestamp->setTimezone($this->utc);
     }
 
     private function interval(CData $value): \DateInterval

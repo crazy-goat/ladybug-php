@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ladybug\Tests\Integration;
 
+use Ladybug\Connector\Ffi\FfiConnector;
 use Ladybug\Connector\Ffi\ValueReader;
 use Ladybug\Type\DataType;
 use Ladybug\Type\Node;
@@ -113,6 +114,37 @@ final class TypeMappingTest extends IntegrationTestCase
         self::assertSame('1969-07-20 20:17:40.500000', $value->format('Y-m-d H:i:s.u'));
     }
 
+    public function testFarDatesKeepTheirValueAndZone(): void
+    {
+        foreach (['0001-01-01', '1600-02-29', '9999-12-31'] as $date) {
+            $value = $this->connection->query("RETURN date('{$date}') AS v")->fetchOne();
+
+            self::assertInstanceOf(\DateTimeImmutable::class, $value);
+            self::assertSame("{$date} 00:00:00.000000", $value->format('Y-m-d H:i:s.u'));
+            self::assertSame('UTC', $value->getTimezone()->getName());
+        }
+    }
+
+    public function testWholeSecondTimestampsKeepTheirValueAndZone(): void
+    {
+        foreach (['0500-03-01 12:00:00', '1969-07-20 20:17:40', '9999-12-31 23:59:59'] as $timestamp) {
+            $value = $this->connection->query("RETURN timestamp('{$timestamp}') AS v")->fetchOne();
+
+            self::assertInstanceOf(\DateTimeImmutable::class, $value);
+            self::assertSame("{$timestamp}.000000", $value->format('Y-m-d H:i:s.u'));
+            self::assertSame('UTC', $value->getTimezone()->getName());
+        }
+    }
+
+    public function testEveryTemporalValueIsItsOwnObject(): void
+    {
+        [$first, $second] = $this->connection
+            ->query('RETURN [date("1970-01-01"), date("1970-01-01")] AS v')
+            ->fetchOne();
+
+        self::assertNotSame($first, $second);
+    }
+
     /** @return iterable<string, array{string, string}> */
     public static function timestampFlavourProvider(): iterable
     {
@@ -147,6 +179,84 @@ final class TypeMappingTest extends IntegrationTestCase
         $value = $this->connection->query('RETURN CAST("170141183460469231731687303715884105727" AS INT128) AS v')->fetchOne();
 
         self::assertSame('170141183460469231731687303715884105727', $value, 'INT128 must survive as a string');
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function int128EdgeValues(): iterable
+    {
+        foreach ([
+            'min' => '-170141183460469231731687303715884105728',
+            'max' => '170141183460469231731687303715884105727',
+            'zero' => '0',
+            'minus one' => '-1',
+            'a small negative' => '-5',
+            'int64 min' => '-9223372036854775808',
+            'below int64 min' => '-9223372036854775809',
+            'int64 max' => '9223372036854775807',
+            'above int64 max' => '9223372036854775808',
+            'uint64 max' => '18446744073709551615',
+            'two to the 64' => '18446744073709551616',
+            'minus uint64 max' => '-18446744073709551615',
+            'minus two to the 64' => '-18446744073709551616',
+            'below minus two to the 64' => '-18446744073709551617',
+            'zeros inside' => '-1000000000000000000000000000000000001',
+        ] as $name => $value) {
+            yield $name => [$value];
+        }
+    }
+
+    #[DataProvider('int128EdgeValues')]
+    public function testInt128EdgeValuesSurviveAtEveryDepth(string $expected): void
+    {
+        $cast = "CAST('{$expected}' AS INT128)";
+
+        $row = $this->connection->query(
+            "RETURN {$cast} AS v, [{$cast}] AS l, {s: {$cast}} AS s, map(['k'], [{$cast}]) AS m",
+        )->fetchAll()[0];
+
+        self::assertSame($expected, $row['v']);
+        self::assertSame([$expected], $row['l']);
+        self::assertSame(['s' => $expected], $row['s']);
+        self::assertSame(['k' => $expected], $row['m']);
+    }
+
+    #[DataProvider('int128EdgeValues')]
+    public function testInt128EdgeValuesCanBeWritten(string $expected): void
+    {
+        $this->connection->run('CREATE NODE TABLE Big(id INT64, v INT128, PRIMARY KEY(id))');
+        $this->connection->prepare('CREATE (:Big {id: 1, v: CAST($v AS INT128)})')->execute(['v' => $expected]);
+        $this->connection->copyInto('Big', [['id' => 2, 'v' => $expected]]);
+
+        $rows = $this->connection->query('MATCH (b:Big) RETURN b.v AS v ORDER BY b.id')->fetchAll();
+
+        self::assertSame([['v' => $expected], ['v' => $expected]], $rows);
+    }
+
+    /** bcmath cannot be unloaded from a running process, so a child PHP has its functions disabled. */
+    public function testFfiReadsNegativeInt128WithoutBcmath(): void
+    {
+        if (!self::connectorUnderTest() instanceof FfiConnector) {
+            self::markTestSkipped('The extension never calls PHP functions to read INT128.');
+        }
+
+        $code = \sprintf(
+            'require %s; $c = (new Ladybug\Database(":memory:", connector: new Ladybug\Connector\Ffi\FfiConnector()))->connect();'
+            . ' echo $c->query("RETURN CAST(\'-1\' AS INT128)")->fetchOne();',
+            var_export(\dirname(__DIR__, 2) . '/vendor/autoload.php', true),
+        );
+        $process = proc_open(
+            [PHP_BINARY, '-d', 'disable_functions=bcadd,bcmul', '-r', $code],
+            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+        );
+        self::assertIsResource($process);
+        $output = stream_get_contents($pipes[1]);
+        $errors = stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+
+        self::assertSame(0, proc_close($process), $output . $errors);
+        self::assertSame('-1', $output);
     }
 
     public function testNodeIsMappedToANodeObject(): void

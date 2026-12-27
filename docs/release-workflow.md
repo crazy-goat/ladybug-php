@@ -99,7 +99,33 @@ gh run watch
 gh release view vX.Y.Z
 ```
 
-## 6. Close the milestone
+## 6. Publish the extension mirror
+
+`crazy-goat/ladybug-ext` is the PIE package. The release workflow does not update it. You publish
+it from your computer. You need `gh` with write access to that repository.
+
+Do these steps after the GitHub Release exists:
+
+1. Make sure that your checkout has no uncommitted or untracked files.
+2. Switch to the tag:
+
+   ```bash
+   git fetch --tags
+   git switch --detach vX.Y.Z
+   ```
+
+3. Publish the mirror:
+
+   ```bash
+   make mirror-ext PUSH=vX.Y.Z
+   ```
+
+4. Return to the default branch with `git switch <default-branch>`.
+
+The script stops if `HEAD` is not the commit of the tag. It also stops if the tag does not agree
+with `PHP_LADYBUG_VERSION` in `ext/php_ladybug.h`.
+
+## 7. Close the milestone
 
 ```bash
 gh api -X PATCH repos/{owner}/{repo}/milestones/<number> -f state=closed
@@ -107,7 +133,7 @@ gh api -X PATCH repos/{owner}/{repo}/milestones/<number> -f state=closed
 
 Make sure the next milestone `vX.Y.(Z+1)` (or the next minor) exists.
 
-## 7. After the release
+## 8. After the release
 
 - Check that install instructions work with the new version (Packagist, Go proxy, ...).
 - If something is wrong, do not move the tag. Fix forward with a patch release.
@@ -120,4 +146,5 @@ Make sure the next milestone `vX.Y.(Z+1)` (or the next minor) exists.
 - [ ] Test suite, `make ext-asan` and `make test-asan` passed on a Mac
 - [ ] Annotated tag `vX.Y.Z` pushed
 - [ ] GitHub Release exists with the CHANGELOG notes
+- [ ] `ladybug-ext` mirror published with `make mirror-ext PUSH=vX.Y.Z`
 - [ ] Milestone closed, next milestone exists

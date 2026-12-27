@@ -14,6 +14,7 @@ use Ladybug\Connector\Ext\ExtHandle;
 use Ladybug\Connector\Ffi\Cdef;
 use Ladybug\Connector\Ffi\FfiConnector;
 use Ladybug\Connector\Ffi\FfiHandle;
+use Ladybug\Connector\Ffi\LibraryLoader;
 use Ladybug\Connector\Ffi\LibraryLocator;
 use Ladybug\Connector\Ffi\ValueReader;
 use Ladybug\Connector\Handle;
@@ -98,6 +99,7 @@ final class ApiSurfaceTest extends TestCase
         ExtHandle::class,
         Cdef::class,
         FfiHandle::class,
+        LibraryLoader::class,
         ValueReader::class,
     ];
 

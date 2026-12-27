@@ -8,6 +8,7 @@ use Ladybug\Config;
 use Ladybug\Exception\InvalidArgumentException;
 use Ladybug\Exception\LadybugException;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(Config::class)]
@@ -67,6 +68,25 @@ final class ConfigTest extends TestCase
         $this->expectExceptionMessage('named arguments only');
 
         (new Config())->with(1024);
+    }
+
+    #[TestWith(['bufferPoolSize'])]
+    #[TestWith(['maxThreads'])]
+    #[TestWith(['maxDbSize'])]
+    #[TestWith(['checkpointThreshold'])]
+    public function testANegativeValueForAnUnsignedFieldIsRejected(string $field): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage("Config field \"{$field}\" cannot be negative, got -1.");
+
+        (new Config())->with(...[$field => -1]);
+    }
+
+    public function testZeroIsAcceptedForEveryUnsignedField(): void
+    {
+        $config = new Config(bufferPoolSize: 0, maxThreads: 0, maxDbSize: 0, checkpointThreshold: 0);
+
+        self::assertSame(0, $config->maxThreads);
     }
 
     public function testReadOnlyIsAShorthandForTheConstructor(): void

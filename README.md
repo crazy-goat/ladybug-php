@@ -158,7 +158,14 @@ mkdir -p lib && tar xzf liblbug.tar.gz -C lib
 `Config::$libraryPath`, or else `LADYBUG_LIBRARY`, names the one library to load: if it
 does not work, the connector fails and tries nothing else. Without either, the search order
 is `lib/` in this package → platform library directories → bare soname (if the dynamic
-loader can open it).
+loader can open it). The bare soname is not tried when the current directory has a file of
+that name, because the macOS and Windows loaders can load it from there.
+
+**Trust model.** Loading a library runs its code, so whoever controls `Config::$libraryPath`,
+`LADYBUG_LIBRARY`, `lib/` or the loader search path (`LD_LIBRARY_PATH`, `DYLD_LIBRARY_PATH`)
+controls the PHP process. Do not build them from untrusted input. In a hardened deployment,
+give an absolute path: a relative path, or a bare name that you set yourself, can resolve
+differently from one current directory to another.
 
 ## API
 

@@ -14,7 +14,8 @@ use Ladybug\Exception\ConnectorException;
  *
  *   1. lib/ next to this package (where the release tarball unpacks)
  *   2. platform library directories
- *   3. the bare soname, if the dynamic loader can open it
+ *   3. the bare soname, if the dynamic loader can open it and the current directory has no
+ *      file of that name
  */
 final class LibraryLocator
 {
@@ -71,7 +72,10 @@ final class LibraryLocator
             if (!str_contains($path, '/') && !str_contains($path, '\\')) {
                 // A bare soname cannot be stat'ed, so ask the loader. If FFI itself is
                 // unusable we cannot ask: hand the name on, so that loading it reports why.
-                if (!FfiConnector::ffiIsUsable() || LibraryLoader::canLoad($path)) {
+                // The macOS and Windows loaders also look in the current directory, so a name
+                // we chose ourselves must not pick up a file that happens to lie there (#43).
+                $plantable = ($explicit ?? '') === '' && (string) getenv('LADYBUG_LIBRARY') === '' && is_file($path);
+                if (!$plantable && (!FfiConnector::ffiIsUsable() || LibraryLoader::canLoad($path))) {
                     return $path;
                 }
 

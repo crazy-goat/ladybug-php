@@ -11,6 +11,13 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Security
+
+- The FFI connector no longer loads liblbug by its bare name when the current directory has a
+  file of that name. On macOS, if no liblbug was in `lib/` or a system directory, a
+  `liblbug.dylib` in the current directory was loaded. An explicit `Config::$libraryPath` or
+  `LADYBUG_LIBRARY` works as before; the README now describes what you must trust. (#43)
+
 ### Fixed
 
 - A `Config::$libraryPath` or `LADYBUG_LIBRARY` that does not exist is now an error on the FFI

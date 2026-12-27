@@ -93,6 +93,40 @@ final class LibraryLocatorTest extends TestCase
         self::assertNull(LibraryLocator::find('liblbug-definitely-not-here.so'));
     }
 
+    public function testABareNameIsNotTriedWhenTheCurrentDirectoryHasThatFile(): void
+    {
+        // A copy of the class in an empty package: no lib/, so the search reaches the bare name.
+        $root = sys_get_temp_dir() . '/ladybug-locator-' . bin2hex(random_bytes(8));
+        $copy = $root . '/src/Connector/Ffi/LibraryLocator.php';
+        mkdir(\dirname($copy), 0o700, true);
+        copy(\dirname(__DIR__, 3) . '/src/Connector/Ffi/LibraryLocator.php', $copy);
+
+        // With FFI disabled, find() hands a bare name on without asking the loader.
+        $code = 'require ' . var_export($copy, true) . ';'
+            . 'require ' . var_export(\dirname(__DIR__, 3) . '/vendor/autoload.php', true) . ';'
+            . '$c = ' . LibraryLocator::class . '::candidates(); $name = end($c);'
+            . '$before = ' . LibraryLocator::class . '::find();'
+            . 'if ($before !== $name) { echo "installed"; exit; }'
+            . 'touch($name); var_export(' . LibraryLocator::class . '::find()); unlink($name);';
+
+        try {
+            $output = shell_exec('cd ' . escapeshellarg($root) . ' && '
+                . escapeshellarg(PHP_BINARY) . ' -d ffi.enable=0 -r ' . escapeshellarg($code));
+        } finally {
+            unlink($copy);
+            rmdir($root . '/src/Connector/Ffi');
+            rmdir($root . '/src/Connector');
+            rmdir($root . '/src');
+            rmdir($root);
+        }
+
+        if ($output === 'installed') {
+            self::markTestSkipped('liblbug is installed in a system directory');
+        }
+
+        self::assertSame('NULL', $output);
+    }
+
     public function testDisabledFfiIsNotReportedAsAMissingLibrary(): void
     {
         if (!\extension_loaded('FFI')) {

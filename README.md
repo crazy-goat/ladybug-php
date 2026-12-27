@@ -262,7 +262,7 @@ get a `#2`, `#3` suffix. Use `fetchNumeric()` when positions matter.
 | `BOOL` | `bool` |
 | `INT8/16/32/64`, `SERIAL`, `UINT8/16/32` | `int` |
 | `UINT64` above `PHP_INT_MAX` | numeric `string` |
-| `INT128` | numeric `string` (needs `ext-bcmath` beyond 64 bits) |
+| `INT128` | numeric `string` |
 | `FLOAT`, `DOUBLE` | `float` |
 | `DECIMAL` | numeric `string` — never a float, so scale survives |
 | `STRING`, `UUID` | `string` |
@@ -460,8 +460,8 @@ identical to `ValueReader`. A few decisions worth knowing:
 - **Temporal values are built from a formatted string with a `UTC` suffix**, not from a Unix
   timestamp: `@0`-style construction produces a `+00:00` zone whose `getName()` is `+00:00`,
   and the FFI connector reports `UTC`. Backend parity beats the shorter code.
-- **INT128 is assembled by repeated division on a `__int128`**, so the extension needs no
-  bcmath while the FFI connector does.
+- **INT128 is assembled by repeated division**, on a `__int128` here and on 32-bit limbs in
+  `ValueReader`, so neither connector needs bcmath.
 - **The extension throws `Ladybug\Ext\{Exception,DatabaseError,QueryError}`** and knows
   nothing about `Ladybug\Exception\*`. `ExtConnector::guard()` does the rewrapping. That is
   what lets the C code version independently of this package, with `LADYBUG_ABI_VERSION` as

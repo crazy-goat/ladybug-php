@@ -647,20 +647,12 @@ ZEND_FUNCTION(ladybug_database_open)
     if (lbug_database_init(ZSTR_VAL(path), system_config, &db) != LbugSuccess) {
         zend_string *reason = ladybug_take_string(lbug_get_last_error());
 
+        /* Only the reason: ExtConnector adds it to its own message. */
+        ladybug_throw(
+            ladybug_database_error_ce, "%s", reason != NULL ? ZSTR_VAL(reason) : "unknown"
+        );
         if (reason != NULL) {
-            ladybug_throw(
-                ladybug_database_error_ce,
-                "liblbug could not open the database at \"%s\": %s",
-                ZSTR_VAL(path),
-                ZSTR_VAL(reason)
-            );
             zend_string_release(reason);
-        } else {
-            ladybug_throw(
-                ladybug_database_error_ce,
-                "liblbug could not open the database at \"%s\".",
-                ZSTR_VAL(path)
-            );
         }
         RETURN_THROWS();
     }

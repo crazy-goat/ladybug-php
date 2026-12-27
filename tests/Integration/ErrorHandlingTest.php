@@ -10,6 +10,7 @@ use Ladybug\Exception\DatabaseException;
 use Ladybug\Exception\LadybugException;
 use Ladybug\Exception\QueryException;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 #[CoversClass(QueryException::class)]
 final class ErrorHandlingTest extends IntegrationTestCase
@@ -149,6 +150,45 @@ final class ErrorHandlingTest extends IntegrationTestCase
         $this->expectExceptionMessageMatches('/Could not open the database/');
 
         new Database('/proc/definitely-not-writable/graph.lbdb', connector: self::connectorUnderTest());
+    }
+
+    /** @return iterable<string, array{string, ?string, bool, string}> */
+    public static function unopenableDatabases(): iterable
+    {
+        yield 'a missing directory' => ['missing/graph.lbdb', null, false, 'Cannot open file'];
+        yield 'a directory' => ['.', null, false, 'Database path cannot be a directory'];
+        yield 'a file that is no database' => ['junk.lbdb', str_repeat('junk', 4096), false, 'not a valid Lbug database file'];
+        yield 'a truncated file' => ['small.lbdb', 'x', false, 'Reading past the end of the file'];
+        // The magic bytes, then a storage version that no release has.
+        yield 'a file of a newer format' => ['newer.lbdb', "LBUG\xff" . str_repeat("\0", 8187), false, 'different version'];
+        yield 'a missing file, read-only' => ['absent.lbdb', null, true, 'under READ ONLY mode'];
+    }
+
+    #[DataProvider('unopenableDatabases')]
+    public function testAFailedOpenGivesTheReason(string $name, ?string $contents, bool $readOnly, string $reason): void
+    {
+        $path = \dirname($this->databasePath()) . '/' . $name;
+        if ($contents !== null) {
+            file_put_contents($path, $contents);
+        }
+
+        try {
+            new Database($path, $readOnly ? Config::readOnly() : new Config(), self::connectorUnderTest());
+            self::fail('expected a DatabaseException');
+        } catch (DatabaseException $e) {
+            self::assertStringStartsWith("Could not open the database at \"{$path}\". Check the path", $e->getMessage());
+            self::assertStringContainsString(' Reason: ', $e->getMessage());
+            self::assertStringContainsString($reason, $e->getMessage());
+        }
+    }
+
+    public function testOpeningALockedDatabaseGivesTheReason(): void
+    {
+        $this->expectException(DatabaseException::class);
+        // The test holds this database open, so the second open meets liblbug's lock.
+        $this->expectExceptionMessageMatches('/ Reason: .*already open/s');
+
+        $this->reopen(new Config());
     }
 
     public function testAClosedDatabaseRefusesToConnect(): void

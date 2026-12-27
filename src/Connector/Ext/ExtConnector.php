@@ -7,6 +7,7 @@ namespace Ladybug\Connector\Ext;
 use Ladybug\Config;
 use Ladybug\Connector\Connector;
 use Ladybug\Connector\Handle;
+use Ladybug\Connector\OpenFailure;
 use Ladybug\Exception\ConnectionException;
 use Ladybug\Exception\ConnectorException;
 use Ladybug\Exception\DatabaseException;
@@ -118,10 +119,7 @@ final class ExtConnector implements Connector
 
         return new ExtHandle('database', $this->guard(
             static fn(): ExtDatabase => ladybug_database_open($path, $settings),
-            databaseContext: \sprintf(
-                'Could not open the database at "%s". Check the path is writable and not held by another process in read-write mode.',
-                $path,
-            ),
+            openPath: $path,
         ));
     }
 
@@ -355,13 +353,19 @@ final class ExtConnector implements Connector
         ?string $cypher = null,
         array $parameters = [],
         ?string $databaseContext = null,
+        ?string $openPath = null,
     ): mixed {
         try {
             return $operation();
         } catch (QueryError $e) {
             throw new QueryException($e->getMessage(), $cypher, $parameters);
         } catch (DatabaseError $e) {
-            throw new DatabaseException($databaseContext ?? $e->getMessage(), 0, $e);
+            // For a failed open, the extension's message is only liblbug's reason.
+            $message = $openPath !== null
+                ? OpenFailure::message($openPath, $e->getMessage())
+                : ($databaseContext ?? $e->getMessage());
+
+            throw new DatabaseException($message, 0, $e);
         } catch (ExtException $e) {
             // Reaching a handle whose connection has gone is a connection-level problem,
             // not a backend defect, and the FFI connector reports it the same way.

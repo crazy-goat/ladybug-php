@@ -1184,7 +1184,20 @@ static void ladybug_globals_ctor(zend_ladybug_globals *globals)
     memset(globals, 0, sizeof(*globals));
 }
 
-PHP_RINIT_FUNCTION(ladybug)
+PHP_RSHUTDOWN_FUNCTION(ladybug)
+{
+    zval_ptr_dtor(&LADYBUG_G(utc_epoch));
+    ZVAL_UNDEF(&LADYBUG_G(utc_epoch));
+
+    return SUCCESS;
+}
+
+/*
+ * Forgets what one request cached. This runs after the last userland code of the request, unlike
+ * RINIT and RSHUTDOWN: ext/session calls userland code in both of its own, before and after ours.
+ * No destructor call for utc_epoch: the engine has already freed the object.
+ */
+static ZEND_MODULE_POST_ZEND_DEACTIVATE_D(ladybug)
 {
     /* Userland class entries come from the autoloader and are only valid for one request. */
     LADYBUG_G(internal_id_ce) = NULL;
@@ -1193,6 +1206,7 @@ PHP_RINIT_FUNCTION(ladybug)
     LADYBUG_G(path_ce) = NULL;
     LADYBUG_G(datetime_ce) = NULL;
     LADYBUG_G(dateinterval_ce) = NULL;
+    ZVAL_UNDEF(&LADYBUG_G(utc_epoch));
 
     return SUCCESS;
 }
@@ -1225,14 +1239,14 @@ zend_module_entry ladybug_module_entry = {
     ladybug_functions,
     PHP_MINIT(ladybug),
     NULL,
-    PHP_RINIT(ladybug),
     NULL,
+    PHP_RSHUTDOWN(ladybug),
     PHP_MINFO(ladybug),
     PHP_LADYBUG_VERSION,
     PHP_MODULE_GLOBALS(ladybug),
     (void (*)(void *)) ladybug_globals_ctor,
     NULL,
-    NULL,
+    ZEND_MODULE_POST_ZEND_DEACTIVATE_N(ladybug),
     STANDARD_MODULE_PROPERTIES_EX
 };
 

@@ -35,6 +35,8 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- The README no longer says that `ffi.enable=preload` counts as off for CLI scripts. It is enough
+  for the CLI; ordinary scripts under a web SAPI need `ffi.enable=1`. (#10)
 - A `QueryException` from a failed prepared-statement execution (and so from `Connection::query()`
   with parameters) or from a later statement of `queryMultiple()` now carries the Cypher text, on both connectors. It was `null`. (#134)
 - `tools/fetch-liblbug.sh` verifies the archive against a pinned SHA-256 before unpacking it, and

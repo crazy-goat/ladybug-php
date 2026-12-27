@@ -602,7 +602,8 @@ bash vendor/crazy-goat/ladybug-php/tools/fetch-liblbug.sh 0.19.1
 That unpacks into the package's own `lib/`, which is where the connector looks first (see
 [Installing liblbug (FFI)](#installing-liblbug-ffi) for the manual route);
 `LADYBUG_LIBRARY=/path/to/liblbug.so` overrides it. Needs `ext-ffi` enabled, and `ffi.enable`
-must allow it (`preload` counts as off for CLI scripts). Slower than the extension — see the
+must allow it: `preload` (the default) is enough for CLI scripts, but not for ordinary scripts
+under a web SAPI, which need `ffi.enable=1`. Slower than the extension — see the
 [benchmark](#choosing-a-backend) — because every value crosses the FFI boundary.
 
 ### 2. Prebuilt extension binary — no toolchain, full speed

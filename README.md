@@ -415,7 +415,7 @@ composer ci            # bin/lint.sh, then the tests
 
 | | |
 |---|---|
-| `composer test` | full suite (231 tests) |
+| `composer test` | full suite |
 | `composer test:unit` | no database needed |
 | `composer test:ffi` | integration suite against FFI |
 | `composer test:ext` | the same suite against the native extension |

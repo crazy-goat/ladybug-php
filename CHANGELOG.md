@@ -11,14 +11,14 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+Supports liblbug 0.24.x. liblbug 0.19.x is refused.
+
 ### Security
 
 - On macOS, the FFI connector no longer loads liblbug by its bare name when the current
   directory has a file of that name. Before, if no liblbug was in `lib/` or a system directory, a
   `liblbug.dylib` in the current directory was loaded. An explicit `Config::$libraryPath` or
   `LADYBUG_LIBRARY` works as before; the README now describes what you must trust. (#43)
-Supports liblbug 0.24.x. liblbug 0.19.x is refused.
-
 ### Changed
 
 - **Upgrade liblbug to 0.24.1.** Download it with `tools/fetch-liblbug.sh` and rebuild the
@@ -52,12 +52,6 @@ Supports liblbug 0.24.x. liblbug 0.19.x is refused.
 
 - The extension builds on PHP 8.6, which removed the `XtOffsetOf` macro. CI now tests PHP 8.6.
   The releases have no prebuilt binary for PHP 8.6 yet. (#153)
-- The FFI connector no longer leaks native memory when a result or a prepared statement is
-  closed after its connection or database: it now frees the liblbug object, as the extension
-  does. (#27)
-- The results of a `queryMultiple()` or `nextResultSet()` chain are now all released, in any
-  close order and also when they are only dropped. Before, the FFI connector leaked the whole
-  chain unless it was closed from the last result to the first. (#27)
 - `INSTALL` of the `json`, `fts` and `vector` extensions works again. liblbug 0.24.1 downloads
   the 0.24.0 extensions. (#157)
 - The release check of the static build runs `LOAD` again, and each result that it cannot

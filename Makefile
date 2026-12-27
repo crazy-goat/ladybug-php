@@ -4,11 +4,13 @@
 #   make ext-static       same, linking liblbug.a into the .so
 #   make ext-asan         same, instrumented with AddressSanitizer
 #   make ext-test         run the extension's own .phpt suite
-#   make test-asan        integration suite under AddressSanitizer (needs ext-asan)
+#   make test-asan        integration suite under AddressSanitizer (needs ext-asan); skips .phpt
 #   make bench            FFI vs the extension, both in one process
-#   make docker-test      the whole suite on Linux (DOCKER_PHP=8.4 to pick a version)
+#   make docker-test      unit, integration (both connectors) and .phpt tests on Linux
+#                         (DOCKER_PHP=8.4 picks a version, DOCKER_PHP_VARIANT=nts an NTS 8.6)
 #   make lint             bin/lint.sh: every static check, including the C style
 #   make test             PHP suite on the default connector
+#   make test-unit        unit suite, no database
 #   make test-both        PHP suite on FFI and on the extension
 
 LIBLBUG_DIR ?= $(CURDIR)/lib
@@ -33,7 +35,7 @@ define stamp_mode
 @echo "$(1)" > ext/.build-mode
 endef
 
-.PHONY: ext ext-static ext-asan ext-test ext-clean liblbug test test-ffi test-ext test-both test-asan bench ci lint docker-build docker-test docker-shell docker-repro-install docker-static mirror-ext
+.PHONY: ext ext-static ext-asan ext-test ext-clean liblbug test test-unit test-ffi test-ext test-both test-asan bench ci lint docker-build docker-test docker-shell docker-repro-install docker-static mirror-ext
 
 ext:
 	$(call with_mode,shared)
@@ -79,6 +81,9 @@ liblbug:
 
 test:
 	vendor/bin/phpunit
+
+test-unit:
+	vendor/bin/phpunit --testsuite unit
 
 test-ffi:
 	LADYBUG_CONNECTOR=ffi vendor/bin/phpunit --testsuite integration
@@ -126,6 +131,7 @@ mirror-ext:
 
 DOCKER_IMAGE ?= ladybug-php-test
 DOCKER_PHP   ?= 8.3
+DOCKER_PHP_VARIANT ?= cli
 
 # Everything about the INSTALL crash — and the static linkage that avoids it — was first
 # measured on arm64, because that is what an Apple laptop emulates for free. The released
@@ -139,7 +145,7 @@ docker_platform_arg = $(if $(DOCKER_PLATFORM),--platform $(DOCKER_PLATFORM),)
 docker_tag_suffix   = $(if $(DOCKER_PLATFORM),-$(subst /,-,$(DOCKER_PLATFORM)),)
 
 docker-build:
-	docker build $(docker_platform_arg) --build-arg PHP_VERSION=$(DOCKER_PHP) \
+	docker build $(docker_platform_arg) --build-arg PHP_VERSION=$(DOCKER_PHP) --build-arg PHP_VARIANT=$(DOCKER_PHP_VARIANT) \
 		-t $(DOCKER_IMAGE)$(docker_tag_suffix) .
 
 docker-test: docker-build
@@ -155,7 +161,7 @@ docker-shell: docker-build
 #
 # LADYBUG_TEST_EXTENSIONS=1 removes the skip guard, so INSTALL really runs here.
 docker-static:
-	docker build $(docker_platform_arg) --build-arg PHP_VERSION=$(DOCKER_PHP) \
+	docker build $(docker_platform_arg) --build-arg PHP_VERSION=$(DOCKER_PHP) --build-arg PHP_VARIANT=$(DOCKER_PHP_VARIANT) \
 		--build-arg EXTRA_PHP_EXTS=intl --build-arg LIBLBUG_VARIANT=static \
 		-t $(DOCKER_IMAGE)-static$(docker_tag_suffix) .
 	@docker run --rm $(docker_platform_arg) -e LADYBUG_TEST_EXTENSIONS=1 \
@@ -172,7 +178,7 @@ docker-static:
 #
 # gdb is in the image too: `make docker-shell`, then `gdb --args php …`.
 docker-repro-install: docker-build
-	docker build $(docker_platform_arg) --build-arg PHP_VERSION=$(DOCKER_PHP) \
+	docker build $(docker_platform_arg) --build-arg PHP_VERSION=$(DOCKER_PHP) --build-arg PHP_VARIANT=$(DOCKER_PHP_VARIANT) \
 		--build-arg EXTRA_PHP_EXTS=intl -t $(DOCKER_IMAGE)-intl$(docker_tag_suffix) .
 	@mkdir -p $(CURDIR)/build
 	@printf '%s\n' '<?php' \

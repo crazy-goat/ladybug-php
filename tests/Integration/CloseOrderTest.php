@@ -152,6 +152,48 @@ final class CloseOrderTest extends IntegrationTestCase
             '23',
         ];
 
+        // The collector runs when its buffer is full. Each round leaves it one place further from
+        // that, so in some round it closes the first result inside its own nextResultSet().
+        yield 'collector closes the first result during nextResultSet()' => [
+            <<<'PHP'
+                ini_set('memory_limit', '512M');
+                final class Closer {
+                    public ?self $self = null;
+                    public static int $inside = 0;
+                    public function __construct(private Ladybug\QueryResult $result) { $this->self = $this; }
+                    public function __destruct() {
+                        self::$inside += in_array('nextResultSet', array_column(debug_backtrace(), 'function'), true) ? 1 : 0;
+                        $this->result->close();
+                    }
+                }
+                for ($free = 1; $free <= 12; ++$free) {
+                    gc_collect_cycles();
+                    $head = $connection->query('RETURN 1; RETURN 2');
+                    new Closer($head);
+                    $filler = [];
+                    while (gc_status()['roots'] < gc_status()['threshold'] - $free) {
+                        $item = new stdClass();
+                        $filler[] = $item;
+                        $copy = $item;
+                        unset($copy, $item);
+                    }
+                    try {
+                        $next = $head->nextResultSet();
+                    } catch (Ladybug\Exception\LadybugException) {
+                        $next = null; // closed before the call could read it
+                    }
+                    gc_collect_cycles();
+                    $connection->query('UNWIND range(1,1000) AS i RETURN i')->fetchAll();
+                    if ($next !== null && $next->fetchOne() !== 2) {
+                        echo 'wrong row';
+                    }
+                }
+                echo Closer::$inside > 0 ? 'ok' : 'the window was not hit';
+                $database->close();
+                PHP,
+            'ok',
+        ];
+
         // The other database can be opened again at once only if its close was not held back.
         yield 'a fetch suspended in a fiber holds its own database only' => [
             <<<'PHP'

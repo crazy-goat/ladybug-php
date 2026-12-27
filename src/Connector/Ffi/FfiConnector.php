@@ -500,7 +500,11 @@ final readonly class FfiConnector implements Connector
             ++$guard->held;
             try {
                 while (($handle = array_shift($guard->closed)) instanceof FfiHandle) {
-                    $this->destroy($handle);
+                    // Asked again here: the held call may have added a later result to the chain
+                    // after close(). The last of them destroys this one.
+                    if (!$handle->hasSuccessors()) {
+                        $this->destroy($handle);
+                    }
                 }
             } finally {
                 --$guard->held;

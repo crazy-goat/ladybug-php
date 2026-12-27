@@ -81,7 +81,7 @@ test-ext:
 # The point of the two-backend design: identical assertions, both implementations.
 test-both: test-ffi test-ext
 
-# The integration suite under AddressSanitizer — the same 144 tests, so every C path the
+# The integration suite under AddressSanitizer — the same tests, so every C path the
 # extension has is exercised with a poisoned heap.
 #
 # Only that suite: run-tests.php gives its children a clean environment, so neither the

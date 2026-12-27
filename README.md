@@ -422,7 +422,7 @@ composer ci            # bin/lint.sh, then the tests
 
 | | |
 |---|---|
-| `composer test` | full suite (231 tests) |
+| `composer test` | full suite |
 | `composer test:unit` | no database needed |
 | `composer test:ffi` | integration suite against FFI |
 | `composer test:ext` | the same suite against the native extension |
@@ -536,7 +536,7 @@ CI job would be more welcome.
 
 ## Status
 
-Both connectors are complete and pass the same 144 integration tests: the FFI connector, the
+Both connectors are complete and pass the same integration tests: the FFI connector, the
 native extension, the factory, the ergonomic layer, the type mapping above, transactions,
 prepared statements and multi-statement results.
 

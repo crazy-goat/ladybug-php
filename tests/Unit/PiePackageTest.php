@@ -97,6 +97,17 @@ final class PiePackageTest extends TestCase
         );
     }
 
+    public function testAStaticBuildStopsWhenTheVersionScriptIsRefused(): void
+    {
+        // Without ladybug.map the static .so re-exports the C++ runtime, which crashes the next
+        // library in the process. A notice in the configure output is easy to miss.
+        self::assertMatchesRegularExpression(
+            '/AC_LINK_IFELSE\(.*?\[AC_MSG_RESULT\(\[no\]\)\s+AC_MSG_ERROR\(\[the linker refused the version script/s',
+            $this->configM4(),
+            'a rejected version script must be an error, not a fallback',
+        );
+    }
+
     public function testWindowsIsExcludedRatherThanUntested(): void
     {
         // The FFI connector looks for lbug_shared.dll but nothing has ever been run on Windows,

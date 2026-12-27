@@ -11,6 +11,12 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** on Linux and other systems except macOS, `--enable-ladybug-static` now stops
+  `./configure` with an error when the linker refuses `ext/ladybug.map`. Before, it built an
+  extension that re-exported the C++ runtime and could crash PHP. (#74)
+
 ## [0.8.0] - 2026-12-27
 
 Supports liblbug 0.24.x. liblbug 0.19.x is refused.

@@ -20,12 +20,17 @@ ASAN_CFLAGS ?= -fsanitize=address -fno-omit-frame-pointer -g -O1
 # The object files do not depend on configure's flags, so switching between the plain, static
 # and instrumented builds leaves make convinced everything is up to date — you get the old
 # .so with the new configuration, which is how an "uninstrumented" build kept reporting ASAN
-# symbols. Recording the mode and cleaning on a change is the cheapest reliable fix.
+# symbols. Recording the mode and removing the outputs on a change is the cheapest reliable fix.
+# The outputs are removed directly, because `make clean` depends on the old Makefile and can
+# fail. stamp_mode records the mode, only after a successful build.
 define with_mode
 @if [ "$$(cat ext/.build-mode 2>/dev/null)" != "$(1)" ]; then \
-	(cd ext && $(MAKE) -s clean >/dev/null 2>&1 || true); \
-	mkdir -p ext && echo "$(1)" > ext/.build-mode; \
+	rm -rf ext/.build-mode ext/modules ext/.libs ext/*.la ext/*.lo ext/*.o; \
 fi
+endef
+
+define stamp_mode
+@echo "$(1)" > ext/.build-mode
 endef
 
 .PHONY: ext ext-static ext-asan ext-test ext-clean liblbug test test-ffi test-ext test-both test-asan bench ci lint docker-build docker-test docker-shell docker-repro-install docker-static mirror-ext
@@ -33,12 +38,14 @@ endef
 ext:
 	$(call with_mode,shared)
 	cd ext && phpize -q && ./configure --enable-ladybug --with-liblbug=$(LIBLBUG_DIR) >/dev/null && $(MAKE) -s
+	$(call stamp_mode,shared)
 	@otool -L $(EXT_SO) 2>/dev/null | grep lbug || ldd $(EXT_SO) 2>/dev/null | grep lbug || true
 
 # Self-contained .so (~20 MB): needs a liblbug-static-* release unpacked in $(LIBLBUG_DIR).
 ext-static:
 	$(call with_mode,static)
 	cd ext && phpize -q && ./configure --enable-ladybug --enable-ladybug-static --with-liblbug=$(LIBLBUG_DIR) >/dev/null && $(MAKE) -s
+	$(call stamp_mode,static)
 
 # AddressSanitizer is not run in CI: run `make ext-asan && make test-asan` on a Mac before a
 # release tag. The extension manages C resources by hand (handles pinned by refcount, parents
@@ -55,6 +62,7 @@ ext-asan:
 		&& CFLAGS="$(ASAN_CFLAGS)" LDFLAGS="-fsanitize=address" \
 			./configure --enable-ladybug --with-liblbug=$(LIBLBUG_DIR) >/dev/null \
 		&& $(MAKE) -s
+	$(call stamp_mode,asan)
 
 # phpize does not always manage to place run-tests.php, so fall back to the copy that
 # ships with the PHP build.
@@ -166,6 +174,7 @@ docker-static:
 docker-repro-install: docker-build
 	docker build $(docker_platform_arg) --build-arg PHP_VERSION=$(DOCKER_PHP) \
 		--build-arg EXTRA_PHP_EXTS=intl -t $(DOCKER_IMAGE)-intl$(docker_tag_suffix) .
+	@mkdir -p $(CURDIR)/build
 	@printf '%s\n' '<?php' \
 		'require "/app/vendor/autoload.php";' \
 		'$$c = Ladybug\Database::inMemory(new Ladybug\Config(connector: "ffi"))->connect();' \

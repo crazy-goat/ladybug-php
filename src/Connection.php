@@ -182,8 +182,9 @@ final class Connection
      * (positional, in the table's own column order). For a REL table the first two positions
      * are the FROM and TO primary keys.
      *
-     * Values may be scalars, null or `DateTimeInterface`. Lists, structs and maps have no CSV
-     * spelling and are rejected — use `CREATE` with parameters for those.
+     * Values can be scalars, null, `DateTimeInterface` or `Stringable`. A `Stringable` object
+     * is copied as its string. Lists, structs and maps have no CSV spelling. `copyInto()`
+     * rejects them. Use `CREATE` with parameters for those.
      *
      * @param iterable<array<string, mixed>|list<mixed>> $rows
      * @param list<string>|null                          $columns overrides the columns to copy

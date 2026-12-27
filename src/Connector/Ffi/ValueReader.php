@@ -339,7 +339,11 @@ final class ValueReader
         $interval->i = intdiv($micros, 60_000_000);
         $micros %= 60_000_000;
         $interval->s = intdiv($micros, 1_000_000);
-        $interval->f = ($micros % 1_000_000) / 1_000_000;
+        // A write to $f stores (int) ($f * 1e6) microseconds, and the double nearest to n / 1e6
+        // is sometimes just below it (n = 249). A quarter of a microsecond away from zero makes
+        // the truncation give n; $f then reads as n / 1e6.
+        $fraction = $micros % 1_000_000;
+        $interval->f = ($fraction + 0.25 * ($fraction <=> 0)) / 1_000_000;
 
         return $interval;
     }

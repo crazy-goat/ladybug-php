@@ -155,22 +155,57 @@ final class LibraryLocatorTest extends TestCase
 
     public function testAPreloadRestrictionInAWebSapiIsNotReportedAsAMissingLibrary(): void
     {
+        $autoload = \dirname(__DIR__, 3) . '/vendor/autoload.php';
+        $code = 'try { new ' . FfiConnector::class . '("liblbug-definitely-not-here.so"); }'
+            . 'catch (\Throwable $e) { echo $e->getMessage(); }';
+
+        self::assertStringContainsString('FFI API is restricted', $this->runUnderPreload($autoload, $code));
+    }
+
+    /** A non-empty opcache.preload is not enough: the file that calls FFI::cdef() must be in it (#154). */
+    public function testFfiIsUnusableInAWebSapiWhenTheLibraryIsNotPreloaded(): void
+    {
+        $preload = \dirname(__DIR__, 3) . '/vendor/autoload.php';
+        $code = 'var_export(' . FfiConnector::class . '::ffiIsUsable());';
+
+        self::assertSame('false', $this->runUnderPreload($preload, $code));
+    }
+
+    public function testFfiIsUsableInAWebSapiWhenTheLibraryIsPreloaded(): void
+    {
+        $preload = tempnam(sys_get_temp_dir(), 'preload');
+        if ($preload === false) {
+            self::fail('could not create a temporary file');
+        }
+
+        $loader = \dirname(__DIR__, 3) . '/src/Connector/Ffi/LibraryLoader.php';
+        file_put_contents($preload, '<?php opcache_compile_file(' . var_export($loader, true) . ');');
+        $code = 'var_export(' . FfiConnector::class . '::ffiIsUsable());';
+
+        try {
+            self::assertSame('true', $this->runUnderPreload($preload, $code));
+        } finally {
+            unlink($preload);
+        }
+    }
+
+    /** Runs $code as a web request (php-cgi) with ffi.enable=preload. */
+    private function runUnderPreload(string $preload, string $code): string
+    {
         $cgi = PHP_BINDIR . '/php-cgi';
         if (!\extension_loaded('FFI') || !is_executable($cgi)) {
             self::markTestSkipped('needs ext-ffi and php-cgi');
         }
 
         $autoload = \dirname(__DIR__, 3) . '/vendor/autoload.php';
-        $code = '<?php require ' . var_export($autoload, true) . ';'
-            . 'try { new ' . FfiConnector::class . '("liblbug-definitely-not-here.so"); }'
-            . 'catch (\Throwable $e) { echo $e->getMessage(); }';
-        $command = 'printf %s ' . escapeshellarg($code) . ' | ' . escapeshellarg($cgi)
-            . ' -q -d ffi.enable=preload -d opcache.enable=1 -d ' . escapeshellarg('opcache.preload=' . $autoload);
+        $script = '<?php require_once ' . var_export($autoload, true) . ';' . $code;
+        $command = 'printf %s ' . escapeshellarg($script) . ' | ' . escapeshellarg($cgi)
+            . ' -q -d ffi.enable=preload -d opcache.enable=1 -d ' . escapeshellarg('opcache.preload=' . $preload);
         if (\function_exists('posix_geteuid') && posix_geteuid() === 0) {
             $command .= ' -d opcache.preload_user=root';
         }
 
-        self::assertStringContainsString('FFI API is restricted', (string) shell_exec($command));
+        return (string) shell_exec($command);
     }
 
     public function testFailureListsEveryPathTried(): void

@@ -67,8 +67,11 @@ The extension links against liblbug, so the library has to be on the machine bef
 For the static link, which is the one to use on Linux:
 
 \`\`\`bash
-curl -sL https://raw.githubusercontent.com/crazy-goat/ladybug-php/main/tools/fetch-liblbug.sh \\
-  | bash -s ${liblbug} --static          # unpacks into ./lib
+# Download the script of this release, read it, then run it.
+curl -fsSL --create-dirs -o tools/fetch-liblbug.sh \\
+  https://raw.githubusercontent.com/crazy-goat/ladybug-php/v${version}/tools/fetch-liblbug.sh
+less tools/fetch-liblbug.sh
+bash tools/fetch-liblbug.sh ${liblbug} --static   # unpacks into ./lib
 pie install ${REPO} --enable-ladybug-static --with-liblbug="\$PWD/lib"
 \`\`\`
 

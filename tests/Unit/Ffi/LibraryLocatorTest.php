@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ladybug\Tests\Unit\Ffi;
 
+use Ladybug\Connector\Ffi\FfiConnector;
 use Ladybug\Connector\Ffi\LibraryLocator;
 use Ladybug\Exception\ConnectorException;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -74,27 +75,31 @@ final class LibraryLocatorTest extends TestCase
         }
     }
 
-    public function testANonExistentExplicitPathIsSkippedRatherThanReturned(): void
+    public function testAMissingExplicitPathIsNotReplacedByAnotherLibrary(): void
     {
-        self::assertNotSame('/definitely/not/here/liblbug.so', LibraryLocator::find('/definitely/not/here/liblbug.so'));
+        self::assertNull(LibraryLocator::find('/definitely/not/here/liblbug.so'));
+    }
+
+    public function testAMissingEnvironmentPathIsNotReplacedByAnotherLibrary(): void
+    {
+        putenv('LADYBUG_LIBRARY=/definitely/not/here/liblbug.so');
+
+        self::assertNull(LibraryLocator::find());
+        self::assertFalse(FfiConnector::isAvailable());
+    }
+
+    public function testABareNameTheLoaderCannotOpenIsNotFound(): void
+    {
+        self::assertNull(LibraryLocator::find('liblbug-definitely-not-here.so'));
     }
 
     public function testFailureListsEveryPathTried(): void
     {
         // The message is the whole value of this failure mode: "not found" without the
         // search path is the single most common deployment complaint for FFI bindings.
-        $exception = null;
-        try {
-            LibraryLocator::findOrFail('/definitely/not/here/liblbug.so');
-        } catch (ConnectorException $e) {
-            $exception = $e;
-        }
+        $this->expectException(ConnectorException::class);
+        $this->expectExceptionMessageMatches('~LADYBUG_LIBRARY.*/definitely/not/here/liblbug\.so~s');
 
-        if (!$exception instanceof ConnectorException) {
-            self::markTestSkipped('liblbug is installed here, so the failure path cannot be reached');
-        }
-
-        self::assertStringContainsString('LADYBUG_LIBRARY', $exception->getMessage());
-        self::assertStringContainsString('/definitely/not/here/liblbug.so', $exception->getMessage());
+        LibraryLocator::findOrFail('/definitely/not/here/liblbug.so');
     }
 }

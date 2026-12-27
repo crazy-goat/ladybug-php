@@ -61,18 +61,19 @@ final class ConnectorFactory
             return self::createSpecific($requested, $config);
         }
 
-        foreach (self::availableIds() as $id) {
+        $failures = '';
+        foreach (self::candidateIds($config) as $id) {
             try {
                 return self::instantiate($id, $config);
-            } catch (ConnectorException) {
+            } catch (ConnectorException $e) {
                 // isAvailable() said yes but construction failed (e.g. a library that is
                 // present but unloadable). Fall through to the next candidate.
-                continue;
+                $failures .= "\n{$id}: {$e->getMessage()}";
             }
         }
 
         throw new ConnectorException(
-            "No LadybugDB connector is available.\n" . self::diagnosticsText(),
+            "No LadybugDB connector is available.\n" . self::diagnosticsText() . $failures,
         );
     }
 
@@ -88,7 +89,7 @@ final class ConnectorFactory
 
         try {
             $class = self::$registry[$id];
-            if (!$class::isAvailable()) {
+            if (!$class::isAvailable() && !self::bringsOwnLibrary($id, $config)) {
                 throw new ConnectorException(self::diagnostics()[$id]['detail']);
             }
 
@@ -112,12 +113,29 @@ final class ConnectorFactory
         return self::$instances[$id] ??= new (self::$registry[$id])();
     }
 
+    /**
+     * isAvailable() only knows the default search, so a Config::$libraryPath makes FFI a
+     * candidate on its own; the constructor then reports whether the path works.
+     */
+    private static function bringsOwnLibrary(string $id, ?Config $config): bool
+    {
+        return $id === 'ffi'
+            && ($config->libraryPath ?? '') !== ''
+            && FfiConnector::ffiIsUsable();
+    }
+
     /** @return list<string> available backends, best first */
     public static function availableIds(): array
     {
+        return self::candidateIds(null);
+    }
+
+    /** @return list<string> */
+    private static function candidateIds(?Config $config): array
+    {
         $available = [];
         foreach (self::$registry as $id => $class) {
-            if ($class::isAvailable()) {
+            if ($class::isAvailable() || self::bringsOwnLibrary($id, $config)) {
                 $available[$id] = $class::priority();
             }
         }

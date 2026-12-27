@@ -11,6 +11,13 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Fixed
+
+- A `Config::$libraryPath` or `LADYBUG_LIBRARY` that does not exist is now an error on the FFI
+  connector, instead of silently loading another liblbug. `FfiConnector::isAvailable()` and
+  `ConnectorFactory::diagnostics()` no longer report FFI as ready when no liblbug can be
+  loaded. (#26)
+
 ## [0.6.0] - 2026-12-27
 
 Supports liblbug 0.19.x. Fixes from the full code review after 0.5.0: handles, parameters and

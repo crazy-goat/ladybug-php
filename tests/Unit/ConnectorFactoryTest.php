@@ -8,6 +8,7 @@ use Ladybug\Config;
 use Ladybug\Connector\ConnectorFactory;
 use Ladybug\Connector\Ext\ExtConnector;
 use Ladybug\Connector\Ffi\FfiConnector;
+use Ladybug\Connector\Ffi\LibraryLocator;
 use Ladybug\Exception\ConnectorException;
 use Ladybug\Tests\Fake\FakeConnector;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -27,6 +28,7 @@ final class ConnectorFactoryTest extends TestCase
         ConnectorFactory::reset();
         FakeConnector::reset();
         putenv('LADYBUG_CONNECTOR');
+        putenv('LADYBUG_LIBRARY');
     }
 
     public function testDescribesEveryBuiltInBackend(): void
@@ -110,6 +112,29 @@ final class ConnectorFactoryTest extends TestCase
         $this->expectExceptionMessageMatches('/requested explicitly but is not usable/');
 
         ConnectorFactory::create(new Config(connector: 'fake'));
+    }
+
+    public function testAMistypedLibraryPathIsReportedRatherThanReplaced(): void
+    {
+        $this->expectException(ConnectorException::class);
+        $this->expectExceptionMessageMatches('~/definitely/not/here/liblbug\.so~');
+
+        ConnectorFactory::create(new Config(connector: 'ffi', libraryPath: '/definitely/not/here/liblbug.so'));
+    }
+
+    public function testALibraryPathWorksWhenTheDefaultSearchFindsNothing(): void
+    {
+        $library = LibraryLocator::find();
+        if ($library === null || !FfiConnector::ffiIsUsable()) {
+            self::markTestSkipped('needs ext-ffi and liblbug');
+        }
+
+        putenv('LADYBUG_LIBRARY=/definitely/not/here/liblbug.so');
+
+        self::assertSame(
+            'ffi',
+            ConnectorFactory::create(new Config(connector: 'ffi', libraryPath: $library))->id(),
+        );
     }
 
     public function testRejectsARegistrationThatIsNotAConnector(): void

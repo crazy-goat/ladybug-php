@@ -103,7 +103,8 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
      * The next row keyed by column name, or null at the end.
      *
      * Duplicate column names (`RETURN p.name, p.name`) would collide, so repeats get a
-     * "#2", "#3" suffix. Use fetchNumeric() when you need the raw positions.
+     * "#2", "#3" suffix, skipping any that is a real column name. Use fetchNumeric() when you
+     * need the raw positions.
      *
      * @return array<string, mixed>|null
      */
@@ -209,10 +210,14 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
 
         $rows = [];
         while (($row = $this->fetchNumeric()) !== null) {
-            $key = $row[$index] ?? throw new QueryException(
-                \sprintf('Column %s is out of range.', var_export($column, true)),
-                $this->cypher,
-            );
+            if (!\array_key_exists($index, $row)) {
+                throw new QueryException(
+                    \sprintf('Column %s is out of range.', var_export($column, true)),
+                    $this->cypher,
+                );
+            }
+
+            $key = $row[$index];
             if (!\is_int($key) && !\is_string($key)) {
                 throw new QueryException(\sprintf(
                     'Cannot key rows by column %s: values of type %s are not usable as array keys.',
@@ -337,11 +342,24 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
             return $this->uniqueColumnNames;
         }
 
-        $seen = [];
+        $columns = $this->columnNames();
+        $real = array_fill_keys($columns, true);
+        $last = []; // per name, the highest number tried so far
         $names = [];
-        foreach ($this->columnNames() as $name) {
-            $seen[$name] = ($seen[$name] ?? 0) + 1;
-            $names[] = $seen[$name] === 1 ? $name : $name . '#' . $seen[$name];
+        foreach ($columns as $name) {
+            if (!isset($last[$name])) {
+                $last[$name] = 1;
+                $names[] = $name;
+
+                continue;
+            }
+
+            // An alias can look like a suffix (`a#2`); two different names never yield the same one.
+            do {
+                $unique = $name . '#' . ++$last[$name];
+            } while (isset($real[$unique]));
+
+            $names[] = $unique;
         }
 
         return $this->uniqueColumnNames = $names;

@@ -290,7 +290,9 @@ If one call sends more than one statement, `nextResultSet()` gives the result of
 statement. `queryMultiple()` uses it to collect all the results.
 
 Duplicate column names (`RETURN p.name, p.name`) would collide as array keys, so repeats
-get a `#2`, `#3` suffix. Use `fetchNumeric()` when positions matter.
+get a `#2`, `#3` suffix. The first occurrence keeps its name, and a suffix never takes the
+name of a real column: `a, a, a#2` gives the keys `a`, `a#3`, `a#2`. Use `fetchNumeric()`
+when positions matter.
 
 ## Type mapping
 

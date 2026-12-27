@@ -20,6 +20,8 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- Both connectors no longer lose one microsecond on some `INTERVAL` fractions. Before, for example,
+  249 microseconds gave a `DateInterval` with 248. (#188)
 - Keyed rows keep all values when the `#N` suffix of a duplicate column name is also a real
   column name. `a, a, a#2` now gives the keys `a`, `a#3`, `a#2`. (#155)
 - `fetchAllKeyedBy()` reports a NULL key value as a value that is not usable as an array key,

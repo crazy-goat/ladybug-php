@@ -292,6 +292,33 @@ final class TypeMappingTest extends IntegrationTestCase
         self::assertSame(serialize($expected), serialize($value));
     }
 
+    /** @return iterable<string, array{string}> */
+    public static function startsNearADstChange(): iterable
+    {
+        yield 'before the clocks go forward' => ['2021-03-28 00:30:00'];
+        yield 'after the clocks go forward' => ['2021-03-28 02:30:00'];
+        yield 'before the clocks go back' => ['2021-10-31 00:30:00'];
+        yield 'after the clocks go back' => ['2021-10-31 02:30:00'];
+    }
+
+    /** serialize() does not show everything that date arithmetic reads from an interval. */
+    #[DataProvider('startsNearADstChange')]
+    public function testIntervalDoesDateArithmeticLikeOneFilledInPhp(string $start): void
+    {
+        $expected = new \DateInterval('PT0S');
+        $expected->h = 2;
+        $value = $this->connection->query('RETURN to_microseconds(7200000000) AS v')->fetchOne();
+        self::assertInstanceOf(\DateInterval::class, $value);
+
+        $date = new \DateTimeImmutable($start, new \DateTimeZone('Europe/London'));
+        $results = static fn(\DateInterval $interval): array => array_map(
+            static fn(\DateTimeInterface $result): string => $result->format('c U'),
+            [$date->add($interval), $date->sub($interval), ...new \DatePeriod($date, $interval, 3)],
+        );
+
+        self::assertSame($results($expected), $results($value));
+    }
+
     public function testInt128IsMappedToANumericString(): void
     {
         $value = $this->connection->query('RETURN CAST("170141183460469231731687303715884105727" AS INT128) AS v')->fetchOne();

@@ -384,7 +384,7 @@ static int ladybug_interval_to_zval(lbug_value *value, zval *out)
 
     object = php_interval_obj_from_obj(Z_OBJ_P(out));
     object->diff = diff;
-    object->civil_or_wall = PHP_DATE_CIVIL;
+    object->civil_or_wall = PHP_DATE_WALL;
     object->initialized = true;
 
     return SUCCESS;

@@ -494,8 +494,8 @@ So the runtime version is verified before the first call that passes a struct:
 
 Supported releases are declared in
 [`LibraryVersion`](src/Connector/LibraryVersion.php) and in `ext/php_ladybug.h`;
-`tests/Unit/LibraryVersionParityTest` checks that those two, `tools/fetch-liblbug.sh` and
-the CI matrix all name the same version. Patch releases within a supported series are
+`tests/Unit/LibraryVersionParityTest` checks that those two, `tools/fetch-liblbug.sh`, the
+CI and release workflows and the `Dockerfile` all name the same version. Patch releases within a supported series are
 accepted, a new minor has to be verified by hand.
 
 Set `LADYBUG_ALLOW_ANY_LIBRARY=1` to downgrade the failure to a warning. That is for trying

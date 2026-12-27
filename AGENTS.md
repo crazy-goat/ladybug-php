@@ -111,8 +111,9 @@ settings the lint used, or it answers a different question.
   See [CONTRIBUTING.md](CONTRIBUTING.md).
 - `declare(strict_types=1)` in every PHP file; PHP-CS-Fixer (`@PER-CS2.0`), PHPStan level 8
   without a baseline, Rector for PHP 8.2.
-- The liblbug version is stated in four places that `LibraryVersionParityTest` keeps in sync,
-  including `LIBLBUG_VERSION` in `.github/workflows/ci.yml` (keep that line in the `env:` block).
+- The liblbug version is stated in six places that `LibraryVersionParityTest` keeps in sync,
+  including `LIBLBUG_VERSION` in `.github/workflows/ci.yml` and `release.yaml` (keep those lines
+  in the `env:` block) and the `fetch-liblbug.sh` calls in the `Dockerfile`.
 - Commit style: Conventional Commits (`feat`, `fix`, `perf`, `test`, `docs`, `chore`, `ci`).
   Branches and worktrees follow `docs/workflow.md`.
 - Update `CHANGELOG.md` under `## [Unreleased]` for every user-visible change.

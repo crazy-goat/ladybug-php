@@ -21,7 +21,7 @@ class QueryException extends \RuntimeException implements LadybugException
     public function __construct(
         string $message,
         public readonly ?string $cypher = null,
-        /** @var array<string, mixed> parameters as bound; may contain personal data */
+        /** @var array<array-key, mixed> parameters as bound; may contain personal data */
         public readonly array $parameters = [],
     ) {
         parent::__construct($message);

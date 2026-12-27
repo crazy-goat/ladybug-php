@@ -11,6 +11,12 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Changed
+
+- The error messages for an unsupported value in `copyInto()` and in a bound parameter now name
+  `Stringable`. (#50)
+- The README, the `./configure --help` text and the `ladybug-ext` package description now give
+  all default liblbug search directories. (#47)
 ### Fixed
 
 - `FfiConnector::ffiIsUsable()` and `isAvailable()` now return false in a web SAPI where

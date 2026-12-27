@@ -277,7 +277,10 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
         return $successor;
     }
 
-    /** liblbug's own tabular rendering — mostly for debugging. */
+    /**
+     * The column names and the remaining rows as a text table, for debugging. It reads the rows
+     * to the end. Call reset() to read them again.
+     */
     public function __toString(): string
     {
         $lines = [implode(' | ', $this->columnNames())];

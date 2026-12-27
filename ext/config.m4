@@ -101,12 +101,23 @@ Searched: $LBUG_SEARCH_DIRS])
         dnl it exists to avoid. ladybug.map keeps liblbug's own symbols visible (its
         dnl downloaded extensions resolve against them) and hides the rest; the file explains
         dnl the split. --exclude-libs,ALL is the blunter alternative and breaks `LOAD json`.
-        dnl It is therefore not optional: a linker that refuses it stops configure. The probe
-        dnl keeps the current LDFLAGS, so it uses the same linker as the build.
+        dnl It is therefore not optional: a linker that refuses it stops configure.
+        dnl
+        dnl The first link has no script, so that a missing library is not reported as a
+        dnl refused script. The probe defines get_module because LLD rejects a script that
+        dnl names a missing symbol. Choose another linker with CC: the probe sees -fuse-ld in
+        dnl LDFLAGS, but libtool drops it from the shared link of the extension.
+        AC_MSG_CHECKING([whether liblbug.a and libstdc++ can be linked])
+        AC_LINK_IFELSE([AC_LANG_PROGRAM([[]], [[]])],
+          [AC_MSG_RESULT([yes])],
+          [AC_MSG_RESULT([no])
+           AC_MSG_ERROR([a test link with $LBUG_STATIC_LIB and -lstdc++ failed (see config.log).
+Check the C compiler, LDFLAGS and that the libstdc++ development package is installed.])])
+
         AC_MSG_CHECKING([whether the linker accepts a version script])
         LADYBUG_VERSION_SCRIPT=`cd "$srcdir" && pwd`/ladybug.map
         LDFLAGS="$LDFLAGS -Wl,--version-script=$LADYBUG_VERSION_SCRIPT"
-        AC_LINK_IFELSE([AC_LANG_PROGRAM([[]], [[]])],
+        AC_LINK_IFELSE([AC_LANG_PROGRAM([[void get_module(void) {}]], [[]])],
           [AC_MSG_RESULT([yes])],
           [AC_MSG_RESULT([no])
            AC_MSG_ERROR([the linker refused the version script $LADYBUG_VERSION_SCRIPT (see

@@ -108,6 +108,17 @@ final class PiePackageTest extends TestCase
         );
     }
 
+    public function testTheVersionScriptProbeCanOnlyFailBecauseOfTheScript(): void
+    {
+        // LLD rejects the script when the probe does not define get_module, and a missing library
+        // needs its own message, so a link without the script comes first.
+        self::assertMatchesRegularExpression(
+            '/AC_LINK_IFELSE\(\[AC_LANG_PROGRAM\(\[\[\]\].*?--version-script=.*?'
+                . 'AC_LINK_IFELSE\(\[AC_LANG_PROGRAM\(\[\[void get_module\(void\) \{\}\]\]/s',
+            $this->configM4(),
+        );
+    }
+
     public function testWindowsIsExcludedRatherThanUntested(): void
     {
         // The FFI connector looks for lbug_shared.dll but nothing has ever been run on Windows,

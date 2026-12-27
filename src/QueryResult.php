@@ -6,6 +6,7 @@ namespace Ladybug;
 
 use Ladybug\Connector\Connector;
 use Ladybug\Connector\Handle;
+use Ladybug\Exception\LadybugException;
 use Ladybug\Exception\QueryException;
 use Ladybug\Type\DataType;
 
@@ -249,7 +250,13 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
         return $rows;
     }
 
-    /** @return \Generator<int, array<string, mixed>> */
+    /**
+     * The remaining rows, one at a time. The cursor only moves forward, so a second foreach
+     * yields no rows; call reset() first. reset() inside the loop moves the cursor to the first
+     * row, and the loop continues from there.
+     *
+     * @return \Generator<int, array<string, mixed>>
+     */
     public function getIterator(): \Generator
     {
         $names = $this->uniqueColumnNames();
@@ -322,25 +329,53 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
     }
 
     /**
-     * The column names and the remaining rows as a text table, for debugging. It reads the rows
-     * to the end. Call reset() to read them again.
+     * The column names and all rows as a text table, for debugging. The cursor does not move:
+     * liblbug cannot tell its position and only reads forward, so a cast reads the result two
+     * times.
      */
     public function __toString(): string
     {
         $lines = [implode(' | ', $this->columnNames())];
-        foreach ($this as $row) {
-            $lines[] = implode(' | ', array_map(
-                static fn(mixed $v): string => match (true) {
-                    $v === null => 'NULL',
-                    \is_bool($v) => $v ? 'true' : 'false',
-                    \is_scalar($v), $v instanceof \Stringable => (string) $v,
-                    default => json_encode($v, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: get_debug_type($v),
-                },
-                $row,
-            ));
+        // The rows that are left tell where the cursor is, at no cost for an ordinary fetch.
+        $consumed = $this->consumed;
+        $rows = $this->count();
+        $left = $this->pass($rows);
+        $this->reset();
+        try {
+            foreach ($this as $row) {
+                $lines[] = implode(' | ', array_map(
+                    static fn(mixed $v): string => match (true) {
+                        $v === null => 'NULL',
+                        \is_bool($v) => $v ? 'true' : 'false',
+                        \is_scalar($v), $v instanceof \Stringable => (string) $v,
+                        default => json_encode($v, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: get_debug_type($v),
+                    },
+                    $row,
+                ));
+            }
+        } finally {
+            $this->reset();
+            $this->pass($rows - $left);
+            $this->consumed = $consumed;
         }
 
         return implode("\n", $lines);
+    }
+
+    /** Moves the cursor forward by at most $limit rows and returns how many it passed. */
+    private function pass(int $limit): int
+    {
+        for ($passed = 0; $passed < $limit; ++$passed) {
+            try {
+                if ($this->connector->fetch($this->handle) === null) {
+                    break;
+                }
+            } catch (LadybugException) {
+                // A row that fails to convert also moves the cursor; printing it reports the error.
+            }
+        }
+
+        return $passed;
     }
 
     public function close(): void

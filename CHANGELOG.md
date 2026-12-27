@@ -13,6 +13,8 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- `make mirror-ext PUSH=vX.Y.Z` now stops if `HEAD` is not the commit of tag `vX.Y.Z`. Before, it
+  could publish later changes to `ladybug-ext` under the tag of an old release. (#34)
 - `Connection::copyInto()` no longer silently stores `NULL` for a `Stringable` that returns an
   empty string. Such a value was written as a raw field of its own, so it missed the guard that
   refuses an empty string — the very change of value liblbug's CSV reader forces — and the row

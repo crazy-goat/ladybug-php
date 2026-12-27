@@ -69,6 +69,8 @@ final class BuildExtMirrorScriptTest extends TestCase
         $this->succeed(['git', 'init', '--quiet']);
         $this->succeed(['git', 'add', '-A']);
         $this->succeed(['git', 'commit', '--quiet', '-m', 'source']);
+        // Annotated, as releases are tagged: the tag object is not the commit itself.
+        $this->succeed(['git', 'tag', '-a', $this->releaseTag(), '-m', 'release']);
     }
 
     protected function tearDown(): void
@@ -114,14 +116,58 @@ final class BuildExtMirrorScriptTest extends TestCase
         self::assertSame("tests/001-load.phpt\n", $published);
     }
 
-    /** @return array{int, string} */
-    private function publish(): array
+    public function testPublishingRefusesACommitAfterTheTag(): void
+    {
+        $this->succeed(['git', 'commit', '--quiet', '--allow-empty', '-m', 'after the release']);
+
+        $this->assertRefused(
+            $this->publish(),
+            'HEAD is not the commit of tag ' . $this->releaseTag(),
+        );
+    }
+
+    public function testPublishingRefusesAMissingTag(): void
+    {
+        $this->succeed(['git', 'tag', '-d', $this->releaseTag()]);
+        // A branch of the same name is not the release tag.
+        $this->succeed(['git', 'branch', $this->releaseTag()]);
+
+        $this->assertRefused($this->publish(), 'there is no tag ' . $this->releaseTag());
+    }
+
+    public function testPublishingRefusesATagThatIsNotTheHeaderVersion(): void
+    {
+        $this->succeed(['git', 'tag', 'v999.0.0']);
+
+        $this->assertRefused($this->publish('v999.0.0'), 'does not match PHP_LADYBUG_VERSION');
+    }
+
+    /** @param array{int, string} $result */
+    private function assertRefused(array $result, string $message): void
+    {
+        [$exitCode, $output] = $result;
+
+        self::assertSame(1, $exitCode, $output);
+        self::assertStringContainsString($message, $output);
+        self::assertSame('', $this->succeed(['git', 'ls-remote', $this->directory . '/mirror.git']));
+    }
+
+    private function releaseTag(): string
     {
         $header = (string) file_get_contents($this->source . '/ext/php_ladybug.h');
         preg_match('/#define PHP_LADYBUG_VERSION "([^"]+)"/', $header, $match);
         self::assertTrue(isset($match[1]));
 
-        return $this->execute(['bash', 'tools/build-ext-mirror.sh', '--push', 'v' . $match[1]], $this->source);
+        return 'v' . $match[1];
+    }
+
+    /** @return array{int, string} */
+    private function publish(?string $tag = null): array
+    {
+        return $this->execute(
+            ['bash', 'tools/build-ext-mirror.sh', '--push', $tag ?? $this->releaseTag()],
+            $this->source,
+        );
     }
 
     /** @param list<string> $command */

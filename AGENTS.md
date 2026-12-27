@@ -18,7 +18,7 @@ in `tests/Integration/ParameterTest.php` and `TypeMappingTest.php` is deliberate
 | `stubs/` | PHPStan stubs for the extension ABI |
 | `tests/Unit/` | Unit suite, no database needed |
 | `tests/Integration/` | Integration suite, backend-agnostic (`LADYBUG_CONNECTOR=ffi` or `ext`) |
-| `tools/` | `fetch-liblbug.sh`, `verify-static-so.sh`, `run-asan.sh`, `build-ext-mirror.sh`, coverage gate |
+| `tools/` | `fetch-liblbug.sh`, `verify-static-so.sh`, `run-asan.sh`, `build-ext-mirror.sh`, `check-release-version.sh` and `publish-release.sh` (release workflow), coverage gate |
 | `bin/` | `lint.sh`, `pick-issue.sh`, `worktree*.sh` |
 | `docs/` | Process docs |
 

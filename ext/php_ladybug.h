@@ -107,6 +107,7 @@ zend_class_entry *rel_ce;
 zend_class_entry *path_ce;
 zend_class_entry *datetime_ce;
 zend_class_entry *dateinterval_ce;
+zval utc_epoch; /* per request: the object every temporal value is cloned from */
 ZEND_END_MODULE_GLOBALS(ladybug)
 
 ZEND_EXTERN_MODULE_GLOBALS(ladybug)

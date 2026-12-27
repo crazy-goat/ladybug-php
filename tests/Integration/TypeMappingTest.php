@@ -163,6 +163,65 @@ final class TypeMappingTest extends IntegrationTestCase
         self::assertSame($expected, $value->format('Y-m-d H:i:s.u'));
     }
 
+    /**
+     * Exact values, so both connectors are held to the same answer across the whole range.
+     * TIMESTAMP_NS stops at 1677..2262: liblbug itself wraps around outside it.
+     *
+     * @return iterable<string, array{string, string}>
+     */
+    public static function temporalRangeProvider(): iterable
+    {
+        foreach (['0500-03-01', '1969-07-20', '9999-12-31', '10000-01-01', '294000-01-01'] as $day) {
+            yield "DATE {$day}" => ["date('{$day}')", "{$day} 00:00:00.000000"];
+
+            $timestamp = "timestamp('{$day} 23:59:59.999999')";
+            yield "TIMESTAMP {$day}" => [$timestamp, "{$day} 23:59:59.999999"];
+            yield "TIMESTAMP_TZ {$day}" => ["CAST({$timestamp} AS TIMESTAMP_TZ)", "{$day} 23:59:59.999999"];
+
+            $whole = "timestamp('{$day} 12:34:56')";
+            yield "TIMESTAMP_SEC {$day}" => ["CAST({$whole} AS TIMESTAMP_SEC)", "{$day} 12:34:56.000000"];
+            yield "TIMESTAMP_MS {$day}" => [
+                "CAST(timestamp('{$day} 12:34:56.789') AS TIMESTAMP_MS)",
+                "{$day} 12:34:56.789000",
+            ];
+        }
+
+        foreach (['1700-01-01', '1969-07-20', '2200-01-01'] as $day) {
+            yield "TIMESTAMP_NS {$day}" => [
+                "CAST(timestamp('{$day} 12:34:56.789012') AS TIMESTAMP_NS)",
+                "{$day} 12:34:56.789012",
+            ];
+        }
+    }
+
+    #[DataProvider('temporalRangeProvider')]
+    public function testTemporalValuesAreExactAcrossTheRange(string $expression, string $expected): void
+    {
+        $value = $this->connection->query("RETURN {$expression} AS v")->fetchOne();
+
+        self::assertInstanceOf(\DateTimeImmutable::class, $value);
+        self::assertSame($expected, $value->format('Y-m-d H:i:s.u'));
+        self::assertSame('UTC', $value->getTimezone()->getName());
+        self::assertSame(0, $value->getOffset());
+        // The object must be usable for arithmetic, not only printable.
+        self::assertSame(
+            $value->getTimestamp() + 86400,
+            $value->modify('+1 day')->getTimestamp(),
+        );
+    }
+
+    public function testEachTemporalValueIsItsOwnObject(): void
+    {
+        $row = $this->connection->query('RETURN [date("2001-02-03"), date("2004-05-06")] AS v')->fetchOne();
+
+        self::assertIsArray($row);
+        self::assertContainsOnlyInstancesOf(\DateTimeImmutable::class, $row);
+        self::assertSame(
+            ['2001-02-03', '2004-05-06'],
+            array_map(static fn(\DateTimeImmutable $date): string => $date->format('Y-m-d'), $row),
+        );
+    }
+
     public function testIntervalIsMappedToDateInterval(): void
     {
         $value = $this->connection->query('RETURN interval("1 year 2 days 3 hours 4 minutes") AS v')->fetchOne();

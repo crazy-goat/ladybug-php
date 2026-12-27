@@ -29,6 +29,14 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- `copyInto()` works for a table or column name that is a reserved word, such as `Order`, and for
+  a name with a space, a dash, non-ASCII letters or a leading digit. It refuses a name that is
+  empty, is not UTF-8, or has a backtick, quote, backslash or control character. Before, it also
+  accepted `"Person\n"`. (#201)
+- A liblbug error from `copyInto()` shows `<copyInto rows>` in place of the path of the temporary
+  file. (#201)
+- The `parameters` of the `QueryException` that `query()` and `run()` throw in a failed
+  transaction do not change when the caller later writes to a referenced variable. (#201)
 - A nested `transaction()` on one connection now throws `Nested transaction() calls are not
   supported on one connection.` before any `BEGIN`, and does not fail the outer transaction. Before, the
   caller saw liblbug's `BEGIN` error and the outer work was lost. When `COMMIT` fails,

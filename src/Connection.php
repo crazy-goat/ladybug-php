@@ -275,6 +275,8 @@ final class Connection
      *                                  with a NUL byte), on an empty string for a column that is not
      *                                  STRING (liblbug would store NULL), and on a row that is a
      *                                  single null or has no value (liblbug would skip it)
+     * @throws QueryException           if liblbug refuses a statement, such as for a table that does
+     *                                  not exist
      */
     public function copyInto(string $table, iterable $rows, ?array $columns = null): int
     {
@@ -444,7 +446,12 @@ final class Connection
      */
     private function copyFromFile(string $table, array $columns, CsvSpool $spool): int
     {
-        $target = $columns === [] ? $table : \sprintf('%s (%s)', $table, implode(', ', $columns));
+        // Quoted, so that a reserved word or a space is a name too; assertIdentifier() refuses
+        // a backtick, so a name cannot end the quoting.
+        $target = \sprintf('`%s`', $table);
+        if ($columns !== []) {
+            $target .= \sprintf(' (`%s`)', implode('`, `', $columns));
+        }
 
         // file_format is explicit because liblbug otherwise infers it from the extension, and
         // a temporary file has none. Serial reads only when a value carried a newline: the
@@ -454,14 +461,13 @@ final class Connection
             $options[] = 'parallel=false';
         }
 
-        $result = $this->query(\sprintf(
-            "COPY %s FROM '%s' (%s)",
-            $target,
-            // The path is ours and contains no quote, but a copy statement is still a
-            // statement — do not hand liblbug an unescaped literal.
-            str_replace("'", "''", $spool->path),
-            implode(', ', $options),
-        ));
+        // The path is ours and contains no quote, but a copy statement is still a
+        // statement — do not hand liblbug an unescaped literal.
+        $path = str_replace("'", "''", $spool->path);
+        $result = $this->copyQuery(
+            \sprintf("COPY %s FROM '%s' (%s)", $target, $path, implode(', ', $options)),
+            [$path, $spool->path],
+        );
 
         // liblbug answers with "N tuples have been copied to the T table."; its count is
         // authoritative, and the spooled count is the fallback if the wording ever changes.
@@ -471,6 +477,32 @@ final class Connection
         }
 
         return $spool->rows();
+    }
+
+    /**
+     * Runs the COPY with the name of the temporary file taken out of its error: the file is an
+     * internal detail, and it is gone when the caller reads the message. The error is rewritten
+     * before the transaction notes it, so no later refusal carries the original.
+     *
+     * @param list<string> $paths every spelling of the file name that is in $cypher or an error
+     */
+    private function copyQuery(string $cypher, array $paths): QueryResult
+    {
+        $shown = str_replace($paths, '<copyInto rows>', $cypher);
+        $this->transaction->assertUsable($shown);
+
+        $handle = $this->transaction->watch(function () use ($cypher, $shown, $paths): Handle {
+            try {
+                return $this->connector->query($this->handle, $cypher);
+            } catch (QueryException $e) {
+                $message = str_replace($paths, '<copyInto rows>', $e->getMessage());
+            }
+
+            // Not chained: the previous exception would still show the file name.
+            throw new QueryException($message, $shown);
+        });
+
+        return new QueryResult($this->connector, $handle, $shown, owner: $this);
     }
 
     /**
@@ -545,14 +577,14 @@ final class Connection
     }
 
     /**
-     * Table and column names go into the statement as text, so they are checked rather than
-     * escaped: a Cypher identifier has no quoting form that would make arbitrary input safe.
+     * Table and column names go into the statements as text: inside backticks in COPY and
+     * inside a string literal in table_info(). What could end either one is refused.
      */
     private function assertIdentifier(string $name, string $kind): void
     {
-        if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $name) !== 1) {
+        if (preg_match('/^[^`\'"\\\\\p{Cc}]+$/Du', $name) !== 1) {
             throw new InvalidArgumentException(\sprintf(
-                'Not a usable %s name for a copy: "%s". Expected letters, digits and underscores, not starting with a digit.',
+                'Not a usable %s name for a copy: "%s". Expected UTF-8 text that is not empty and has no backtick, quote, backslash or control character.',
                 $kind,
                 $name,
             ));

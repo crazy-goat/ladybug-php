@@ -19,7 +19,10 @@ requirement the package refuses to run without — see
 
 ### Changed
 
-- The extension reads a `MAP` with integer or string keys in 25 to 30% less time. (#61)
+- The extension reads a `MAP` with integer or string keys faster. Measured on PHP 8.4 (macOS,
+  arm64): about 25 to 30% less time for maps of 10 entries, 10 to 15% less for 1 or 2 entries, and
+  33% (integer keys) to 60% (string keys) less for 100000 entries. A map with `DOUBLE` keys takes
+  the same time as before, within 3%. (#61)
 - `copyInto()` stores an empty string (or an empty `Stringable`) in a `STRING` column. For a
   column of another type it still throws `TypeException`, now with the row and column, because
   liblbug would store `NULL`. (#170)

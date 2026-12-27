@@ -651,8 +651,8 @@ static int ladybug_map_to_zval(lbug_value *value, zval *out)
             zval pair;
 
             array_init_size(&pair, 2);
-            add_assoc_zval(&pair, "key", key);
-            add_assoc_zval(&pair, "value", entry);
+            zend_hash_add_new(Z_ARRVAL(pair), ZSTR_KNOWN(ZEND_STR_KEY), key);
+            zend_hash_add_new(Z_ARRVAL(pair), ZSTR_KNOWN(ZEND_STR_VALUE), entry);
             add_next_index_zval(out, &pair);
         } else if (Z_TYPE_P(key) == IS_LONG) {
             zend_hash_index_update(Z_ARRVAL_P(out), Z_LVAL_P(key), entry);

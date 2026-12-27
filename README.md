@@ -662,7 +662,7 @@ PHP 8.2–8.5 on `linux-x86_64`, `linux-aarch64` and `macos-arm64`. There is no 
 yet. On PHP 8.6, use FFI (option 1) or build from source (option 3).
 
 ```bash
-V=0.6.0; PHP=$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')
+V=0.7.0; PHP=$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')
 curl -sLO "https://github.com/crazy-goat/ladybug-php/releases/download/v$V/ladybug-$V-php$PHP-linux-x86_64.tar.gz"
 tar xzf "ladybug-$V-php$PHP-linux-x86_64.tar.gz"
 cp "ladybug-$V-php$PHP-linux-x86_64/ladybug.so" "$(php-config --extension-dir)/"

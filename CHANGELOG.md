@@ -17,6 +17,8 @@ requirement the package refuses to run without — see
   value (even `-1`) and every value of 2^64 or more threw `TypeException`, while the extension
   returned the number. Both connectors now return the same numeric string with no bcmath, and
   the package no longer suggests the extension. (#29)
+- `make mirror-ext PUSH=vX.Y.Z` now stops if `HEAD` is not the commit of tag `vX.Y.Z`. Before, it
+  could publish later changes to `ladybug-ext` under the tag of an old release. (#34)
 - `Connection::copyInto()` no longer silently stores `NULL` for a `Stringable` that returns an
   empty string. Such a value was written as a raw field of its own, so it missed the guard that
   refuses an empty string — the very change of value liblbug's CSV reader forces — and the row

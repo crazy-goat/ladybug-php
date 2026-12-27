@@ -8,6 +8,7 @@ use Ladybug\Config;
 use Ladybug\Connection;
 use Ladybug\Connector\Connector;
 use Ladybug\Connector\ConnectorFactory;
+use Ladybug\Connector\Handle;
 use Ladybug\Database;
 use Ladybug\Exception\ConnectorException;
 use PHPUnit\Framework\TestCase;
@@ -30,6 +31,9 @@ abstract class IntegrationTestCase extends TestCase
 
     private string $workDirectory = '';
 
+    /** @var list<array{Connector, Handle}> */
+    private array $rawDatabases = [];
+
     protected function setUp(): void
     {
         $connector = self::connectorUnderTest();
@@ -45,6 +49,14 @@ abstract class IntegrationTestCase extends TestCase
 
     protected function tearDown(): void
     {
+        foreach ($this->rawDatabases as [$connector, $database]) {
+            // The FFI connector refuses a second close, and some tests close it themselves.
+            if ($database->isOpen()) {
+                $connector->closeDatabase($database);
+            }
+        }
+        $this->rawDatabases = [];
+
         // A subclass that skips before calling parent::setUp() never got a database, and
         // tearDown still runs — reaching for the typed property there turns a skip into an
         // error.
@@ -64,6 +76,19 @@ abstract class IntegrationTestCase extends TestCase
     protected function reopen(Config $config = new Config()): Database
     {
         return new Database($this->databasePath(), $config, self::connectorUnderTest());
+    }
+
+    /**
+     * Opens an in-memory database on the connector itself and closes it in tearDown(). An open
+     * database reserves 8 TB of address space, and the FFI connector does not free a dropped
+     * handle, so about 15 of them make every later open fail.
+     */
+    protected function openRawDatabase(Connector $connector): Handle
+    {
+        $database = $connector->openDatabase(':memory:', new Config());
+        $this->rawDatabases[] = [$connector, $database];
+
+        return $database;
     }
 
     protected static function connectorUnderTest(): Connector

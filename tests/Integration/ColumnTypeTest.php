@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Ladybug\Tests\Integration;
 
 use FFI\CData;
-use Ladybug\Config;
 use Ladybug\Connector\Ffi\FfiConnector;
 use Ladybug\Connector\Ffi\FfiHandle;
 use Ladybug\Exception\QueryException;
@@ -71,7 +70,7 @@ final class ColumnTypeTest extends IntegrationTestCase
 
         /** @var \FFI $ffi */
         $ffi = (new \ReflectionProperty($connector, 'ffi'))->getValue($connector);
-        $connection = $connector->connect($connector->openDatabase(':memory:', new Config()));
+        $connection = $connector->connect($this->openRawDatabase($connector));
         foreach ([
             'CREATE NODE TABLE A(id INT64, v INT64, PRIMARY KEY(id))',
             'CREATE NODE TABLE B(id INT64, v DOUBLE, PRIMARY KEY(id))',

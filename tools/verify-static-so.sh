@@ -5,8 +5,8 @@
 #
 # Run this inside the environment that breaks: a Linux process with intl loaded, so the system
 # libstdc++ is already mapped when liblbug initialises. `make docker-static` builds exactly
-# that image and calls this; the release workflow calls it again on the artefact it uploads,
-# in a container that has no repository in it.
+# that image and calls this; the release workflow calls it again on the artefact it uploads.
+# On Linux a run without libstdc++ already in the process fails: it would prove nothing.
 #
 # Four things are checked, and each one is a bug that shipped or nearly shipped:
 #
@@ -14,6 +14,7 @@
 #   2. no exported symbol that is not liblbug's  — 281 std:: and 23 unique leaked until v0.4.0
 #   3. liblbug's own symbols still exported      — hiding them breaks `LOAD json`
 #   4. INSTALL and LOAD actually run             — the crash itself, with intl in the process
+#                                                  (or another extension that brings libstdc++)
 #
 # Checks 2 and 3 are the two ways to get the export set wrong, and they pull against each
 # other: glibc binds STB_GNU_UNIQUE symbols process-wide regardless of RTLD_DEEPBIND, so
@@ -110,8 +111,15 @@ fi
 
 # -- 4. the crash itself -------------------------------------------------------------------
 
-php -m | grep -q '^intl$' \
-    || printf '  note  intl is not loaded, so the crash conditions are absent from this run\n'
+# The crash needs a system libstdc++ in the process before the extension under test arrives;
+# intl brings one, and so may other extensions, so ask the process rather than for intl by name.
+# Linux only: macOS has no such crash.
+if [ "$(uname -s)" != "Darwin" ]; then
+    case "$(php -r 'readfile("/proc/self/maps");')" in
+        *libstdc++*) pass "libstdc++ is in the PHP process, so the crash conditions are present" ;;
+        *) fail "no libstdc++ in the PHP process, so the crash is not tested — enable ext-intl" ;;
+    esac
+fi
 
 # INSTALL is reached through the library when there is one, and the artefact is only checked
 # for loadability when this runs against a bare .so outside a checkout.

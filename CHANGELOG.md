@@ -11,6 +11,14 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Fixed
+
+- The extension binds a parameter value that is a PHP reference, for example after a
+  `foreach` by reference. It refused such a value before. Its error for an unsupported value
+  now names a resource the way the FFI connector does. (#198)
+- A prepared statement does not change a referenced variable any more: a `Stringable` object
+  in such a variable stays an object. This applied to both connectors. (#198)
+
 ## [0.8.0] - 2026-12-27
 
 Supports liblbug 0.24.x. liblbug 0.19.x is refused.

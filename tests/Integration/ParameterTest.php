@@ -79,6 +79,62 @@ final class ParameterTest extends IntegrationTestCase
     }
 
     /** @return iterable<string, array{mixed}> */
+    public static function referenceProvider(): iterable
+    {
+        yield from self::bindableProvider();
+        yield 'DateTime' => [new \DateTime('2026-01-02 03:04:05', new \DateTimeZone('UTC'))];
+        yield 'DateTimeImmutable' => [new \DateTimeImmutable('2026-01-02 03:04:05', new \DateTimeZone('UTC'))];
+        yield 'Stringable' => [new class implements \Stringable {
+            public function __toString(): string
+            {
+                return 'from-stringable';
+            }
+        }];
+    }
+
+    /** A reference is what `foreach ($parameters as &$value)` leaves in an array. */
+    #[DataProvider('referenceProvider')]
+    public function testAReferenceIsBoundLikeItsValueAndStaysUnchanged(mixed $value): void
+    {
+        $variable = $value;
+        $expected = $this->connection->query('RETURN $v AS v', ['v' => $value])->fetchOne();
+
+        $actual = $this->connection->query('RETURN $v AS v', ['v' => &$variable])->fetchOne();
+
+        self::assertEquals($expected, $actual);
+        self::assertSame($value, $variable);
+    }
+
+    /** @return iterable<string, array{mixed, string}> */
+    public static function unsupportedReferenceProvider(): iterable
+    {
+        $open = fopen('php://memory', 'r');
+        $closed = fopen('php://memory', 'r');
+        \assert($open !== false && $closed !== false);
+        fclose($closed);
+
+        yield 'array' => [[1, 2], 'array'];
+        yield 'object' => [new \stdClass(), 'stdClass'];
+        yield 'open resource' => [$open, 'resource (stream)'];
+        yield 'closed resource' => [$closed, 'resource (closed)'];
+    }
+
+    #[DataProvider('unsupportedReferenceProvider')]
+    public function testAnUnsupportedValueIsNamedByItsType(mixed $value, string $type): void
+    {
+        $message = "Cannot bind \$v: {$type} is not supported.";
+
+        foreach ([['v' => $value], ['v' => &$value]] as $parameters) {
+            try {
+                $this->connection->query('RETURN $v AS v', $parameters);
+                self::fail('The value was bound.');
+            } catch (QueryException $e) {
+                self::assertStringStartsWith($message, $e->getMessage());
+            }
+        }
+    }
+
+    /** @return iterable<string, array{mixed}> */
     public static function nulStrings(): iterable
     {
         yield 'string' => ["a\0b"];

@@ -93,12 +93,16 @@ final class PreparedStatement
      * that is refused here, for both connectors. A Stringable is converted here too, so that
      * the string which was checked is the one which is bound.
      *
+     * The result is a new array: a value of $parameters can be a reference to a variable of
+     * the caller, so writing into $parameters would change that variable.
+     *
      * @param array<array-key, mixed> $parameters
      *
      * @return array<array-key, mixed>
      */
     private function asCStrings(array $parameters): array
     {
+        $bound = [];
         foreach ($parameters as $name => $value) {
             if (str_contains((string) $name, "\0")) {
                 throw new InvalidArgumentException(
@@ -108,7 +112,7 @@ final class PreparedStatement
 
             // A date that is also Stringable is bound as a date, not as its string.
             if ($value instanceof \Stringable && !$value instanceof \DateTimeInterface) {
-                $parameters[$name] = $value = (string) $value;
+                $value = (string) $value;
             }
 
             if (\is_string($value) && str_contains($value, "\0")) {
@@ -117,9 +121,11 @@ final class PreparedStatement
                     $name,
                 ));
             }
+
+            $bound[$name] = $value;
         }
 
-        return $parameters;
+        return $bound;
     }
 
     public function isClosed(): bool

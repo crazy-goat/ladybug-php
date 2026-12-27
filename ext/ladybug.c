@@ -462,21 +462,34 @@ static int ladybug_wrap_result(
     return SUCCESS;
 }
 
-/* Mirrors get_debug_type(), which is what the FFI connector's message uses. */
-static const char *ladybug_debug_type(zval *value)
+/* Throws the error for a value which cannot be bound. It names the type the way
+ * get_debug_type() does, which is what the FFI connector's message uses. */
+static void ladybug_throw_unsupported(zend_string *name, zval *value)
 {
+    const char *type;
+    const char *resource_type = NULL;
+
     switch (Z_TYPE_P(value)) {
-        case IS_NULL:     return "null";
-        case IS_TRUE:
-        case IS_FALSE:    return "bool";
-        case IS_LONG:     return "int";
-        case IS_DOUBLE:   return "float";
-        case IS_STRING:   return "string";
-        case IS_ARRAY:    return "array";
-        case IS_RESOURCE: return "resource";
-        case IS_OBJECT:   return ZSTR_VAL(Z_OBJCE_P(value)->name);
-        default:          return "mixed";
+        case IS_ARRAY:  type = "array"; break;
+        case IS_OBJECT: type = ZSTR_VAL(Z_OBJCE_P(value)->name); break;
+        case IS_RESOURCE:
+            /* A closed resource has no type name any more. */
+            resource_type = zend_rsrc_list_get_rsrc_type(Z_RES_P(value));
+            type = resource_type != NULL ? "resource" : "resource (closed)";
+            break;
+        default: type = "mixed"; break;
     }
+
+    ladybug_throw(
+        ladybug_query_error_ce,
+        "Cannot bind $%s: %s%s%s%s is not supported. Use scalars, null, "
+        "DateTimeInterface, Stringable, or pass a Cypher literal.",
+        ZSTR_VAL(name),
+        type,
+        resource_type != NULL ? " (" : "",
+        resource_type != NULL ? resource_type : "",
+        resource_type != NULL ? ")" : ""
+    );
 }
 
 /* Formats a DateTimeInterface the way the FFI connector binds it. */
@@ -504,6 +517,10 @@ static int ladybug_bind_parameter(zval *connection, zval *statement, zend_string
 {
     lbug_prepared_statement *stmt = &LADYBUG_STATEMENT_P(statement)->node->native.stmt;
     lbug_state state;
+
+    /* An element of the parameter array can be a reference, for example after a
+     * foreach by reference. It is only read here. */
+    ZVAL_DEREF(value);
 
     switch (Z_TYPE_P(value)) {
         case IS_NULL: {
@@ -542,13 +559,7 @@ static int ladybug_bind_parameter(zval *connection, zval *statement, zend_string
             }
             if (text == NULL) {
                 if (!EG(exception)) {
-                    ladybug_throw(
-                        ladybug_query_error_ce,
-                        "Cannot bind $%s: %s is not supported. Use scalars, null, "
-                        "DateTimeInterface, Stringable, or pass a Cypher literal.",
-                        ZSTR_VAL(name),
-                        ladybug_debug_type(value)
-                    );
+                    ladybug_throw_unsupported(name, value);
                 }
                 return FAILURE;
             }
@@ -567,15 +578,7 @@ static int ladybug_bind_parameter(zval *connection, zval *statement, zend_string
             zend_string_release(text);
             break;
         }
-        default:
-            ladybug_throw(
-                ladybug_query_error_ce,
-                "Cannot bind $%s: %s is not supported. Use scalars, null, "
-                "DateTimeInterface, Stringable, or pass a Cypher literal.",
-                ZSTR_VAL(name),
-                ladybug_debug_type(value)
-            );
-            return FAILURE;
+        default: ladybug_throw_unsupported(name, value); return FAILURE;
     }
 
     if (state != LbugSuccess) {

@@ -11,6 +11,11 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Fixed
+
+- Both connectors no longer lose one microsecond on some `INTERVAL` fractions. Before, for example,
+  249 microseconds gave a `DateInterval` with 248. (#188)
+
 ## [0.7.0] - 2026-12-27
 
 Supports liblbug 0.24.x. liblbug 0.19.x is refused.

@@ -26,9 +26,9 @@ jobs:
     name: Changes
     uses: crazy-goat/.github/.github/workflows/changes.yml@main
     with:
-      # tests/Unit/ExtensionVersionTest.php reads CHANGELOG.md, so a change to it needs the
-      # unit tests and must not count as docs-only. Other Markdown files are not read by tests.
-      docs-regex: '^((README|CONTRIBUTING|AGENTS)\.md|docs/.*|LICENSE.*|\.github/ISSUE_TEMPLATE/.*|\.github/pull_request_template\.md|\.gitignore)$'
+      # Unit tests read CHANGELOG.md and README.md (version and install command checks), so a
+      # change to them must not count as docs-only. Other Markdown files are not read by tests.
+      docs-regex: '^((CONTRIBUTING|AGENTS)\.md|docs/.*|LICENSE.*|\.github/ISSUE_TEMPLATE/.*|\.github/pull_request_template\.md|\.gitignore)$'
 
   docs:
     name: Docs

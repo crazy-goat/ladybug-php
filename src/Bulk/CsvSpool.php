@@ -45,6 +45,9 @@ final class CsvSpool
 
     private bool $sawNewline = false;
 
+    /** @var array<int, int> field position => number of the first row with an empty string there */
+    private array $emptyStrings = [];
+
     private function __construct(public readonly string $path)
     {
         $handle = fopen($this->path, 'wb');
@@ -74,11 +77,26 @@ final class CsvSpool
     public function writeRow(array $values): void
     {
         $fields = [];
-        foreach ($values as $value) {
-            $fields[] = $this->encode($value);
+        foreach ($values as $position => $value) {
+            $field = $this->encode($value);
+            // Only an empty string is written as just two quotes.
+            if ($field === self::QUOTE . self::QUOTE) {
+                $this->emptyStrings[$position] ??= $this->rows + 1;
+            }
+
+            $fields[] = $field;
         }
 
-        if (fwrite($this->handle, implode(self::DELIMITER, $fields) . "\n") === false) {
+        $line = implode(self::DELIMITER, $fields);
+        if ($line === '') {
+            throw new TypeException(\sprintf(
+                'Row %d is an empty line in CSV, which liblbug skips without an error. A row with no '
+                . 'value, or with a single null, needs CREATE.',
+                $this->rows + 1,
+            ));
+        }
+
+        if (fwrite($this->handle, $line . "\n") === false) {
             throw new InvalidArgumentException("Could not write to the temporary copy file {$this->path}.");
         }
 
@@ -88,6 +106,17 @@ final class CsvSpool
     public function rows(): int
     {
         return $this->rows;
+    }
+
+    /**
+     * Where empty strings went. COPY stores one only in a STRING column and silently turns it
+     * into NULL in every other type, so whoever runs the copy has to check the target.
+     *
+     * @return array<int, int> field position => number of the first row with an empty string there
+     */
+    public function emptyStrings(): array
+    {
+        return $this->emptyStrings;
     }
 
     /**
@@ -131,7 +160,7 @@ final class CsvSpool
             // empty-string guard: an empty Stringable was stored as NULL.
             \is_string($value) || $value instanceof \Stringable => $this->string((string) $value),
             default => throw new TypeException(\sprintf(
-                'Cannot copy a value of type %s. COPY FROM takes scalars, null and DateTimeInterface; '
+                'Cannot copy a value of type %s. copyInto() takes scalars, null, DateTimeInterface and Stringable; '
                 . 'for lists, structs or maps use CREATE with parameters instead.',
                 get_debug_type($value),
             )),
@@ -142,20 +171,9 @@ final class CsvSpool
      * The only route from a PHP string to a field in the file, which is why it does the
      * escaping too: nothing else here writes text, so there is nothing that can forget the
      * guard below.
-     *
-     * An empty string is refused. liblbug 0.19 read `""` and an empty field both as NULL, so
-     * copying '' stored NULL without saying so. liblbug 0.24 reads `""` as an empty string;
-     * the refusal stays until this API decides to accept it.
      */
     private function string(string $value): string
     {
-        if ($value === '') {
-            throw new TypeException(
-                'Cannot copy an empty string: copyInto() does not support it. Pass null if that is '
-                . 'what you mean, or insert this row with CREATE and parameters.',
-            );
-        }
-
         // liblbug's C API returns strings NUL-terminated, so the value would come back cut.
         if (str_contains($value, "\0")) {
             throw new TypeException(

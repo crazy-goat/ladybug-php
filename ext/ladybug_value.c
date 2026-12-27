@@ -377,9 +377,7 @@ static int ladybug_interval_to_zval(lbug_value *value, zval *out)
     diff->i = micros / 60000000LL;
     micros %= 60000000LL;
     diff->s = micros / 1000000LL;
-    /* Through the double of the "f" property and truncated, as a write to $f does it in
-     * ValueReader: for some fractions that is one microsecond less. */
-    diff->us = (timelib_sll) ((double) (micros % 1000000LL) / 1000000.0 * 1000000.0);
+    diff->us = micros % 1000000LL;
     diff->days = TIMELIB_UNSET;
 
     object = php_interval_obj_from_obj(Z_OBJ_P(out));
@@ -456,8 +454,8 @@ static int ladybug_label_of(
     int status;
 
     if (getter(value, &child) != LbugSuccess) {
-        ZVAL_EMPTY_STRING(out);
-        return SUCCESS;
+        ladybug_throw(ladybug_exception_ce, "Could not read the label of a graph value.");
+        return FAILURE;
     }
     status = ladybug_value_to_zval(&child, out);
     lbug_value_destroy(&child);

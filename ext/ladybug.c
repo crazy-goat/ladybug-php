@@ -398,7 +398,7 @@ static int ladybug_bind_parameter(lbug_prepared_statement *stmt, zend_string *na
                     ladybug_throw(
                         ladybug_query_error_ce,
                         "Cannot bind $%s: %s is not supported. Use scalars, null, "
-                        "DateTimeInterface, or pass a Cypher literal.",
+                        "DateTimeInterface, Stringable, or pass a Cypher literal.",
                         ZSTR_VAL(name),
                         ladybug_debug_type(value)
                     );
@@ -413,7 +413,7 @@ static int ladybug_bind_parameter(lbug_prepared_statement *stmt, zend_string *na
             ladybug_throw(
                 ladybug_query_error_ce,
                 "Cannot bind $%s: %s is not supported. Use scalars, null, "
-                "DateTimeInterface, or pass a Cypher literal.",
+                "DateTimeInterface, Stringable, or pass a Cypher literal.",
                 ZSTR_VAL(name),
                 ladybug_debug_type(value)
             );
@@ -503,20 +503,12 @@ ZEND_FUNCTION(ladybug_database_open)
         ZVAL_UNDEF(return_value);
         zend_string *reason = ladybug_take_string(lbug_get_last_error());
 
+        /* Only the reason: ExtConnector adds it to its own message. */
+        ladybug_throw(
+            ladybug_database_error_ce, "%s", reason != NULL ? ZSTR_VAL(reason) : "unknown"
+        );
         if (reason != NULL) {
-            ladybug_throw(
-                ladybug_database_error_ce,
-                "liblbug could not open the database at \"%s\": %s",
-                ZSTR_VAL(path),
-                ZSTR_VAL(reason)
-            );
             zend_string_release(reason);
-        } else {
-            ladybug_throw(
-                ladybug_database_error_ce,
-                "liblbug could not open the database at \"%s\".",
-                ZSTR_VAL(path)
-            );
         }
         RETURN_THROWS();
     }

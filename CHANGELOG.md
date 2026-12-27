@@ -11,11 +11,58 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Security
+
+- Both connectors refuse a NUL byte that liblbug would have cut off without an error. A bound
+  string or `Stringable` value throws `TypeException`; query text, a parameter name and a database
+  path throw `InvalidArgumentException`. Strings that are read back are still cut at the first NUL;
+  the README says so. (#62)
+- The README says that a database file is trusted input. Do not open a file from an untrusted
+  source. (#63)
+
+### Added
+
+- A release also carries prebuilt extension binaries for PHP 8.6 on `linux-x86_64`,
+  `linux-aarch64` and `macos-arm64`, so it has 15 archives and `SHA256SUMS`. The binaries are for
+  NTS PHP; the official `php:8.6-cli` image is ZTS and cannot load them. (#187)
+
+### Changed
+
+- `copyInto()` stores an empty string (or an empty `Stringable`) in a `STRING` column. For a
+  column of another type it still throws `TypeException`, now with the row and column, because
+  liblbug would store `NULL`. (#170)
+- The error messages for an unsupported value in `copyInto()` and in a bound parameter now name
+  `Stringable`. (#50)
+- The README, the `./configure --help` text and the `ladybug-ext` package description now give
+  all default liblbug search directories. (#47)
+- `copyInto()` with `columns: []` now means the same as no `columns:`, so keyed rows are stored
+  by name. Before, they were stored by position, whatever the keys said. (#54)
+
 ### Fixed
 
+- `copyInto()` checks the shape of every row against the first one, also with `columns:`. A
+  batch that mixed keyed and positional rows could store values in the wrong columns; it now
+  throws `InvalidArgumentException` with the row number, as does a positional row with another
+  number of values. (#54)
+- `copyInto()` reads the table's columns once per call and refuses, before `COPY`, an unknown
+  column, a name in another letter case (liblbug stored `NULL`), a row width that does not fit
+  the table (liblbug ignored one extra empty value) and a row that is a single `null` or a row
+  with no value (liblbug skipped it). Unknown names and wrong widths now throw `InvalidArgumentException`. (#54)
+- Publishing the `ladybug-ext` mirror now pushes `main` and the tag atomically, can be run again,
+  never moves a published tag, and leaves `main` alone for a release older than the newest. (#55)
+- Both connectors no longer lose one microsecond on some `INTERVAL` fractions. Before, for example,
+  249 microseconds gave a `DateInterval` with 248. (#188)
+- Keyed rows keep all values when the `#N` suffix of a duplicate column name is also a real
+  column name. `a, a, a#2` now gives the keys `a`, `a#3`, `a#2`. (#155)
+- `fetchAllKeyedBy()` reports a NULL key value as a value that is not usable as an array key,
+  not as an out-of-range column. (#51)
 - `FfiConnector::ffiIsUsable()` and `isAvailable()` now return false in a web SAPI where
   `ffi.enable=preload` forbids FFI because `opcache.preload` does not contain this library. Before,
   any non-empty `opcache.preload` made them return true, and opening the database then failed. (#154)
+- The native extension now throws `ConnectorException` when liblbug cannot read the label of a node
+  or a relationship, as the FFI connector does. Before, it returned an empty label. (#52)
+- The message of a failed database open now ends with ` Reason: ` and the error from liblbug, on
+  both connectors. (#53)
 
 ## [0.7.0] - 2026-12-27
 

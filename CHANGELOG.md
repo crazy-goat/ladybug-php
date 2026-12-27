@@ -11,6 +11,11 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Fixed
+
+- `count()` on a result throws `QueryException` when the row count does not fit in a PHP `int`.
+  It no longer reports such a result as empty. (#81)
+
 ## [0.8.0] - 2026-12-27
 
 Supports liblbug 0.24.x. liblbug 0.19.x is refused.

@@ -81,12 +81,21 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
         return $this->columnTypes ??= $this->connector->columnTypes($this->handle);
     }
 
-    /** The number of rows the statement produced. */
+    /**
+     * The number of rows the statement produced.
+     *
+     * @throws QueryException when the number does not fit in a PHP int
+     */
     public function count(): int
     {
         $this->assertOpen();
 
-        return max(0, $this->connector->rowCount($this->handle));
+        $count = $this->connector->rowCount($this->handle);
+        if ($count < 0) {
+            throw new QueryException('The row count does not fit in a PHP int.', $this->cypher);
+        }
+
+        return $count;
     }
 
     /** @return array{compilingTimeMs: float, executionTimeMs: float} */

@@ -194,6 +194,17 @@ final class QueryResultTest extends TestCase
         self::assertCount(2, $this->resultOf([['Ada', 36], ['Piotr', 40]]));
     }
 
+    public function testCountRefusesARowCountThatWrappedNegative(): void
+    {
+        $result = $this->resultOf([]);
+        $this->connector->rowCount = -1;
+
+        $this->expectException(QueryException::class);
+        $this->expectExceptionMessage('The row count does not fit in a PHP int.');
+
+        $result->count();
+    }
+
     public function testColumnTypesAreMappedToTheEnum(): void
     {
         self::assertSame([DataType::Int64, DataType::Int64], $this->resultOf([])->columnTypes());

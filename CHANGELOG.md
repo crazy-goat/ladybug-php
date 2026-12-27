@@ -27,6 +27,10 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- A nested `transaction()` on one connection now throws `Nested transaction() calls are not
+  supported on one connection.` before any `BEGIN`, and the outer transaction goes on. Before, the
+  caller saw liblbug's `BEGIN` error and the outer work was lost. When `COMMIT` fails,
+  `transaction()` now tries `ROLLBACK` and rethrows the `COMMIT` error. (#71)
 - `count()` on a result throws `QueryException` when the row count does not fit in a PHP `int`.
   It no longer reports such a result as empty. (#81)
 - `fetchColumn()` and `fetchAllKeyedBy()` accept the `#2`, `#3` names that `fetchRow()` gives to

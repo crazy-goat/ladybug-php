@@ -39,6 +39,8 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- The README no longer says that `ffi.enable=preload` counts as off for CLI scripts. It is enough
+  for the CLI; ordinary scripts under a web SAPI need `ffi.enable=1`. (#10)
 - The extension accepts integer parameter keys like the FFI connector, so `$0` and `$1` can be
   bound. It used to throw a `QueryException`. (#4)
 - `make mirror-ext PUSH=vX.Y.Z` refuses to publish when the working tree has untracked files,

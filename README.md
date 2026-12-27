@@ -290,7 +290,9 @@ If one call sends more than one statement, `nextResultSet()` gives the result of
 statement. `queryMultiple()` uses it to collect all the results.
 
 Duplicate column names (`RETURN p.name, p.name`) would collide as array keys, so repeats
-get a `#2`, `#3` suffix. Use `fetchNumeric()` when positions matter.
+get a `#2`, `#3` suffix. The first occurrence keeps its name, and a suffix never takes the
+name of a real column: `a, a, a#2` gives the keys `a`, `a#3`, `a#2`. Use `fetchNumeric()`
+when positions matter.
 
 ## Type mapping
 
@@ -598,7 +600,7 @@ once per connector on each — plus a job that builds against the static archive
 resulting `.so` carries no liblbug dependency. Against liblbug 0.24.1. macOS arm64 is not part
 of CI: the test suite and AddressSanitizer are run by hand on a Mac before a release.
 
-Releases carry a built extension for each of PHP 8.2–8.5 on `linux-x86_64`, `linux-aarch64` and
+Releases carry a built extension (NTS) for each of PHP 8.2–8.6 on `linux-x86_64`, `linux-aarch64` and
 `macos-arm64`. Every binary is verified before it is attached: the export set is checked against
 [`ext/ladybug.map`](ext/ladybug.map), both suites run with `intl` loaded — the condition that
 crashes a dynamically linked liblbug — and a clean-room step queries through the extension with
@@ -673,8 +675,15 @@ under a web SAPI, which need `ffi.enable=1`, or this package's `src/` preloaded 
 ### 2. Prebuilt extension binary — no toolchain, full speed
 
 Every [release](https://github.com/crazy-goat/ladybug-php/releases) carries `ladybug.so` for
-PHP 8.2–8.5 on `linux-x86_64`, `linux-aarch64` and `macos-arm64`. There is no binary for PHP 8.6
-yet. On PHP 8.6, use FFI (option 1) or build from source (option 3).
+PHP 8.2–8.6 on `linux-x86_64`, `linux-aarch64` and `macos-arm64`. The binaries for PHP 8.6 start
+with release 0.8.0.
+
+The binaries are for non-thread-safe (NTS) PHP only. `php -v` prints `NTS` or `ZTS`. The official
+Docker image `php:8.6-cli` is ZTS and cannot load them. On a ZTS PHP, do one of these:
+
+- use an NTS image, for example `php:8.6-nts`
+- use FFI (option 1)
+- build from source (option 3)
 
 ```bash
 V=0.7.0; PHP=$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')
@@ -687,8 +696,8 @@ echo 'extension=ladybug.so' > "$(php-config --ini-dir)/99-ladybug.ini"
 The PHP version has to match exactly — module ABIs differ between minors and PHP refuses the
 wrong one. `SHA256SUMS` is attached to the same release. liblbug is linked into these binaries,
 so nothing else is needed on the machine; they are ~20 MB for that reason, and because [only the
-static linkage avoids the `INSTALL` crash](#ladybugdb-extensions). Debug and ZTS builds are not
-covered — those need option 3.
+static linkage avoids the `INSTALL` crash](#ladybugdb-extensions). Debug builds of PHP are not
+covered.
 
 ### 3. From source
 
@@ -707,7 +716,7 @@ another extension carrying libstdc++ is loaded.
 |  | needs | speed | `INSTALL` safe on Linux |
 |---|---|---|---|
 | FFI | `ext-ffi` + liblbug on disk | baseline | yes, handled by the connector |
-| prebuilt binary | matching PHP version | fastest | yes, linked statically |
+| prebuilt binary | matching PHP version, NTS | fastest | yes, linked statically |
 | PIE | toolchain + liblbug on disk | fastest | with `--enable-ladybug-static` |
 | built from source | phpize, C toolchain, 80 MB archive | fastest | with `--enable-ladybug-static` |
 

@@ -377,9 +377,7 @@ static int ladybug_interval_to_zval(lbug_value *value, zval *out)
     diff->i = micros / 60000000LL;
     micros %= 60000000LL;
     diff->s = micros / 1000000LL;
-    /* Through the double of the "f" property and truncated, as a write to $f does it in
-     * ValueReader: for some fractions that is one microsecond less. */
-    diff->us = (timelib_sll) ((double) (micros % 1000000LL) / 1000000.0 * 1000000.0);
+    diff->us = micros % 1000000LL;
     diff->days = TIMELIB_UNSET;
 
     object = php_interval_obj_from_obj(Z_OBJ_P(out));

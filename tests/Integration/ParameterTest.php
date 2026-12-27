@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Ladybug\Tests\Integration;
 
+use Ladybug\Database;
+use Ladybug\Exception\InvalidArgumentException;
 use Ladybug\Exception\QueryException;
+use Ladybug\Exception\TypeException;
 use Ladybug\PreparedStatement;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -73,6 +76,105 @@ final class ParameterTest extends IntegrationTestCase
         };
 
         self::assertSame('from-stringable', $this->connection->query('RETURN $v AS v', ['v' => $stringable])->fetchOne());
+    }
+
+    /** @return iterable<string, array{mixed}> */
+    public static function nulStrings(): iterable
+    {
+        yield 'string' => ["a\0b"];
+        yield 'Stringable' => [new class implements \Stringable {
+            public function __toString(): string
+            {
+                return "a\0b";
+            }
+        }];
+    }
+
+    #[DataProvider('nulStrings')]
+    public function testABoundStringWithANulByteIsRefused(mixed $value): void
+    {
+        $this->expectException(TypeException::class);
+        $this->expectExceptionMessage('Cannot bind $v: a string with a NUL byte');
+
+        $this->connection->query('RETURN $v AS v', ['v' => $value]);
+    }
+
+    public function testAParameterNameWithANulByteIsRefused(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('parameter name with a NUL byte');
+
+        $this->connection->query('RETURN $v AS v', ["v\0w" => 1]);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function textEntryPoints(): iterable
+    {
+        yield 'query' => ['query'];
+        yield 'run' => ['run'];
+        yield 'queryMultiple' => ['queryMultiple'];
+        yield 'prepare' => ['prepare'];
+    }
+
+    #[DataProvider('textEntryPoints')]
+    public function testQueryTextWithANulByteIsRefused(string $method): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('query text with a NUL byte');
+
+        $this->connection->{$method}("RETURN 1\0 AS v");
+    }
+
+    public function testADatabasePathWithANulByteIsRefused(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('database path with a NUL byte');
+
+        new Database($this->databasePath() . "-other\0tail", connector: self::connectorUnderTest());
+    }
+
+    public function testACopyNameWithANulByteIsRefused(): void
+    {
+        foreach ([["Person\0x", null], ['Person', ["name\0x"]]] as [$table, $columns]) {
+            try {
+                $this->connection->copyInto($table, [['Ada']], $columns);
+                self::fail('A name with a NUL byte was accepted.');
+            } catch (InvalidArgumentException $e) {
+                self::assertStringStartsWith('Not a usable ', $e->getMessage());
+            }
+        }
+    }
+
+    public function testARefusedBindingLeavesTheStatementAsItWas(): void
+    {
+        $statement = $this->connection->prepare('RETURN $a AS a');
+        self::assertSame('x', $statement->execute(['a' => 'x'])->fetchOne());
+
+        try {
+            $statement->execute(['a' => 'y', 'b' => "\0"]);
+            self::fail('A value with a NUL byte was bound.');
+        } catch (TypeException) {
+        }
+
+        self::assertSame('z', $statement->execute(['a' => 'z'])->fetchOne());
+    }
+
+    public function testAStringableIsConvertedOnce(): void
+    {
+        $stringable = new class implements \Stringable {
+            public int $calls = 0;
+
+            public function __toString(): string
+            {
+                return 'call-' . ++$this->calls;
+            }
+        };
+
+        $result = $this->connection->query('RETURN $v AS v', ['v' => $stringable]);
+
+        self::assertSame('call-1', $result->fetchOne());
+        self::assertSame(1, $stringable->calls);
+        self::assertSame(['v' => $stringable], $result->parameters);
     }
 
     public function testAPreparedStatementIsReusableWithDifferentValues(): void

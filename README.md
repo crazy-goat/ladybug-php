@@ -239,7 +239,30 @@ $database->close();                        // optional; the destructor also rele
 
 Every `Config` field defaults to `null`, meaning "leave liblbug's own default alone" —
 only what you set is overwritten. A negative size or thread count throws an
-`InvalidArgumentException`.
+`InvalidArgumentException`, and so does a `bufferPoolSize` above 8796093022208 (8 TiB) or a
+`maxThreads` above 4096.
+
+These limits do not cover all machines. At open, liblbug 0.24.1 takes about 1/512 of
+`bufferPoolSize` as memory and starts `maxThreads` threads. When the system cannot give that,
+the PHP process stops or hangs without an exception. Keep both values near the size of the
+machine.
+
+`new Database()` also throws an `InvalidArgumentException` for a path that is too long, because
+liblbug stops the process for it:
+
+| | macOS | Linux |
+|---|---|---|
+| File name | 240 UTF-16 units | 240 bytes |
+| File name, read-only | 232 UTF-16 units | 232 bytes |
+| Directory name | 255 UTF-16 units | 255 bytes |
+| Full path | 1008 bytes | 4080 bytes |
+| Full path, read-only | 1000 bytes | 4072 bytes |
+
+The full path is the path after `~`, the working directory, `.` and `..` are applied. On macOS,
+the path with the symbolic links of its directory resolved also counts. There, the library can
+refuse a path that liblbug would open: a path near the limit with a relative symbolic link.
+A relative path needs a working directory that PHP can read. A file name above 232 opens read-write and writes, but
+`CHECKPOINT` fails with an error. A file system with shorter names than these has no check.
 
 Each open database reserves 8 TB of address space, so one process can hold only about 15 open
 databases on Linux x86_64 and macOS; the next open fails with `Mmap for size 8796093022208 failed`.

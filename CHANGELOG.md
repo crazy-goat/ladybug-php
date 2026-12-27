@@ -13,6 +13,16 @@ requirement the package refuses to run without — see
 
 ### Changed
 
+- **Breaking:** `Config` now throws an `InvalidArgumentException` for a `bufferPoolSize` above
+  8796093022208 (8 TiB) and for `maxThreads` above 4096. Before, a huge `bufferPoolSize` stopped
+  the PHP process, and a huge `maxThreads` stopped it on macOS or blocked it on Linux. (#205)
+- `new Database()` now throws an `InvalidArgumentException` for a path that is too long: a file
+  name above 240, a directory name above 255 (UTF-16 units on macOS, bytes on Linux), or a full
+  path above 1008 bytes on macOS and 4080 on Linux. A read-only open has lower limits: a file name
+  of 232, and a full path of 1000 and 4072 bytes. The check uses the path after `~`, the working
+  directory, `.` and `..` are applied. A relative path is also refused when the working directory
+  cannot be read. Before, such a path could stop the PHP process; a too long name in a missing
+  directory gave a `DatabaseException`. (#205)
 - **Breaking:** a `DateTimeInterface` parameter and a `DateTimeInterface` value in `copyInto()`
   are converted to UTC before they are written. Before, the zone was dropped and the local time
   was stored as UTC. A `DATE` column in `copyInto()` keeps the calendar day of the zone of the

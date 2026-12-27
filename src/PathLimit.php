@@ -1,0 +1,135 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Ladybug;
+
+use Ladybug\Exception\InvalidArgumentException;
+
+/**
+ * Refuses a database path that is too long for the file system. liblbug 0.24.1 does not return
+ * an error for it: a C++ exception leaves its C API and the process stops.
+ *
+ * macOS counts a name in UTF-16 units and Linux counts it in bytes. Both count the whole path
+ * in bytes.
+ *
+ * @internal
+ */
+final class PathLimit
+{
+    private const NAME_MAX = 255;
+
+    /**
+     * The length of ".wal.checkpoint". A read-write open stops the process when this suffix makes
+     * the name too long. liblbug also makes ".checkpoint.intent.lock", but a read-write open
+     * returns an error for that one, so a name that leaves no room for it still opens and writes.
+     */
+    private const SUFFIX = 15;
+
+    /** The length of ".checkpoint.intent.lock": a read-only open stops the process for it too. */
+    private const READ_ONLY_SUFFIX = 23;
+
+    /**
+     * @throws InvalidArgumentException if a name in the path, or the whole path, is too long, or
+     *                                  if a relative path has no working directory to start at
+     */
+    public static function check(string $path, bool $readOnly): void
+    {
+        if ($path === '' || $path === ':memory:') {
+            return;
+        }
+
+        $suffix = $readOnly ? self::READ_ONLY_SUFFIX : self::SUFFIX;
+        $full = self::expand($path);
+        $names = explode('/', $full);
+        $last = array_key_last($names);
+
+        foreach ($names as $index => $name) {
+            $limit = $index === $last ? self::NAME_MAX - $suffix : self::NAME_MAX;
+            $unit = \PHP_OS_FAMILY === 'Darwin' ? 'UTF-16 units' : 'bytes';
+            $length = \PHP_OS_FAMILY === 'Darwin' ? self::utf16Length($name) : \strlen($name);
+
+            if ($length > $limit) {
+                throw new InvalidArgumentException(\sprintf(
+                    'Cannot open the database: %s in the path is %d %s long and the limit is %d.',
+                    $index === $last ? 'the file name' : 'a directory name',
+                    $length,
+                    $unit,
+                    $limit,
+                ));
+            }
+        }
+
+        // PHP_MAXPATHLEN is PATH_MAX, which includes the terminating NUL.
+        $limit = \PHP_MAXPATHLEN - 1 - $suffix;
+        $length = \strlen($full);
+
+        // macOS also counts the path with the symbolic links of its directory resolved. The kernel
+        // counts less for a relative link, so this can refuse a path that opens: on purpose.
+        if (\PHP_OS_FAMILY === 'Darwin') {
+            // The nearest directory that resolves: a path below it can already be too long.
+            $directory = $full;
+            do {
+                $directory = substr($directory, 0, (int) strrpos($directory, '/'));
+                // Silenced: open_basedir makes realpath() warn, and the open then decides.
+                $real = $directory === '' ? false : @realpath($directory);
+            } while ($real === false && $directory !== '');
+
+            if ($real !== false) {
+                $length = max($length, \strlen($real) + \strlen($full) - \strlen($directory));
+            }
+        }
+
+        if ($length > $limit) {
+            throw new InvalidArgumentException(\sprintf(
+                'Cannot open the database: the full path is %d bytes long and the limit is %d.',
+                $length,
+                $limit,
+            ));
+        }
+    }
+
+    /**
+     * The path that liblbug opens: "~" is the home directory, a relative path starts at the
+     * working directory, and ".", ".." and repeated slashes are removed from the text.
+     */
+    private static function expand(string $path): string
+    {
+        if ($path[0] === '~') {
+            $path = getenv('HOME', true) . substr($path, 1);
+        }
+
+        if (!str_starts_with($path, '/')) {
+            $directory = getcwd();
+            if ($directory === false) {
+                throw new InvalidArgumentException(
+                    'Cannot open the database: the path is relative and the working directory cannot be read. '
+                    . 'Use an absolute path.',
+                );
+            }
+            $path = $directory . '/' . $path;
+        }
+
+        $names = [];
+        foreach (explode('/', $path) as $name) {
+            if ($name === '..') {
+                array_pop($names);
+            } elseif ($name !== '' && $name !== '.') {
+                $names[] = $name;
+            }
+        }
+
+        // A trailing slash stays: the last name is then empty and the one before is a directory.
+        if (preg_match('#/(\.\.?)?$#D', $path) === 1) {
+            $names[] = '';
+        }
+
+        return '/' . implode('/', $names);
+    }
+
+    /** One unit for each character, and two for a character of four bytes. */
+    private static function utf16Length(string $name): int
+    {
+        return (int) preg_match_all('/[^\x80-\xBF]/', $name) + (int) preg_match_all('/[\xF0-\xF7]/', $name);
+    }
+}

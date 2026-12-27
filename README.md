@@ -256,7 +256,8 @@ remain:
   that is what you mean, or insert that row with `CREATE`.
 - **A string with a NUL byte is refused.** liblbug cuts a string at the NUL when it returns it.
 - **Only scalars, `null`, `DateTimeInterface` and `Stringable`.** `copyInto()` copies a
-  `Stringable` object as its string. Lists, structs and maps have no CSV spelling; use `CREATE` with parameters for those.
+  `Stringable` object as its string. Lists, structs and maps have no CSV spelling; use `CREATE`
+  with parameters for those.
 
 ### QueryResult
 
@@ -281,7 +282,7 @@ $result->isConsumed();                     // true after a fetch found no more r
 $result->nextResultSet();                  // result of the next statement, or null
 $result->cypher;                           // ?string, the text of the query
 $result->parameters;                       // array, the bound parameters
-(string) $result;                          // text table of the rows, for debugging
+(string) $result;                          // remaining rows as text, consumes them (see reset())
 $result->close();                          // optional, the destructor also releases
 ```
 

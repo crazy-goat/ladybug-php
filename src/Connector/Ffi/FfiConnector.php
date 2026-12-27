@@ -248,7 +248,7 @@ final readonly class FfiConnector implements Connector
             ),
             $value instanceof \Stringable => $this->ffi->lbug_prepared_statement_bind_string($address, $name, (string) $value),
             default => throw new QueryException(\sprintf(
-                'Cannot bind $%s: %s is not supported. Use scalars, null, DateTimeInterface, or pass a Cypher literal.',
+                'Cannot bind $%s: %s is not supported. Use scalars, null, DateTimeInterface, Stringable, or pass a Cypher literal.',
                 $name,
                 get_debug_type($value),
             )),

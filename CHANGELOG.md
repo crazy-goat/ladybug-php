@@ -11,6 +11,13 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Changed
+
+- The error messages for an unsupported value in `copyInto()` and in a bound parameter now name
+  `Stringable`. (#50)
+- The README, the `./configure --help` text and the `ladybug-ext` package description now give
+  all default liblbug search directories. (#47)
+
 ## [0.7.0] - 2026-12-27
 
 Supports liblbug 0.24.x. liblbug 0.19.x is refused.

@@ -140,9 +140,11 @@ only the C++ runtime and libc), which is the right trade for containers and for 
 you would rather not ship a second shared object. liblbug is C++ behind a C API, so the
 static link pulls in `libc++`/`libstdc++` explicitly.
 
-`./configure` options: `--enable-ladybug` (required), `--with-liblbug=DIR` (where `lbug.h`
-and the library live; defaults to searching `../lib`, `/usr/local`, `/opt/homebrew`) and
-`--enable-ladybug-static`.
+`./configure` options: `--enable-ladybug` (required), `--with-liblbug=DIR` (the directory of
+`lbug.h` and the library) and `--enable-ladybug-static`. The build searches these directories
+for liblbug, in this order: `..`, `../lib` (both relative to the extension source),
+`/usr/local`, `/usr` and `/opt/homebrew`. If you give `DIR`, the build searches `DIR` and
+`DIR/lib` first.
 
 ## Installing liblbug (FFI)
 
@@ -253,8 +255,9 @@ remain:
 - **An empty string is refused.** `copyInto()` throws instead of copying `''`. Pass `null` if
   that is what you mean, or insert that row with `CREATE`.
 - **A string with a NUL byte is refused.** liblbug cuts a string at the NUL when it returns it.
-- **Only scalars, `null` and `DateTimeInterface`.** Lists, structs and maps have no CSV
-  spelling; use `CREATE` with parameters for those.
+- **Only scalars, `null`, `DateTimeInterface` and `Stringable`.** `copyInto()` copies a
+  `Stringable` object as its string. Lists, structs and maps have no CSV spelling; use `CREATE`
+  with parameters for those.
 
 ### QueryResult
 
@@ -265,6 +268,7 @@ of memory. `fetchAll()` is the explicit opt-in to materialising everything.
 foreach ($result as $row) { … }            // array<string, mixed> per row
 $result->fetchRow();                       // next row keyed by column name, or null
 $result->fetchNumeric();                   // next row positionally
+$result->fetchAllNumeric();                // every remaining row, positionally
 $result->fetchOne();                       // first column of the next row
 $result->fetchAll();                       // every remaining row
 $result->fetchColumn('p.name');            // one column, flattened
@@ -274,7 +278,16 @@ $result->columnTypes();                    // list<DataType>
 count($result);                            // rows produced
 $result->summary();                        // ['compilingTimeMs' => …, 'executionTimeMs' => …]
 $result->reset();                          // rewind and read again
+$result->isConsumed();                     // true after a fetch found no more rows
+$result->nextResultSet();                  // result of the next statement, or null
+$result->cypher;                           // ?string, the text of the query
+$result->parameters;                       // array, the bound parameters
+(string) $result;                          // remaining rows as text, consumes them (see reset())
+$result->close();                          // optional, the destructor also releases
 ```
+
+If one call sends more than one statement, `nextResultSet()` gives the result of the next
+statement. `queryMultiple()` uses it to collect all the results.
 
 Duplicate column names (`RETURN p.name, p.name`) would collide as array keys, so repeats
 get a `#2`, `#3` suffix. The first occurrence keeps its name, and a suffix never takes the
@@ -305,6 +318,7 @@ when positions matter.
 | `RECURSIVE_REL` | `Ladybug\Type\Path` |
 | `JSON` (json extension) | `string` — the JSON text |
 | `NULL` | `null` |
+| `ANY`, `POINTER` and a type that this client does not know | `string`: the text that liblbug makes |
 
 `TIMESTAMP_NS` is truncated to microseconds, PHP's finest resolution — read it as
 `CAST(col AS STRING)` when the extra digits matter.
@@ -654,7 +668,8 @@ That unpacks into the package's own `lib/`, which is where the connector looks f
 [Installing liblbug (FFI)](#installing-liblbug-ffi) for the manual route);
 `LADYBUG_LIBRARY=/path/to/liblbug.so` overrides it. Needs `ext-ffi` enabled, and `ffi.enable`
 must allow it: `preload` (the default) is enough for CLI scripts, but not for ordinary scripts
-under a web SAPI, which need `ffi.enable=1`. Slower than the extension — see the
+under a web SAPI, which need `ffi.enable=1`, or this package's `src/` preloaded with
+`opcache.preload`. Slower than the extension — see the
 [benchmark](#choosing-a-backend) — because every value crosses the FFI boundary.
 
 ### 2. Prebuilt extension binary — no toolchain, full speed

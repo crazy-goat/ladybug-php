@@ -6,6 +6,7 @@ namespace Ladybug\Tests\Unit;
 
 use Ladybug\Tools\CoverageGate;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -119,7 +120,49 @@ final class CoverageGateTest extends TestCase
     }
 
     /**
-     * @param array<string, array<int, int>> $files       file => line => hits
+     * @return iterable<string, array{string}>
+     */
+    public static function unusableMinimums(): iterable
+    {
+        yield 'empty' => [''];
+        yield 'a word' => ['seventy'];
+        yield 'a percent sign' => ['77%'];
+        yield 'zero' => ['0'];
+        yield 'negative' => ['-1'];
+    }
+
+    #[DataProvider('unusableMinimums')]
+    public function testTheScriptRejectsAnUnusableMinimum(string $minimum): void
+    {
+        [$status, $output] = $this->gate($minimum, $this->clover(['A.php' => [1 => 1]]));
+
+        self::assertSame(2, $status, $output);
+        self::assertStringContainsString('must be a number above 0', $output);
+    }
+
+    public function testTheScriptAcceptsAPositiveMinimum(): void
+    {
+        [$status, $output] = $this->gate('77.5', $this->clover(['A.php' => [1 => 1]]));
+
+        self::assertSame(0, $status, $output);
+    }
+
+    /**
+     * @return array{int, string}
+     */
+    private function gate(string ...$arguments): array
+    {
+        $command = implode(' ', array_map(
+            escapeshellarg(...),
+            [PHP_BINARY, __DIR__ . '/../../tools/coverage-gate.php', ...array_values($arguments)],
+        ));
+        exec($command . ' 2>&1', $output, $status);
+
+        return [$status, implode("\n", $output)];
+    }
+
+    /**
+     * @param array<string, array<int, int>> $files      file => line => hits
      * @param array<int, int>                $methods     line => hits, emitted as type="method"
      */
     private function clover(array $files, array $methods = []): string

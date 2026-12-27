@@ -35,6 +35,8 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- Using a result or statement handle after its connection was closed throws `ConnectionException`
+  on both connectors. The FFI connector threw `ConnectorException`. (#2)
 - `bin/lint.sh` works with Rector 2.9 again, which removed `SetList::EARLY_RETURN`; the
   development requirement is now `rector/rector: ^2.9.5`. The early-return rules still in Rector
   run as part of `SetList::CODE_QUALITY`. (#143)

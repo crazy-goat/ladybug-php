@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Ladybug\Tests\Unit;
 
 use Ladybug\Connection;
+use Ladybug\Connector\Handle;
 use Ladybug\Database;
 use Ladybug\Exception\ConnectionException;
 use Ladybug\Exception\ConnectorException;
+use Ladybug\Exception\QueryException;
 use Ladybug\Tests\Fake\FakeConnector;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -53,6 +55,50 @@ final class ConnectionTest extends TestCase
         $this->connection->copyInto('T', [], ['a']);
 
         self::assertSame([], preg_grep('/^query\(/', $this->connector->calls));
+    }
+
+    public function testANestedTransactionSendsNoQuery(): void
+    {
+        $this->connection->transaction(static function (Connection $c): void {
+            try {
+                $c->transaction(static fn(): null => null);
+                self::fail('the nested call must throw');
+            } catch (QueryException) {
+            }
+        });
+
+        self::assertSame(
+            ['query(BEGIN TRANSACTION)', 'query(COMMIT)'],
+            array_values(preg_grep('/^query\(/', $this->connector->calls) ?: []),
+        );
+    }
+
+    public function testAFailedCommitIsRolledBackAndRethrown(): void
+    {
+        $connector = new class extends FakeConnector {
+            public function query(Handle $connection, string $cypher): Handle
+            {
+                $result = parent::query($connection, $cypher);
+                if ($cypher === 'COMMIT') {
+                    throw new QueryException('commit failed', $cypher);
+                }
+
+                return $result;
+            }
+        };
+        $connection = (new Database(':memory:', connector: $connector))->connect();
+
+        try {
+            $connection->transaction(static fn(): null => null);
+            self::fail('transaction() must throw');
+        } catch (QueryException $e) {
+            self::assertSame('commit failed', $e->getMessage());
+        }
+
+        self::assertSame(
+            ['query(BEGIN TRANSACTION)', 'query(COMMIT)', 'query(ROLLBACK)'],
+            array_values(preg_grep('/^query\(/', $connector->calls) ?: []),
+        );
     }
 
     public function testAQueryWithoutParametersSkipsPreparation(): void

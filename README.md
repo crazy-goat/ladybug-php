@@ -267,7 +267,22 @@ A negative value for `setMaxThreads()` or `setQueryTimeout()` throws a `Connecto
 ### Transactions
 
 `transaction()` sends `BEGIN TRANSACTION`, calls your function, and sends `COMMIT`. When the
-function throws, it sends `ROLLBACK` and rethrows.
+function throws, it sends `ROLLBACK` and rethrows. When `COMMIT` fails, it tries `ROLLBACK` and
+rethrows the `COMMIT` error. An error from `COMMIT` does not prove that nothing was stored: a
+query timeout can interrupt `COMMIT` after liblbug has stored the data.
+
+A connection has one transaction. A nested `transaction()` on the same connection, also while a
+Fiber is suspended in one, throws a `QueryException` before anything reaches liblbug: `Nested
+transaction() calls are not supported on one connection.` This refusal does not fail the outer
+transaction. If no query has failed in it, catch the exception inside the outer function to go on
+and commit all its work. Without a catch, the outer transaction rolls back. After a failed query
+the outer transaction cannot commit, and a nested call throws the `This transaction failed.`
+exception above. Do not call `transaction()` after a manual `BEGIN TRANSACTION`:
+liblbug refuses it and rolls the manual transaction back. A `transaction()` on another connection
+commits or rolls back on its own, also when the outer one rolls back.
+
+Do not pass a generator function: its body runs only when the returned `Generator` is iterated,
+after `COMMIT` and without the protection of the transaction.
 
 liblbug rolls a transaction back on a binder or runtime error. So one query error fails the
 whole `transaction()`, also when your function catches it:

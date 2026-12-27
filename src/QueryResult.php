@@ -197,7 +197,7 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
                     'Column %s is out of range; the result has %d column(s): %s.',
                     var_export($column, true),
                     \count($row),
-                    implode(', ', $this->columnNames()),
+                    implode(', ', $this->uniqueColumnNames()),
                 ), $this->cypher);
             }
 
@@ -376,6 +376,7 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
 
     private function columnIndex(string $name): int
     {
+        $this->assertOpen();
         $names = $this->uniqueColumnNames();
         $index = array_search($name, $names, true);
         if ($index === false) {

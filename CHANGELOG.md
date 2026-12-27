@@ -344,7 +344,7 @@ First release. Two backends behind one API, held to the same integration suite.
   meaningful liblbug C call, with value conversion inside the connector and errors as
   exceptions.
 - `Connector\Ffi\FfiConnector`: talks to `liblbug` through PHP's FFI, no compilation
-  required. `Cdef` transcribes the header by hand; `CdefMatchesHeaderTest` compares all 92
+  required. `Cdef` transcribes the header by hand; `CdefMatchesHeaderTest` compares all 94
   declarations against the shipped `lbug.h`, because a wrong declaration corrupts memory
   rather than failing.
 - `ext/`: a native extension exposing the same ABI, converting values in C. Shared linkage

@@ -74,6 +74,13 @@ final class ResultApiTest extends IntegrationTestCase
         self::assertSame(['p.name', 'p.name#2'], array_keys((array) $row));
     }
 
+    public function testASuffixNeverTakesTheNameOfARealColumn(): void
+    {
+        $row = $this->connection->query('RETURN 1 AS a, 2 AS a, 3 AS `a#2`')->fetchRow();
+
+        self::assertSame(['a' => 1, 'a#3' => 2, 'a#2' => 3], $row);
+    }
+
     public function testSeveralStatementsInOneCallProduceSeveralResults(): void
     {
         $results = $this->connection->queryMultiple('RETURN 1 AS a; RETURN 2 AS b; RETURN 3 AS c');

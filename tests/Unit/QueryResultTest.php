@@ -139,6 +139,24 @@ final class QueryResultTest extends TestCase
         self::assertSame(['name' => 'Alan', 'name#2' => 'Turing'], $result->fetchRow());
     }
 
+    public function testASuffixNeverTakesTheNameOfARealColumn(): void
+    {
+        $result = $this->resultOf([[1, 2, 3]], ['a', 'a', 'a#2']);
+
+        $expected = ['a' => 1, 'a#3' => 2, 'a#2' => 3];
+        self::assertSame($expected, $result->fetchRow());
+        self::assertSame([$expected], $result->reset()->fetchAll());
+        self::assertSame([1 => $expected], $result->reset()->fetchAllKeyedBy('a'));
+        self::assertSame([$expected], iterator_to_array($result->reset()));
+    }
+
+    public function testASuffixNeverTakesAnEarlierColumnName(): void
+    {
+        $result = $this->resultOf([[1, 2, 3, 4, 5]], ['a#2', 'a', 'a', 'a', 'a#2']);
+
+        self::assertSame(['a#2' => 1, 'a' => 2, 'a#3' => 3, 'a#4' => 4, 'a#2#2' => 5], $result->fetchRow());
+    }
+
     public function testConsumptionIsTrackedAndResetRewinds(): void
     {
         $result = $this->resultOf([['Ada', 36]]);

@@ -11,6 +11,11 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Fixed
+
+- Keyed rows keep all values when the `#N` suffix of a duplicate column name is also a real
+  column name. `a, a, a#2` now gives the keys `a`, `a#3`, `a#2`. (#155)
+
 ## [0.7.0] - 2026-12-27
 
 Supports liblbug 0.24.x. liblbug 0.19.x is refused.

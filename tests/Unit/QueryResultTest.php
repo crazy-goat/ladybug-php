@@ -168,6 +168,31 @@ final class QueryResultTest extends TestCase
         self::assertSame([$expected], iterator_to_array($result->reset()));
     }
 
+    /** @return iterable<string, array{string, int}> */
+    public static function uniqueNames(): iterable
+    {
+        yield 'first occurrence' => ['a', 1];
+        yield 'suffixed repeat' => ['a#3', 2];
+        yield 'real column that looks like a suffix' => ['a#2', 3];
+    }
+
+    #[DataProvider('uniqueNames')]
+    public function testAColumnIsFoundByTheNameARowHasForIt(string $name, int $value): void
+    {
+        $result = $this->resultOf([[1, 2, 3]], ['a', 'a', 'a#2']);
+
+        self::assertSame([$value], $result->fetchColumn($name));
+        self::assertSame([$value => ['a' => 1, 'a#3' => 2, 'a#2' => 3]], $result->reset()->fetchAllKeyedBy($name));
+    }
+
+    public function testAnUnknownNameErrorListsTheNamesOfARow(): void
+    {
+        $this->expectException(QueryException::class);
+        $this->expectExceptionMessage('No column named "nope". The result has: a, a#2.');
+
+        $this->resultOf([[1, 2]], ['a', 'a'])->fetchColumn('nope');
+    }
+
     public function testASuffixNeverTakesAnEarlierColumnName(): void
     {
         $result = $this->resultOf([[1, 2, 3, 4, 5]], ['a#2', 'a', 'a', 'a', 'a#2']);

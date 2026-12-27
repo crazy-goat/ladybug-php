@@ -15,6 +15,8 @@ requirement the package refuses to run without — see
 
 - `count()` on a result throws `QueryException` when the row count does not fit in a PHP `int`.
   It no longer reports such a result as empty. (#81)
+- `fetchColumn()` and `fetchAllKeyedBy()` accept the `#2`, `#3` names that `fetchRow()` gives to
+  duplicate columns. The "No column named" error lists these names. (#220)
 
 ## [0.8.0] - 2026-12-27
 

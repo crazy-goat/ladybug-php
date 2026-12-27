@@ -376,12 +376,13 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
 
     private function columnIndex(string $name): int
     {
-        $index = array_search($name, $this->columnNames(), true);
+        $names = $this->uniqueColumnNames();
+        $index = array_search($name, $names, true);
         if ($index === false) {
             throw new QueryException(\sprintf(
                 'No column named "%s". The result has: %s.',
                 $name,
-                implode(', ', $this->columnNames()),
+                implode(', ', $names),
             ), $this->cypher);
         }
 

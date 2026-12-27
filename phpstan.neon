@@ -19,7 +19,9 @@ parameters:
         # tests/Unit/Ffi/CdefMatchesHeaderTest.php instead.
         -
             message: '#Call to an undefined method FFI::#'
-            path: src/Connector/Ffi/*
+            paths:
+                - src/Connector/Ffi/*
+                - tests/Integration/ColumnTypeTest.php
         # C struct fields are reached through FFI\CData's magic __get/__set. The field
         # names come straight from the structs in Cdef. The header test does not compare
         # structs, so check them against lbug.h by hand.

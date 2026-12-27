@@ -10,7 +10,7 @@ use Ladybug\Connector\LibraryVersion;
  * The subset of lbug.h this connector needs, hand-transcribed so we don't depend on a
  * C preprocessor at runtime. Keep in sync with the header shipped alongside liblbug.
  *
- * Verified against lbug.h from LadybugDB v0.19.1.
+ * Verified against lbug.h from LadybugDB v0.24.1.
  *
  * @internal the declarations track liblbug's header, so they change whenever it does
  */
@@ -37,6 +37,7 @@ final class Cdef
                 bool enable_checksums;
                 bool enable_multi_writes;
                 bool enable_default_hash_index;
+                uint64_t physical_plan_pool_per_thread;
             $threadQos} lbug_system_config;
 
             typedef struct { void* _database; } lbug_database;

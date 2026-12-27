@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  LIBLBUG_VERSION: '0.19.1'
+  LIBLBUG_VERSION: '0.24.1'
   # Composer fetches dists from codeload.github.com, which rate-limits unauthenticated
   # requests hard enough to fail every job at once — it happened four times in one afternoon.
   # The automatic token needs no setup and raises the limit.

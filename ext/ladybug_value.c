@@ -1077,7 +1077,7 @@ int ladybug_typed_value_to_zval(lbug_value *value, lbug_data_type_id type_id, zv
         }
         case LBUG_LIST:   return ladybug_list_to_zval(value, out);
         case LBUG_STRUCT: return ladybug_struct_to_zval(value, out);
-        /* liblbug 0.19.1's list and struct accessors reject ARRAY and UNION values —
+        /* liblbug 0.24.1's list accessors reject ARRAY and UNION values —
          * lbug_value_get_list_size() fails outright on a fixed-size ARRAY — so its own
          * rendering is the only way to reach the contents through the C API. The value is
          * intact: cast(col AS STRING) in Cypher gives the same text. Callers who want

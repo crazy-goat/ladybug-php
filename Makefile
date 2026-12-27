@@ -40,6 +40,13 @@ ext-static:
 	$(call with_mode,static)
 	cd ext && phpize -q && ./configure --enable-ladybug --enable-ladybug-static --with-liblbug=$(LIBLBUG_DIR) >/dev/null && $(MAKE) -s
 
+# AddressSanitizer is not run in CI: run `make ext-asan && make test-asan` on a Mac before a
+# release tag. The extension manages C resources by hand (handles pinned by refcount, parents
+# freed after children), and functional tests pass right up until the corruption surfaces
+# somewhere else. It has to be a Mac: on Linux PHP dlopens every extension with RTLD_DEEPBIND,
+# which the sanitizer runtime refuses to run alongside, including the extension under test, so
+# no distro PHP can host this without being rebuilt with ASan. dyld has no such flag.
+#
 # Instrumented build for `make test-asan`. Reconfigures, so it always rebuilds from scratch;
 # run `make ext` afterwards to get an uninstrumented .so back (ASAN slows queries down a lot).
 ext-asan:
@@ -79,8 +86,8 @@ test-both: test-ffi test-ext
 #
 # Only that suite: run-tests.php gives its children a clean environment, so neither the
 # preloaded runtime nor USE_ZEND_ALLOC reaches them and every .phpt would silently SKIP —
-# reporting success with zero tests run. Hence the guard below; a sanitizer job that quietly
-# checks nothing is worse than no sanitizer job.
+# reporting success with zero tests run. Hence the guard below; a sanitizer run that quietly
+# checks nothing is worse than no sanitizer run.
 #
 # RUNNER wraps the php invocation only, never make: on macOS the sanitizer cannot be inserted
 # into Apple-signed binaries ("Sanitizer load violates platform policy").

@@ -206,6 +206,10 @@ final class LibraryLocatorTest extends TestCase
 
     public function testFfiIsUsableInAWebSapiWhenTheLibraryIsPreloaded(): void
     {
+        if (!\extension_loaded('Zend OPcache')) {
+            self::markTestSkipped('needs opcache to preload the library');
+        }
+
         $preload = tempnam(sys_get_temp_dir(), 'preload');
         if ($preload === false) {
             self::fail('could not create a temporary file');

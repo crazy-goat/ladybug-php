@@ -230,6 +230,11 @@ Every `Config` field defaults to `null`, meaning "leave liblbug's own default al
 only what you set is overwritten. A negative size or thread count throws an
 `InvalidArgumentException`.
 
+Each open database reserves 8 TB of address space, so one process can hold only about 15 open
+databases on Linux x86_64 and macOS; the next open fails with `Mmap for size 8796093022208 failed`.
+To open more, set a smaller `maxDbSize` (a power of two, for example `1 << 34` for 16 GB), which
+is also the largest size that the database can then grow to.
+
 **A database file is trusted input.** liblbug reads the file, and the sizes stored in it drive
 how much memory a query uses. A damaged or hostile file can use all the memory of the process.
 Do not open a database file from a source that you do not trust.

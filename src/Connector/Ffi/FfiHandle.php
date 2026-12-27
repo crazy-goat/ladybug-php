@@ -6,6 +6,7 @@ namespace Ladybug\Connector\Ffi;
 
 use FFI\CData;
 use Ladybug\Connector\Handle;
+use Ladybug\Exception\ConnectionException;
 use Ladybug\Exception\ConnectorException;
 use Ladybug\Type\DataType;
 
@@ -53,9 +54,12 @@ final class FfiHandle implements Handle
         }
 
         if ($this->parent instanceof Handle && !$this->parent->isOpen()) {
-            throw new ConnectorException(
-                "This {$this->kind} handle is unusable: its parent {$this->parent->kind()} was closed.",
-            );
+            $message = "This {$this->kind} handle is unusable: its parent {$this->parent->kind()} was closed.";
+
+            // Same class as the extension connector: a closed connection is a connection error.
+            throw $this->parent->kind() === 'connection'
+                ? new ConnectionException($message)
+                : new ConnectorException($message);
         }
 
         return $this->data;

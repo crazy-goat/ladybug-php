@@ -117,16 +117,50 @@ final class ResultApiTest extends IntegrationTestCase
         self::assertSame([], $result->fetchAll());
     }
 
-    public function testStringificationShowsEveryRowAndRewinds(): void
+    public function testStringificationShowsEveryRowAndKeepsTheCursor(): void
     {
-        $result = $this->connection->query('MATCH (p:Person) RETURN p.name ORDER BY p.name');
-        $result->fetchRow();
+        $result = $this->connection->query('UNWIND [1, 2, 3] AS a RETURN a');
 
-        $text = (string) $result;
+        foreach ([0, 1, 2, 3] as $fetched) {
+            $result->reset();
+            for ($i = 0; $i < $fetched; ++$i) {
+                $result->fetchRow();
+            }
 
-        self::assertSame("p.name\nAda\nPiotr", $text);
-        self::assertSame($text, (string) $result);
-        self::assertSame(['Ada', 'Piotr'], $result->fetchColumn());
+            foreach (['first cast', 'second cast'] as $cast) {
+                self::assertSame("a\n1\n2\n3", (string) $result, "{$cast} after {$fetched}");
+            }
+
+            self::assertSame(\array_slice([1, 2, 3], $fetched), $result->fetchColumn(), "after {$fetched}");
+        }
+
+        self::assertTrue($result->isConsumed());
+        self::assertSame("a\n1\n2\n3", (string) $result);
+        self::assertTrue($result->isConsumed());
+        self::assertNull($result->fetchRow());
+    }
+
+    public function testACastInEveryIterationDoesNotChangeTheLoop(): void
+    {
+        $result = $this->connection->query('UNWIND [1, 2, 3] AS a RETURN a');
+
+        $seen = [];
+        foreach ($result as $row) {
+            $seen[] = $row['a'];
+            self::assertSame("a\n1\n2\n3", (string) $result);
+            self::assertLessThan(10, \count($seen), 'the loop does not end');
+        }
+
+        self::assertSame([1, 2, 3], $seen);
+    }
+
+    public function testACastBetweenFetchRowAndFetchAll(): void
+    {
+        $result = $this->connection->query('UNWIND [1, 2, 3] AS a RETURN a');
+
+        self::assertSame(['a' => 1], $result->fetchRow());
+        self::assertSame("a\n1\n2\n3", (string) $result);
+        self::assertSame([['a' => 2], ['a' => 3]], $result->fetchAll());
     }
 
     public function testACastLeavesTheOtherResultsOfAChainAlone(): void
@@ -139,10 +173,10 @@ final class ResultApiTest extends IntegrationTestCase
         self::assertNotNull($second);
         self::assertSame(3, $second->fetchOne());
         self::assertSame("a\n1\n2", (string) $first);
-        self::assertSame(4, $second->fetchOne());
         self::assertSame("b\n3\n4", (string) $second);
+        self::assertSame(4, $second->fetchOne());
         self::assertNull($second->nextResultSet());
-        self::assertSame(1, $first->fetchOne());
+        self::assertSame(2, $first->fetchOne());
     }
 
     public function testAWriteResultWithoutRowsCanBeCast(): void

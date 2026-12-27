@@ -276,33 +276,78 @@ final class QueryResultTest extends TestCase
         self::assertSame("name | age\nAda | 36\nPiotr | NULL", $rendered);
     }
 
-    public function testStringificationShowsEveryRowAndRewinds(): void
+    /** @return iterable<string, array{int}> */
+    public static function fetchedBeforeACast(): iterable
     {
-        $result = $this->resultOf([['Ada', 36], ['Piotr', 40]]);
-        $result->fetchRow();
-        $result->fetchRow();
-        $result->fetchRow();
-
-        foreach (['first cast', 'second cast'] as $cast) {
-            self::assertSame("name | age\nAda | 36\nPiotr | 40", (string) $result, $cast);
-        }
-        self::assertFalse($result->isConsumed());
-        self::assertSame('Ada', $result->fetchOne());
+        yield 'no row' => [0];
+        yield 'one row' => [1];
+        yield 'all rows but one' => [2];
+        yield 'all rows' => [3];
+        yield 'past the end' => [4];
     }
 
-    public function testAForeachStartsAgainAfterACastInIt(): void
+    #[DataProvider('fetchedBeforeACast')]
+    public function testStringificationShowsEveryRowAndKeepsTheCursor(int $fetched): void
     {
-        $result = $this->resultOf([['Ada', 36], ['Piotr', 40]]);
-
-        $seen = [];
-        foreach ($result as $index => $row) {
-            $seen[$index] = $row['name'];
-            if ($index === 0) {
-                self::assertNotSame('', (string) $result);
-            }
+        $result = $this->resultOf([[1], [2], [3]], ['a']);
+        for ($i = 0; $i < $fetched; ++$i) {
+            $result->fetchRow();
         }
 
-        self::assertSame(['Ada', 'Ada', 'Piotr'], $seen);
+        foreach (['first cast', 'second cast'] as $cast) {
+            self::assertSame("a\n1\n2\n3", (string) $result, $cast);
+        }
+
+        self::assertSame($fetched > 3, $result->isConsumed());
+        self::assertSame(\array_slice([1, 2, 3], $fetched), $result->fetchColumn());
+    }
+
+    public function testACastInEveryIterationDoesNotChangeTheLoop(): void
+    {
+        $result = $this->resultOf([[1], [2], [3]], ['a']);
+
+        $seen = [];
+        foreach ($result as $row) {
+            $seen[] = $row['a'];
+            self::assertNotSame('', (string) $result);
+            self::assertLessThan(10, \count($seen), 'the loop does not end');
+        }
+
+        self::assertSame([1, 2, 3], $seen);
+    }
+
+    public function testACastThatFailsInTheMiddleKeepsTheCursor(): void
+    {
+        $result = $this->resultOf([[1], [2], [3]], ['a']);
+        $result->fetchRow();
+        $this->connector->failingRow = 2;
+
+        try {
+            self::fail('Cast with a failing row: ' . $result);
+        } catch (QueryException $e) {
+            self::assertSame('Bad row.', $e->getMessage());
+        }
+
+        self::assertSame(2, $result->fetchOne());
+    }
+
+    public function testARowThatFailsToConvertCountsAsPassed(): void
+    {
+        $result = $this->resultOf([[1], [2], [3]], ['a']);
+        $this->connector->failingRow = 0;
+
+        try {
+            $result->fetchRow();
+            self::fail('The row did not fail.');
+        } catch (QueryException) {
+        }
+
+        try {
+            self::fail('Cast with a failing row: ' . $result);
+        } catch (QueryException) {
+        }
+
+        self::assertSame(2, $result->fetchOne());
     }
 
     public function testASecondForeachIsEmpty(): void

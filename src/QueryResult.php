@@ -243,8 +243,8 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
 
     /**
      * The remaining rows, one at a time. The cursor only moves forward, so a second foreach
-     * yields no rows; call reset() first. reset() and a string cast inside the loop move the
-     * cursor to the first row, and the loop continues from there.
+     * yields no rows; call reset() first. reset() inside the loop moves the cursor to the first
+     * row, and the loop continues from there.
      *
      * @return \Generator<int, array<string, mixed>>
      */
@@ -298,13 +298,17 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
     }
 
     /**
-     * The column names and all rows as a text table, for debugging. It calls reset() before and
-     * after, so the cursor ends at the first row. Do not cast a result inside a loop that
-     * fetches from it: each cast moves the loop back to the first row, so it never ends.
+     * The column names and all rows as a text table, for debugging. The cursor does not move:
+     * liblbug cannot tell its position and only reads forward, so a cast reads the result up to
+     * three times.
      */
     public function __toString(): string
     {
         $lines = [implode(' | ', $this->columnNames())];
+        // The rows that are left tell where the cursor is, at no cost for an ordinary fetch.
+        $consumed = $this->consumed;
+        $rows = $this->count();
+        $left = $this->pass($rows);
         $this->reset();
         try {
             foreach ($this as $row) {
@@ -320,9 +324,27 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
             }
         } finally {
             $this->reset();
+            $this->pass($rows - $left);
+            $this->consumed = $consumed;
         }
 
         return implode("\n", $lines);
+    }
+
+    /** Moves the cursor forward by at most $limit rows and returns how many it passed. */
+    private function pass(int $limit): int
+    {
+        for ($passed = 0; $passed < $limit; ++$passed) {
+            try {
+                if ($this->connector->fetch($this->handle) === null) {
+                    break;
+                }
+            } catch (QueryException) {
+                // A row that fails to convert also moves the cursor; printing it reports the error.
+            }
+        }
+
+        return $passed;
     }
 
     public function close(): void

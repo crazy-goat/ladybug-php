@@ -349,7 +349,7 @@ $result->isConsumed();                     // true after a fetch found no more r
 $result->nextResultSet();                  // result of the next statement, or null
 $result->cypher;                           // ?string, the text of the query
 $result->parameters;                       // array, the bound parameters
-(string) $result;                          // all rows as text; the cursor goes to the first row
+(string) $result;                          // all rows as text; the cursor does not move
 $result->close();                          // optional, the destructor also releases
 ```
 
@@ -357,9 +357,9 @@ If one call sends more than one statement, `nextResultSet()` gives the result of
 statement. `queryMultiple()` uses it to collect all the results.
 
 The cursor of a result only moves forward. A second `foreach` over the same result yields no
-rows; call `reset()` first. A string cast shows all rows, also after a fetch, and leaves the
-cursor at the first row. A cast or `reset()` inside a `foreach` over the same result starts
-the rows again. Do not cast a result in every iteration: the loop never ends.
+rows; call `reset()` first. A `reset()` inside a `foreach` over the same result starts the rows
+again. A string cast shows all rows, also after a fetch, and does not move the cursor. It reads
+the result up to three times, so do not cast a large result in every iteration.
 
 Duplicate column names (`RETURN p.name, p.name`) would collide as array keys, so repeats
 get a `#2`, `#3` suffix. The first occurrence keeps its name, and a suffix never takes the

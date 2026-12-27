@@ -13,6 +13,9 @@ use Ladybug\Exception\InvalidArgumentException;
  */
 final readonly class Config
 {
+    /**
+     * @throws InvalidArgumentException if a size or count is negative
+     */
     public function __construct(
         /** Buffer pool size in bytes. Larger keeps more of the database in memory. */
         public ?int $bufferPoolSize = null,
@@ -27,7 +30,19 @@ final readonly class Config
         public ?string $connector = null,
         /** Explicit path to liblbug (FFI connector only). Falls back to auto-discovery. */
         public ?string $libraryPath = null,
-    ) {}
+    ) {
+        // liblbug takes these as uint64_t, so a negative int would wrap to a huge value.
+        foreach ([
+            'bufferPoolSize' => $bufferPoolSize,
+            'maxThreads' => $maxThreads,
+            'maxDbSize' => $maxDbSize,
+            'checkpointThreshold' => $checkpointThreshold,
+        ] as $field => $value) {
+            if ($value !== null && $value < 0) {
+                throw new InvalidArgumentException("Config field \"{$field}\" cannot be negative, got {$value}.");
+            }
+        }
+    }
 
     public static function readOnly(): self
     {

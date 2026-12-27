@@ -145,6 +145,7 @@ static zend_object *ladybug_result_create(zend_class_entry *ce)
     object->std.handlers = &ladybug_result_handlers;
     object->open = false;
     object->columns = 0;
+    object->column_types = NULL;
     ZVAL_UNDEF(&object->connection);
 
     return &object->std;
@@ -157,6 +158,10 @@ static void ladybug_result_free(zend_object *std)
     if (object->open) {
         object->open = false;
         lbug_query_result_destroy(&object->result);
+    }
+    if (object->column_types != NULL) {
+        efree(object->column_types);
+        object->column_types = NULL;
     }
     if (!Z_ISUNDEF(object->connection)) {
         zval_ptr_dtor(&object->connection);
@@ -256,6 +261,29 @@ static ladybug_result_object *ladybug_result_of(zval *zv)
 /* -- helpers ------------------------------------------------------------------------- */
 
 /*
+ * The type of every value of a column is the column's type, so it is read once here and not for
+ * each value, as FfiConnector does. A type that cannot be read stays LBUG_ANY, which makes the
+ * conversion ask each value.
+ */
+static lbug_data_type_id *ladybug_read_column_types(lbug_query_result *result, uint64_t columns)
+{
+    lbug_data_type_id *types = safe_emalloc((size_t) columns, sizeof(*types), 0);
+    uint64_t index;
+
+    for (index = 0; index < columns; ++index) {
+        lbug_logical_type type;
+
+        types[index] = LBUG_ANY;
+        if (lbug_query_result_get_column_data_type(result, index, &type) == LbugSuccess) {
+            types[index] = lbug_data_type_get_id(&type);
+            lbug_data_type_destroy(&type);
+        }
+    }
+
+    return types;
+}
+
+/*
  * Wraps a freshly produced lbug_query_result in a handle object, turning a failed result
  * into Ladybug\Ext\QueryError and freeing it before the throw.
  */
@@ -282,6 +310,7 @@ static int ladybug_wrap_result(lbug_query_result result, zval *connection, zval 
     object->result = result;
     object->open = true;
     object->columns = lbug_query_result_get_num_columns(&object->result);
+    object->column_types = ladybug_read_column_types(&object->result, object->columns);
     ZVAL_COPY(&object->connection, connection);
 
     return SUCCESS;
@@ -897,7 +926,8 @@ ZEND_FUNCTION(ladybug_result_fetch)
             );
             RETURN_THROWS();
         }
-        if (ladybug_value_to_zval(&value, &converted) != SUCCESS) {
+        if (ladybug_typed_value_to_zval(&value, object->column_types[index], &converted) !=
+            SUCCESS) {
             lbug_value_destroy(&value);
             lbug_flat_tuple_destroy(&tuple);
             /* Without the reset, return_value still points at the array just freed and the
@@ -1205,7 +1235,6 @@ static ZEND_MODULE_POST_ZEND_DEACTIVATE_D(ladybug)
     LADYBUG_G(rel_ce) = NULL;
     LADYBUG_G(path_ce) = NULL;
     LADYBUG_G(datetime_ce) = NULL;
-    LADYBUG_G(dateinterval_ce) = NULL;
     ZVAL_UNDEF(&LADYBUG_G(utc_epoch));
 
     return SUCCESS;

@@ -6,7 +6,9 @@ namespace Ladybug;
 
 use Ladybug\Connector\Connector;
 use Ladybug\Connector\Handle;
+use Ladybug\Exception\InvalidArgumentException;
 use Ladybug\Exception\QueryException;
+use Ladybug\Exception\TypeException;
 
 /**
  * A parsed and planned query, reusable across executions with different parameters.
@@ -41,12 +43,19 @@ final class PreparedStatement
      * liblbug's "Parameter ... not found." instead of silently reusing the old value.
      *
      * @param array<array-key, mixed> $parameters keyed without the leading '$'
+     *
+     * @throws QueryException           if the statement is closed or liblbug refuses the execution
+     * @throws InvalidArgumentException on a parameter name with a NUL byte
+     * @throws TypeException            on a string or Stringable value with a NUL byte
      */
     public function execute(array $parameters = []): QueryResult
     {
         if ($this->closed) {
             throw new QueryException('This prepared statement is closed.', $this->cypher);
         }
+
+        // Before anything changes: a refused call leaves the statement as it was.
+        $bound = $this->asCStrings($parameters);
 
         if (array_diff_key($this->boundNames, $parameters) !== []) {
             // liblbug cannot unbind a parameter, so start over from a fresh handle. Prepare
@@ -61,7 +70,7 @@ final class PreparedStatement
         $this->boundNames += array_fill_keys(array_keys($parameters), true);
 
         try {
-            $result = $this->connector->execute($this->connection, $this->handle, $parameters);
+            $result = $this->connector->execute($this->connection, $this->handle, $bound);
         } catch (QueryException $e) {
             // The connectors report an execution failure without the statement text, which only
             // this object holds. Done here once so both connectors behave the same.
@@ -77,6 +86,40 @@ final class PreparedStatement
             $parameters,
             $this,
         );
+    }
+
+    /**
+     * liblbug takes names and strings as C strings and would cut them at the first NUL, so
+     * that is refused here, for both connectors. A Stringable is converted here too, so that
+     * the string which was checked is the one which is bound.
+     *
+     * @param array<array-key, mixed> $parameters
+     *
+     * @return array<array-key, mixed>
+     */
+    private function asCStrings(array $parameters): array
+    {
+        foreach ($parameters as $name => $value) {
+            if (str_contains((string) $name, "\0")) {
+                throw new InvalidArgumentException(
+                    'Cannot bind a parameter name with a NUL byte: liblbug would cut it there.',
+                );
+            }
+
+            // A date that is also Stringable is bound as a date, not as its string.
+            if ($value instanceof \Stringable && !$value instanceof \DateTimeInterface) {
+                $parameters[$name] = $value = (string) $value;
+            }
+
+            if (\is_string($value) && str_contains($value, "\0")) {
+                throw new TypeException(\sprintf(
+                    'Cannot bind $%s: a string with a NUL byte, liblbug cannot read it back unchanged.',
+                    $name,
+                ));
+            }
+        }
+
+        return $parameters;
     }
 
     public function isClosed(): bool

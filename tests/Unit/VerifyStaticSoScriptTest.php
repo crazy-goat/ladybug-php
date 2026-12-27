@@ -10,7 +10,8 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * Runs tools/verify-static-so.sh with a real PHP, a stand-in library behind vendor/autoload.php
- * and macOS mocked, so that only check 4 (INSTALL and LOAD) decides the outcome.
+ * and the platform mocked, so that only check 4 (INSTALL and LOAD) and its preconditions decide
+ * the outcome.
  */
 #[CoversNothing]
 final class VerifyStaticSoScriptTest extends TestCase
@@ -103,11 +104,40 @@ final class VerifyStaticSoScriptTest extends TestCase
     }
 
     /**
+     * @return iterable<string, array{string, int, string}>
+     */
+    public static function crashConditions(): iterable
+    {
+        yield 'libstdc++ in the process' => [
+            '7f00 r-xp /usr/lib/x86_64-linux-gnu/libstdc++.so.6.0.33',
+            0,
+            'ok    libstdc++ is in the PHP process',
+        ];
+        yield 'no libstdc++ in the process' => [
+            '7f00 r-xp /usr/lib/x86_64-linux-gnu/libc.so.6',
+            1,
+            'FAIL  no libstdc++ in the PHP process',
+        ];
+    }
+
+    #[DataProvider('crashConditions')]
+    public function testLinuxRequiresTheCrashConditions(string $maps, int $expected, string $line): void
+    {
+        $this->assertVerdict([], $expected, [$line], maps: $maps);
+    }
+
+    /**
      * @param array<string, string> $failures
      * @param list<string> $lines
+     * @param string|null $maps the PHP process's /proc/self/maps on a mocked Linux; null mocks macOS
      */
-    private function assertVerdict(array $failures, int $expected, array $lines, bool $checkout = true): void
-    {
+    private function assertVerdict(
+        array $failures,
+        int $expected,
+        array $lines,
+        bool $checkout = true,
+        ?string $maps = null,
+    ): void {
         $directory = sys_get_temp_dir() . '/ladybug-verify-' . bin2hex(random_bytes(6));
         $files = [
             'bin/uname' => "#!/bin/sh\necho Darwin\n",
@@ -118,18 +148,31 @@ final class VerifyStaticSoScriptTest extends TestCase
         if (!$checkout) {
             unset($files['vendor/autoload.php']);
         }
+        if ($maps !== null) {
+            $files['bin/uname'] = "#!/bin/sh\necho Linux\n";
+            $files['bin/ldd'] = "#!/bin/sh\nexit 0\n";
+            // Enough liblbug symbols and get_module to satisfy the export checks.
+            $files['bin/nm'] = "#!/bin/sh\nawk 'BEGIN { for (i = 0; i < 501; i++) print \"0 T _ZN4lbug\" i;"
+                . " print \"0 T get_module\" }'\n";
+            // Answers the maps probe; everything else goes to the real PHP.
+            $files['bin/php'] = "#!/bin/sh\ncase \"\$*\" in */proc/self/maps*) echo \"\$FAKE_MAPS\" ;;"
+                . " *) exec '" . PHP_BINARY . "' \"\$@\" ;; esac\n";
+        }
 
         try {
             self::assertTrue(mkdir($directory . '/bin', 0o777, true) && mkdir($directory . '/vendor'));
             foreach ($files as $name => $contents) {
                 self::assertNotFalse(file_put_contents("{$directory}/{$name}", $contents));
             }
-            self::assertTrue(chmod($directory . '/bin/uname', 0o755) && chmod($directory . '/bin/otool', 0o755));
+            foreach (glob($directory . '/bin/*') ?: [] as $tool) {
+                self::assertTrue(chmod($tool, 0o755));
+            }
 
             $environment = getenv();
             $environment['PATH'] = $directory . '/bin' . PATH_SEPARATOR . \dirname(PHP_BINARY)
                 . PATH_SEPARATOR . ($environment['PATH'] ?? '');
             $environment['FAKE_FAILURES'] = json_encode($failures, JSON_THROW_ON_ERROR);
+            $environment['FAKE_MAPS'] = (string) $maps;
             unset($environment['BASH_ENV']);
 
             // The empty ladybug.so makes PHP warn at startup and carry on, which is all it has to do.

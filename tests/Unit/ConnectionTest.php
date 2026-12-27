@@ -34,6 +34,27 @@ final class ConnectionTest extends TestCase
         $this->connection = $this->database->connect();
     }
 
+    public function testEveryCopyReadsTheColumnsOnceBeforeCopying(): void
+    {
+        $this->connector->willReturn([['s', 'STRING', true]], ['name', 'type', 'primary key']);
+
+        $this->connection->copyInto('T', [['a'], ['']]);
+        $this->connection->copyInto('T', [['b']]);
+
+        $queries = array_values(preg_grep('/^query\(/', $this->connector->calls) ?: []);
+        self::assertCount(4, $queries);
+        self::assertSame("query(CALL table_info('T') RETURN *)", $queries[0]);
+        self::assertStringStartsWith('query(COPY T FROM', $queries[1]);
+        self::assertSame($queries[0], $queries[2]);
+    }
+
+    public function testACopyOfNothingRunsNoQuery(): void
+    {
+        $this->connection->copyInto('T', [], ['a']);
+
+        self::assertSame([], preg_grep('/^query\(/', $this->connector->calls));
+    }
+
     public function testAQueryWithoutParametersSkipsPreparation(): void
     {
         $this->connection->query('RETURN 1');

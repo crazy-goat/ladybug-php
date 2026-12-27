@@ -58,8 +58,11 @@ composer ci             # bin/lint.sh (PHP style, PHPStan level 8, Rector, clang
                         # shellcheck, hadolint), then the tests
 ```
 
-PHPStan runs at level 8 with no baseline, and there are only two ignores, both scoped to
-FFI's magic methods. Please keep it that way: if PHPStan complains, it is usually right.
+PHPStan runs at level 8 with no baseline. The only ignores are the `ignoreErrors` entries in
+`phpstan.neon`, scoped to FFI's magic access in `src/Connector/Ffi/`, and a few inline
+`@phpstan-ignore` comments for code that is odd on purpose (the write-only `$owner`
+properties, a test that passes a wrong type). Please keep it that way: if PHPStan
+complains, it is usually right.
 
 ## Upgrading liblbug
 
@@ -79,8 +82,9 @@ For a new patch release inside a supported series, update all six places (in 1 o
 in 2 only `LADYBUG_LIBLBUG_VERIFIED`). For a **new minor**,
 also:
 
-- re-download `lib/` and run `CdefMatchesHeaderTest` — it compares every declaration and
-  every `lbug_data_type_id` against the header
+- re-download `lib/` and run `CdefMatchesHeaderTest` — it compares every function declaration
+  in `Cdef` with the header, and checks that `DataType` has a case for every `LBUG_*` enum
+  value there. It does not compare structs or typedefs, so check those by hand
 - check `lbug_system_config` field by field against `Cdef::source()`. This struct is passed
   **by value**; a field added in the middle means every following field is read from the
   wrong offset, and nothing fails loudly

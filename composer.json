@@ -8,8 +8,7 @@
     },
     "suggest": {
         "ext-ffi": "Enables the FFI connector (no compilation required)",
-        "ext-ladybug": "Enables the native connector (fastest)",
-        "ext-bcmath": "Lossless INT128 and DECIMAL handling"
+        "ext-ladybug": "Enables the native connector (fastest)"
     },
     "autoload": {
         "psr-4": {

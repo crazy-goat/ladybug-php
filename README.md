@@ -155,8 +155,10 @@ curl -sL -o liblbug.tar.gz https://github.com/LadybugDB/ladybug/releases/downloa
 mkdir -p lib && tar xzf liblbug.tar.gz -C lib
 ```
 
-Search order: `Config::$libraryPath` → `LADYBUG_LIBRARY` → `lib/` in this package →
-platform library directories → bare soname (left to the dynamic loader).
+`Config::$libraryPath`, or else `LADYBUG_LIBRARY`, names the one library to load: if it
+does not work, the connector fails and tries nothing else. Without either, the search order
+is `lib/` in this package → platform library directories → bare soname (if the dynamic
+loader can open it).
 
 ## API
 
@@ -178,7 +180,8 @@ $database->close();                        // optional; the destructor also rele
 ```
 
 Every `Config` field defaults to `null`, meaning "leave liblbug's own default alone" —
-only what you set is overwritten.
+only what you set is overwritten. A negative size or thread count throws an
+`InvalidArgumentException`.
 
 ### Connection
 
@@ -191,6 +194,8 @@ $connection->transaction(fn () => …);      // commit on return, rollback on th
 $connection->setMaxThreads(4)->setQueryTimeout(30_000);
 $connection->interrupt();
 ```
+
+A negative value for `setMaxThreads()` or `setQueryTimeout()` throws a `ConnectorException`.
 
 `query()` without parameters uses liblbug's direct path; with parameters it prepares and
 caches the statement, so a loop over bound values re-plans nothing. Each execution sees only
@@ -221,11 +226,13 @@ Rows may be associative (the first row's keys name the columns) or lists (the ta
 order; for a REL table, the FROM and TO primary keys first). An `iterable` is enough — a
 generator never has to be materialised.
 
-Two limits come from liblbug's CSV reader rather than from choice:
+Strings are read back as you passed them, including whitespace, tabs and quotes. Three limits
+remain:
 
 - **An empty string is refused.** liblbug reads an empty field as `NULL` and offers no
   sentinel to separate the two, so copying `''` would silently store `NULL`. `copyInto()`
   throws instead; pass `null` if that is what you mean, or insert that row with `CREATE`.
+- **A string with a NUL byte is refused.** liblbug cuts it at the NUL or fails on the file.
 - **Only scalars, `null` and `DateTimeInterface`.** Lists, structs and maps have no CSV
   spelling; use `CREATE` with parameters for those.
 
@@ -259,7 +266,7 @@ get a `#2`, `#3` suffix. Use `fetchNumeric()` when positions matter.
 | `BOOL` | `bool` |
 | `INT8/16/32/64`, `SERIAL`, `UINT8/16/32` | `int` |
 | `UINT64` above `PHP_INT_MAX` | numeric `string` |
-| `INT128` | numeric `string` (needs `ext-bcmath` beyond 64 bits) |
+| `INT128` | numeric `string` |
 | `FLOAT`, `DOUBLE` | `float` |
 | `DECIMAL` | numeric `string` — never a float, so scale survives |
 | `STRING`, `UUID` | `string` |
@@ -457,8 +464,8 @@ identical to `ValueReader`. A few decisions worth knowing:
 - **Temporal values are built from a formatted string with a `UTC` suffix**, not from a Unix
   timestamp: `@0`-style construction produces a `+00:00` zone whose `getName()` is `+00:00`,
   and the FFI connector reports `UTC`. Backend parity beats the shorter code.
-- **INT128 is assembled by repeated division on a `__int128`**, so the extension needs no
-  bcmath while the FFI connector does.
+- **INT128 is assembled by repeated division**, on a `__int128` here and on 32-bit limbs in
+  `ValueReader`, so neither connector needs bcmath.
 - **The extension throws `Ladybug\Ext\{Exception,DatabaseError,QueryError}`** and knows
   nothing about `Ladybug\Exception\*`. `ExtConnector::guard()` does the rewrapping. That is
   what lets the C code version independently of this package, with `LADYBUG_ABI_VERSION` as

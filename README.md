@@ -259,9 +259,9 @@ liblbug stops the process for it:
 | Full path, read-only | 1000 bytes | 4072 bytes |
 
 The full path is the path after `~`, the working directory, `.` and `..` are applied. On macOS,
-the path with the symbolic links of its directory resolved also counts. macOS can refuse a path
-that it would open: a path near the limit with a relative symbolic link. A relative path needs a
-working directory that PHP can read. A file name above 232 opens read-write and writes, but
+the path with the symbolic links of its directory resolved also counts. There, the library can
+refuse a path that liblbug would open: a path near the limit with a relative symbolic link.
+A relative path needs a working directory that PHP can read. A file name above 232 opens read-write and writes, but
 `CHECKPOINT` fails with an error. A file system with shorter names than these has no check.
 
 Each open database reserves 8 TB of address space, so one process can hold only about 15 open

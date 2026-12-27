@@ -13,6 +13,10 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- A `Config::$libraryPath` or `LADYBUG_LIBRARY` that does not exist is now an error on the FFI
+  connector, instead of silently loading another liblbug. `FfiConnector::isAvailable()` and
+  `ConnectorFactory::diagnostics()` no longer report FFI as ready when no liblbug file is
+  found and the loader cannot open the bare library name. (#26)
 - A negative value for `Connection::setMaxThreads()` or `setQueryTimeout()` now raises a
   `ConnectorException` on both connectors. The FFI connector passed it to liblbug as a huge
   unsigned number and accepted it. A negative `bufferPoolSize`, `maxThreads`, `maxDbSize` or

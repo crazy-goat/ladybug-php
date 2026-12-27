@@ -155,8 +155,10 @@ curl -sL -o liblbug.tar.gz https://github.com/LadybugDB/ladybug/releases/downloa
 mkdir -p lib && tar xzf liblbug.tar.gz -C lib
 ```
 
-Search order: `Config::$libraryPath` → `LADYBUG_LIBRARY` → `lib/` in this package →
-platform library directories → bare soname (left to the dynamic loader).
+`Config::$libraryPath`, or else `LADYBUG_LIBRARY`, names the one library to load: if it
+does not work, the connector fails and tries nothing else. Without either, the search order
+is `lib/` in this package → platform library directories → bare soname (if the dynamic
+loader can open it).
 
 ## API
 

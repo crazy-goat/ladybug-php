@@ -117,6 +117,44 @@ final class ResultApiTest extends IntegrationTestCase
         self::assertSame([], $result->fetchAll());
     }
 
+    public function testStringificationShowsEveryRowAndRewinds(): void
+    {
+        $result = $this->connection->query('MATCH (p:Person) RETURN p.name ORDER BY p.name');
+        $result->fetchRow();
+
+        $text = (string) $result;
+
+        self::assertSame("p.name\nAda\nPiotr", $text);
+        self::assertSame($text, (string) $result);
+        self::assertSame(['Ada', 'Piotr'], $result->fetchColumn());
+    }
+
+    public function testACastLeavesTheOtherResultsOfAChainAlone(): void
+    {
+        $first = $this->connection->query('UNWIND [1, 2] AS a RETURN a; UNWIND [3, 4] AS b RETURN b');
+        $first->fetchRow();
+        self::assertSame("a\n1\n2", (string) $first);
+
+        $second = $first->nextResultSet();
+        self::assertNotNull($second);
+        self::assertSame(3, $second->fetchOne());
+        self::assertSame("a\n1\n2", (string) $first);
+        self::assertSame(4, $second->fetchOne());
+        self::assertSame("b\n3\n4", (string) $second);
+        self::assertNull($second->nextResultSet());
+        self::assertSame(1, $first->fetchOne());
+    }
+
+    public function testAWriteResultWithoutRowsCanBeCast(): void
+    {
+        $result = $this->connection->query("CREATE (:Person {name: 'Eve', age: 1})");
+
+        self::assertCount(0, $result);
+        $text = (string) $result;
+        self::assertSame($text, (string) $result);
+        self::assertNull($result->fetchRow());
+    }
+
     public function testStringificationRendersATable(): void
     {
         $rendered = (string) $this->connection->query('MATCH (p:Person) RETURN p.name, p.age ORDER BY p.name');

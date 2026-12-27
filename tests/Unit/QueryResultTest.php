@@ -276,6 +276,55 @@ final class QueryResultTest extends TestCase
         self::assertSame("name | age\nAda | 36\nPiotr | NULL", $rendered);
     }
 
+    public function testStringificationShowsEveryRowAndRewinds(): void
+    {
+        $result = $this->resultOf([['Ada', 36], ['Piotr', 40]]);
+        $result->fetchRow();
+        $result->fetchRow();
+        $result->fetchRow();
+
+        foreach (['first cast', 'second cast'] as $cast) {
+            self::assertSame("name | age\nAda | 36\nPiotr | 40", (string) $result, $cast);
+        }
+        self::assertFalse($result->isConsumed());
+        self::assertSame('Ada', $result->fetchOne());
+    }
+
+    public function testAForeachStartsAgainAfterACastInIt(): void
+    {
+        $result = $this->resultOf([['Ada', 36], ['Piotr', 40]]);
+
+        $seen = [];
+        foreach ($result as $index => $row) {
+            $seen[$index] = $row['name'];
+            if ($index === 0) {
+                self::assertNotSame('', (string) $result);
+            }
+        }
+
+        self::assertSame(['Ada', 'Ada', 'Piotr'], $seen);
+    }
+
+    public function testASecondForeachIsEmpty(): void
+    {
+        $result = $this->resultOf([['Ada', 36]]);
+
+        self::assertCount(1, iterator_to_array($result));
+        self::assertSame([], iterator_to_array($result));
+    }
+
+    public function testStringificationOfAClosedResultThrows(): void
+    {
+        $result = $this->resultOf([['Ada', 36]]);
+        $result->columnNames();
+        $result->close();
+
+        $this->expectException(QueryException::class);
+        $this->expectExceptionMessage('This query result is closed.');
+
+        self::fail('Cast of a closed result: ' . $result);
+    }
+
     public function testClosingIsIdempotentAndBlocksFurtherUse(): void
     {
         $result = $this->resultOf([['Ada', 36]]);

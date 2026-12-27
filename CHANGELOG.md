@@ -16,6 +16,9 @@ requirement the package refuses to run without — see
 - **Breaking:** on Linux and other systems except macOS, `--enable-ladybug-static` now stops
   `./configure` with an error when the linker refuses `ext/ladybug.map`. Before, it built an
   extension that re-exported the C++ runtime and could crash PHP. (#74)
+- **Breaking:** `(string) $result` shows all rows and leaves the cursor at the first row. Before,
+  it showed the remaining rows and read them to the end. A cast inside a loop that fetches from
+  the same result now starts the loop again. A second `foreach` still yields no rows. (#68)
 
 ### Fixed
 

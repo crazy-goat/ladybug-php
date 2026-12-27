@@ -241,7 +241,13 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
         return $rows;
     }
 
-    /** @return \Generator<int, array<string, mixed>> */
+    /**
+     * The remaining rows, one at a time. The cursor only moves forward, so a second foreach
+     * yields no rows; call reset() first. reset() and a string cast inside the loop move the
+     * cursor to the first row, and the loop continues from there.
+     *
+     * @return \Generator<int, array<string, mixed>>
+     */
     public function getIterator(): \Generator
     {
         $names = $this->uniqueColumnNames();
@@ -292,22 +298,28 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
     }
 
     /**
-     * The column names and the remaining rows as a text table, for debugging. It reads the rows
-     * to the end. Call reset() to read them again.
+     * The column names and all rows as a text table, for debugging. It calls reset() before and
+     * after, so the cursor ends at the first row. Do not cast a result inside a loop that
+     * fetches from it: each cast moves the loop back to the first row, so it never ends.
      */
     public function __toString(): string
     {
         $lines = [implode(' | ', $this->columnNames())];
-        foreach ($this as $row) {
-            $lines[] = implode(' | ', array_map(
-                static fn(mixed $v): string => match (true) {
-                    $v === null => 'NULL',
-                    \is_bool($v) => $v ? 'true' : 'false',
-                    \is_scalar($v), $v instanceof \Stringable => (string) $v,
-                    default => json_encode($v, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: get_debug_type($v),
-                },
-                $row,
-            ));
+        $this->reset();
+        try {
+            foreach ($this as $row) {
+                $lines[] = implode(' | ', array_map(
+                    static fn(mixed $v): string => match (true) {
+                        $v === null => 'NULL',
+                        \is_bool($v) => $v ? 'true' : 'false',
+                        \is_scalar($v), $v instanceof \Stringable => (string) $v,
+                        default => json_encode($v, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: get_debug_type($v),
+                    },
+                    $row,
+                ));
+            }
+        } finally {
+            $this->reset();
         }
 
         return implode("\n", $lines);

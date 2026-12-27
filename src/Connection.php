@@ -180,7 +180,12 @@ final class Connection
      *
      * Rows may be associative (the keys name the columns, taken from the first row) or lists
      * (positional, in the table's own column order). For a REL table the first two positions
-     * are the FROM and TO primary keys.
+     * are the FROM and TO primary keys. Every row must have the shape of the first one, and
+     * positional rows as many values as the first.
+     *
+     * The table's columns are read once per call. A column name must be spelled as in the
+     * table, and a row must have one value per column (without `$columns`: per column that is
+     * not SERIAL), plus the two keys for a REL table.
      *
      * Values can be scalars, null, `DateTimeInterface` or `Stringable`. A `Stringable` object
      * is copied as its string. Lists, structs and maps have no CSV spelling. `copyInto()`
@@ -189,11 +194,12 @@ final class Connection
      * @param iterable<array<string, mixed>|list<mixed>> $rows
      * @param list<string>|null                          $columns overrides the columns to copy
      *
-     * @throws InvalidArgumentException on an unusable table or column name, or a row whose
-     *                                  shape does not match the columns
-     * @throws TypeException            on a value CSV cannot carry — a list, a map, NAN, or an
-     *                                  empty string, which liblbug would read back as NULL, or a
-     *                                  string with a NUL byte
+     * @throws InvalidArgumentException on an unusable or unknown table or column name, or a row
+     *                                  whose shape does not match the columns or the table
+     * @throws TypeException            on a value CSV cannot carry (a list, a map, NAN or a string
+     *                                  with a NUL byte), on an empty string for a column that is not
+     *                                  STRING (liblbug would store NULL), and on a row that is a
+     *                                  single null or has no value (liblbug would skip it)
      */
     public function copyInto(string $table, iterable $rows, ?array $columns = null): int
     {
@@ -203,14 +209,43 @@ final class Connection
             $this->assertIdentifier($column, 'column');
         }
 
+        // An empty list names no column, so it is the same as none.
+        if ($columns === []) {
+            $columns = null;
+        }
+
         $spool = CsvSpool::create();
 
         try {
+            $keyed = false;
+            $width = 0;
             foreach ($rows as $row) {
-                // The first row settles the column list, so every later row is checked
-                // against it rather than silently writing fields in a different order.
-                $columns ??= $this->columnsOf($row);
-                $spool->writeRow($this->orderRow($row, $columns, $spool->rows() + 1));
+                $number = $spool->rows() + 1;
+                // The first row settles the shape and the column list, so every later row is
+                // checked against it rather than silently writing fields in a different order.
+                if ($number === 1) {
+                    $keyed = $this->isKeyed($row, $number);
+                    $width = \count($row);
+                    if ($keyed) {
+                        $columns ??= $this->columnsOf($row);
+                    }
+                } elseif ($this->isKeyed($row, $number) !== $keyed) {
+                    throw new InvalidArgumentException(\sprintf(
+                        'Row %d is %s, but the first row is %s. Every row must have the same shape.',
+                        $number,
+                        $keyed ? 'positional' : 'keyed',
+                        $keyed ? 'keyed' : 'positional',
+                    ));
+                } elseif (!$keyed && \count($row) !== $width) {
+                    throw new InvalidArgumentException(\sprintf(
+                        'Row %d has %d values but %d were expected, as in the first row.',
+                        $number,
+                        \count($row),
+                        $width,
+                    ));
+                }
+
+                $spool->writeRow($keyed ? $this->orderRow($row, $columns ?? [], $number) : array_values($row));
             }
 
             $spool->close();
@@ -219,10 +254,114 @@ final class Connection
                 return 0;
             }
 
+            $this->assertFitsTable(
+                $table,
+                $columns,
+                $keyed,
+                $keyed ? \count($columns ?? []) : $width,
+                $spool->emptyStrings(),
+            );
+
             return $this->copyFromFile($table, $columns ?? [], $spool);
         } finally {
             $spool->discard();
         }
+    }
+
+    /**
+     * Checks the batch against the table before COPY, because liblbug does not refuse all that
+     * does not fit: it stores NULL for a column named in another letter case, ignores one
+     * extra empty field, and stores NULL for an empty string outside a STRING column.
+     *
+     * The table is read on every call, so a schema change is never missed.
+     *
+     * @param list<string>|null $columns      the column list of the COPY, if it has one
+     * @param int               $width        values in every row
+     * @param array<int, int>   $emptyStrings field position => first row with one there
+     */
+    private function assertFitsTable(
+        string $table,
+        ?array $columns,
+        bool $keyed,
+        int $width,
+        array $emptyStrings,
+    ): void {
+        $result = $this->query(\sprintf("CALL table_info('%s') RETURN *", $table));
+        try {
+            /** @var list<array{name: string, type: string}> $properties */
+            $properties = $result->fetchAll();
+        } finally {
+            $result->close();
+        }
+
+        // Only the properties of a node table say whether they are the primary key. A REL row
+        // starts with the FROM and TO keys, which are not properties.
+        $keys = \array_key_exists('primary key', $properties[0] ?? []) ? 0 : 2;
+
+        $types = array_column($properties, 'type', 'name');
+        foreach ($columns ?? [] as $column) {
+            $this->assertColumnOf($table, $column, array_column($properties, 'name'));
+        }
+
+        // Without a column list liblbug takes a value for every property but the SERIAL ones.
+        $columns ??= array_keys(array_filter($types, static fn(string $type): bool => $type !== 'SERIAL'));
+
+        $expected = $keys + \count($columns);
+        if ($width !== $expected) {
+            throw new InvalidArgumentException(\sprintf(
+                'Row 1 has %d values but table "%s" takes %d here: %s.%s',
+                $width,
+                $table,
+                $expected,
+                implode(', ', [...($keys === 0 ? [] : ['FROM key', 'TO key']), ...$columns]) ?: 'none',
+                $keyed && $keys !== 0 ? ' Keyed rows cannot carry the keys of a REL table: use positional rows.' : '',
+            ));
+        }
+
+        foreach ($emptyStrings as $position => $row) {
+            // An empty FROM or TO key is found in a STRING key and fails the copy otherwise.
+            if ($position < $keys) {
+                continue;
+            }
+
+            $column = $columns[$position - $keys];
+            if ($types[$column] !== 'STRING') {
+                throw new TypeException(\sprintf(
+                    'Row %d, column "%s": cannot copy an empty string into %s, liblbug would store NULL. '
+                    . 'Pass null if that is what you mean, or insert this row with CREATE and parameters.',
+                    $row,
+                    $column,
+                    $types[$column],
+                ));
+            }
+        }
+    }
+
+    /**
+     * @param list<string> $names the columns of the table
+     */
+    private function assertColumnOf(string $table, string $column, array $names): void
+    {
+        if (\in_array($column, $names, true)) {
+            return;
+        }
+
+        foreach ($names as $name) {
+            if (strcasecmp($name, $column) === 0) {
+                throw new InvalidArgumentException(\sprintf(
+                    'Write column "%s" as "%s". In another letter case liblbug stores NULL.',
+                    $column,
+                    $name,
+                ));
+            }
+        }
+
+        throw new InvalidArgumentException(\sprintf(
+            'Table "%s" has no column "%s". Its columns: %s.',
+            $table,
+            $column,
+            implode(', ', $names),
+        ));
     }
 
     /**
@@ -260,7 +399,26 @@ final class Connection
     }
 
     /**
-     * @param array<string, mixed>|list<mixed> $row
+     * True for a row keyed by column names, false for a positional one. A row with both
+     * kinds of key is neither.
+     *
+     * @param array<array-key, mixed> $row
+     */
+    private function isKeyed(array $row, int $number): bool
+    {
+        $names = \count(array_filter(array_keys($row), \is_string(...)));
+        if ($names !== 0 && $names !== \count($row)) {
+            throw new InvalidArgumentException(\sprintf(
+                'Row %d mixes column names and positions. Use one or the other.',
+                $number,
+            ));
+        }
+
+        return $names !== 0;
+    }
+
+    /**
+     * @param array<array-key, mixed> $row
      *
      * @return list<string>
      */
@@ -268,12 +426,7 @@ final class Connection
     {
         $names = [];
         foreach (array_keys($row) as $key) {
-            if (!\is_string($key)) {
-                // A positional row copies into the table's own column order, so there is no
-                // column list to build.
-                return [];
-            }
-
+            $key = (string) $key;
             $this->assertIdentifier($key, 'column');
             $names[] = $key;
         }
@@ -282,19 +435,13 @@ final class Connection
     }
 
     /**
-     * @param array<string, mixed>|list<mixed> $row
-     * @param list<string>                     $columns
+     * @param array<array-key, mixed> $row    keyed by column names
+     * @param list<string>            $columns
      *
      * @return list<mixed>
      */
     private function orderRow(array $row, array $columns, int $number): array
     {
-        // A positional row is copied in its own order — the column list only tells liblbug
-        // which columns those positions refer to, so there is nothing to reorder.
-        if ($columns === [] || array_is_list($row)) {
-            return array_values($row);
-        }
-
         $ordered = [];
         foreach ($columns as $column) {
             if (!\array_key_exists($column, $row)) {

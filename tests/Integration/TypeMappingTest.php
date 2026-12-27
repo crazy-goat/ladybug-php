@@ -319,6 +319,36 @@ final class TypeMappingTest extends IntegrationTestCase
         self::assertSame($results($expected), $results($value));
     }
 
+    /**
+     * Fractions whose nearest double, times 1e6, truncates one microsecond low (#188), and
+     * ordinary ones that must keep printing as people expect.
+     *
+     * @return iterable<string, array{int}>
+     */
+    public static function intervalFractions(): iterable
+    {
+        foreach ([1, 249, 251, 489, 498, 524287, 500000, 999999] as $micros) {
+            yield "{$micros} us" => [$micros];
+            yield "-{$micros} us" => [-$micros];
+        }
+    }
+
+    #[DataProvider('intervalFractions')]
+    public function testIntervalKeepsEveryMicrosecond(int $micros): void
+    {
+        $value = $this->connection->query("RETURN to_microseconds({$micros}) AS v")->fetchOne();
+        self::assertInstanceOf(\DateInterval::class, $value);
+
+        self::assertSame((string) $micros, (string) (int) $value->format('%f'));
+        self::assertSame(\sprintf('%06d', $micros), $value->format('%F'));
+        self::assertSame($micros / 1_000_000, $value->f);
+
+        $start = new \DateTimeImmutable('2001-01-01 00:00:10 UTC');
+        $moved = static fn(\DateTimeImmutable $date): int => (int) $date->format('Uu') - (int) $start->format('Uu');
+        self::assertSame($micros, $moved($start->add($value)));
+        self::assertSame(-$micros, $moved($start->sub($value)));
+    }
+
     public function testInt128IsMappedToANumericString(): void
     {
         $value = $this->connection->query('RETURN CAST("170141183460469231731687303715884105727" AS INT128) AS v')->fetchOne();

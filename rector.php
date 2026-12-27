@@ -5,10 +5,8 @@ declare(strict_types=1);
 use Rector\Config\RectorConfig;
 use Rector\CodeQuality\Rector\FunctionLike\SimplifyUselessVariableRector;
 use Rector\DeadCode\Rector\If_\RemoveDeadInstanceOfRector;
-use Rector\CodingStyle\Rector\Catch_\CatchExceptionNameMatchingTypeRector;
 use Rector\DeadCode\Rector\ClassMethod\RemoveUnusedPromotedPropertyRector;
 use Rector\Php80\Rector\Class_\ClassPropertyAssignToConstructorPromotionRector;
-use Rector\Set\ValueObject\LevelSetList;
 use Rector\Set\ValueObject\SetList;
 
 return RectorConfig::configure()
@@ -33,12 +31,9 @@ return RectorConfig::configure()
             __DIR__ . '/src/QueryResult.php',
             __DIR__ . '/src/PreparedStatement.php',
         ],
-        // Renames $e to $runtimeException and friends; costs more readability than it buys.
-        CatchExceptionNameMatchingTypeRector::class,
     ])
     // 8.2 is the floor this package supports, so no rule may introduce newer syntax.
     ->withSets([
-        LevelSetList::UP_TO_PHP_82,
         SetList::CODE_QUALITY,
         SetList::CODING_STYLE,
         SetList::DEAD_CODE,

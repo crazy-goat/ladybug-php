@@ -18,7 +18,7 @@ PHP_ARG_ENABLE([ladybug],
 PHP_ARG_WITH([liblbug],
   [where to find liblbug],
   [AS_HELP_STRING([--with-liblbug=DIR],
-    [Directory holding lbug.h and liblbug (default: search ../lib, /usr/local, /opt/homebrew)])],
+    [Directory holding lbug.h and liblbug (default: search .., ../lib, /usr/local, /usr, /opt/homebrew)])],
   [yes],
   [no])
 

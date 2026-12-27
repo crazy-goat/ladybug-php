@@ -56,8 +56,7 @@ final readonly class FfiConnector implements Connector
     }
 
     /**
-     * ffi.enable=preload restricts FFI::cdef() to preloaded scripts, so the extension
-     * being loaded is not on its own enough.
+     * The extension being loaded is not on its own enough: ffi.enable can forbid FFI::cdef().
      */
     public static function ffiIsUsable(): bool
     {
@@ -65,13 +64,7 @@ final readonly class FfiConnector implements Connector
             return false;
         }
 
-        $enable = strtolower((string) \ini_get('ffi.enable'));
-
-        return match ($enable) {
-            '0', 'off', 'false', '' => false,
-            'preload' => PHP_SAPI === 'cli' || (bool) \ini_get('opcache.preload'),
-            default => true,
-        };
+        return LibraryLoader::isCdefAllowed();
     }
 
     public function id(): string
@@ -248,7 +241,7 @@ final readonly class FfiConnector implements Connector
             ),
             $value instanceof \Stringable => $this->ffi->lbug_prepared_statement_bind_string($address, $name, (string) $value),
             default => throw new QueryException(\sprintf(
-                'Cannot bind $%s: %s is not supported. Use scalars, null, DateTimeInterface, or pass a Cypher literal.',
+                'Cannot bind $%s: %s is not supported. Use scalars, null, DateTimeInterface, Stringable, or pass a Cypher literal.',
                 $name,
                 get_debug_type($value),
             )),

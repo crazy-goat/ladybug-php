@@ -362,7 +362,8 @@ string; `null` stays `NULL`. Some limits remain:
   `copyInto()` throws. Pass `null` if that is what you mean, or insert that row with `CREATE`.
 - **A row that is only one `null` is refused.** liblbug skips the empty line.
 - **List, struct and map columns take text.** An empty element in that text, such as `[a,,]`,
-  is `NULL`.
+  is `NULL`. liblbug keeps quote characters in an element. Thus `[""]` in a `STRING[]` column is
+  one string of two quote characters, not an empty string.
 - **A string with a NUL byte is refused.** liblbug cuts a string at the NUL when it returns it.
 - **Only scalars, `null`, `DateTimeInterface` and `Stringable`.** `copyInto()` copies a
   `Stringable` object as its string. PHP arrays have no CSV spelling and are refused; use `CREATE`
@@ -438,6 +439,17 @@ that column.
 
 `TIMESTAMP_NS` is truncated to microseconds, PHP's finest resolution — read it as
 `CAST(col AS STRING)` when the extra digits matter.
+
+`TIMESTAMP_NS` holds values from `1677-09-21 00:12:43.145225` to `2262-04-11 23:47:16.854775`
+(UTC). liblbug 0.24.1 refuses a value outside this range with a `QueryException`.
+
+`TIMESTAMP_MS` and `TIMESTAMP_SEC` drop the digits that they cannot hold. A cast to these types
+and a write to such a column round down, also before 1970: `1969-07-20 20:17:40.9` becomes
+`20:17:40` in `TIMESTAMP_SEC`.
+
+A `DateInterval` with a fraction can lose one microsecond in `serialize()`/`unserialize()` or
+`var_export()`: 249 microseconds come back as 248. PHP does this when it restores the object.
+`clone` and `format()` on the original object are exact.
 
 **`ARRAY` and `UNION` arrive as text.** liblbug 0.24.1's C accessors reject them —
 `lbug_value_get_list_size()` fails outright on a fixed-size array — so both connectors fall

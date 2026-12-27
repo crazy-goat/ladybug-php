@@ -180,7 +180,7 @@ final class TypeMappingTest extends IntegrationTestCase
 
     /**
      * Exact values, so both connectors are held to the same answer across the whole range.
-     * TIMESTAMP_NS stops at 1677..2262: liblbug itself wraps around outside it.
+     * TIMESTAMP_NS stops at 1677..2262: liblbug refuses a value outside it.
      *
      * @return iterable<string, array{string, string}>
      */

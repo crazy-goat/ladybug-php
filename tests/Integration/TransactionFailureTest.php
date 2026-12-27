@@ -105,6 +105,30 @@ final class TransactionFailureTest extends IntegrationTestCase
         $this->assertTheConnectionWorks();
     }
 
+    #[TestWith(['query'])]
+    #[TestWith(['run'])]
+    public function testARefusalKeepsTheParametersAsTheyWereSent(string $method): void
+    {
+        $refused = null;
+        $value = 'sent';
+
+        $this->transactionError(static function (Connection $c) use ($method, &$value, &$refused): void {
+            try {
+                $c->query('RETURN nothing');
+            } catch (QueryException) {
+            }
+
+            try {
+                $c->{$method}('RETURN $v', ['v' => &$value]);
+            } catch (QueryException $e) {
+                $refused = $e;
+            }
+        });
+        $value = 'changed';
+
+        self::assertSame(['v' => 'sent'], $refused?->parameters);
+    }
+
     public function testASecondFailedTransactionReportsItsOwnError(): void
     {
         foreach (['Nope', 'Missing'] as $table) {
@@ -129,7 +153,7 @@ final class TransactionFailureTest extends IntegrationTestCase
             foreach ([
                 static fn(): int => $c->run('RETURN $v', ['v' => "a\0"]),
                 static fn(): int => $c->run("RETURN 1\0"),
-                static fn(): int => $c->copyInto('no table', [[1]]),
+                static fn(): int => $c->copyInto('no`table', [[1]]),
                 $result->count(...),
                 static fn(): array => $c->query('RETURN 1')->fetchColumn('nope'),
             ] as $call) {

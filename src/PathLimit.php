@@ -20,25 +20,32 @@ final class PathLimit
     private const NAME_MAX = 255;
 
     /**
-     * The length of ".wal.checkpoint", the longest suffix of a file whose too long name stops the
-     * process. liblbug also makes ".checkpoint.intent.lock", but for that one it returns an error,
-     * so a name that leaves no room for it still opens and writes.
+     * The length of ".wal.checkpoint". A read-write open stops the process when this suffix makes
+     * the name too long. liblbug also makes ".checkpoint.intent.lock", but a read-write open
+     * returns an error for that one, so a name that leaves no room for it still opens and writes.
      */
     private const SUFFIX = 15;
 
-    /** @throws InvalidArgumentException if a name in the path, or the whole path, is too long */
-    public static function check(string $path): void
+    /** The length of ".checkpoint.intent.lock": a read-only open stops the process for it too. */
+    private const READ_ONLY_SUFFIX = 23;
+
+    /**
+     * @throws InvalidArgumentException if a name in the path, or the whole path, is too long, or
+     *                                  if a relative path has no working directory to start at
+     */
+    public static function check(string $path, bool $readOnly): void
     {
         if ($path === '' || $path === ':memory:') {
             return;
         }
 
+        $suffix = $readOnly ? self::READ_ONLY_SUFFIX : self::SUFFIX;
         $full = self::expand($path);
         $names = explode('/', $full);
         $last = array_key_last($names);
 
         foreach ($names as $index => $name) {
-            $limit = $index === $last ? self::NAME_MAX - self::SUFFIX : self::NAME_MAX;
+            $limit = $index === $last ? self::NAME_MAX - $suffix : self::NAME_MAX;
             $unit = \PHP_OS_FAMILY === 'Darwin' ? 'UTF-16 units' : 'bytes';
             $length = \PHP_OS_FAMILY === 'Darwin' ? self::utf16Length($name) : \strlen($name);
 
@@ -54,11 +61,28 @@ final class PathLimit
         }
 
         // PHP_MAXPATHLEN is PATH_MAX, which includes the terminating NUL.
-        $limit = \PHP_MAXPATHLEN - 1 - self::SUFFIX;
-        if (\strlen($full) > $limit) {
+        $limit = \PHP_MAXPATHLEN - 1 - $suffix;
+        $length = \strlen($full);
+
+        // macOS also counts the path with the symbolic links of its directory resolved.
+        if (\PHP_OS_FAMILY === 'Darwin') {
+            // The nearest directory that resolves: a path below it can already be too long.
+            $directory = $full;
+            do {
+                $directory = substr($directory, 0, (int) strrpos($directory, '/'));
+                // Silenced: open_basedir makes realpath() warn, and the open then decides.
+                $real = $directory === '' ? false : @realpath($directory);
+            } while ($real === false && $directory !== '');
+
+            if ($real !== false) {
+                $length = max($length, \strlen($real) + \strlen($full) - \strlen($directory));
+            }
+        }
+
+        if ($length > $limit) {
             throw new InvalidArgumentException(\sprintf(
                 'Cannot open the database: the full path is %d bytes long and the limit is %d.',
-                \strlen($full),
+                $length,
                 $limit,
             ));
         }
@@ -75,7 +99,14 @@ final class PathLimit
         }
 
         if (!str_starts_with($path, '/')) {
-            $path = getcwd() . '/' . $path;
+            $directory = getcwd();
+            if ($directory === false) {
+                throw new InvalidArgumentException(
+                    'Cannot open the database: the path is relative and the working directory cannot be read. '
+                    . 'Use an absolute path.',
+                );
+            }
+            $path = $directory . '/' . $path;
         }
 
         $names = [];

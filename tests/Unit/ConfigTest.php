@@ -89,6 +89,22 @@ final class ConfigTest extends TestCase
         self::assertSame(0, $config->maxThreads);
     }
 
+    #[TestWith(['bufferPoolSize', 8_796_093_022_208])]
+    #[TestWith(['maxThreads', 4096])]
+    public function testAValueAboveItsLimitIsRejected(string $field, int $limit): void
+    {
+        self::assertSame($limit, (new Config())->with(...[$field => $limit])->{$field});
+
+        foreach ([$limit + 1, \PHP_INT_MAX] as $value) {
+            try {
+                (new Config())->with(...[$field => $value]);
+                self::fail("{$value} should not be accepted");
+            } catch (InvalidArgumentException $e) {
+                self::assertSame("Config field \"{$field}\" cannot be above {$limit}, got {$value}.", $e->getMessage());
+            }
+        }
+    }
+
     public function testReadOnlyIsAShorthandForTheConstructor(): void
     {
         self::assertTrue(Config::readOnly()->readOnly);

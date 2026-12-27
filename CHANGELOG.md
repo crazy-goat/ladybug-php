@@ -18,8 +18,11 @@ requirement the package refuses to run without — see
   the PHP process, and a huge `maxThreads` stopped it on macOS or blocked it on Linux. (#205)
 - `new Database()` now throws an `InvalidArgumentException` for a path that is too long: a file
   name above 240, a directory name above 255 (UTF-16 units on macOS, bytes on Linux), or a full
-  path above 1008 bytes on macOS and 4080 on Linux. The check uses the path after `~`, the working
-  directory, `.` and `..` are applied. Before, such a path stopped the PHP process. (#205)
+  path above 1008 bytes on macOS and 4080 on Linux. A read-only open has lower limits: a file name
+  of 232, and a full path of 1000 and 4072 bytes. The check uses the path after `~`, the working
+  directory, `.` and `..` are applied. A relative path is also refused when the working directory
+  cannot be read. Before, such a path could stop the PHP process; a too long name in a missing
+  directory gave a `DatabaseException`. (#205)
 - A query error inside `transaction()` now fails the whole transaction, also when the callback
   catches it. Later queries and statement executions on that connection throw a `QueryException`,
   and `transaction()` rolls back and throws, with the query error as the previous exception.
@@ -36,6 +39,19 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- `copyInto()` works for a table or column name that is a reserved word, such as `Order`, and for
+  a name with a space, a dash, non-ASCII letters or a leading digit. It refuses a name that is
+  empty, is not UTF-8, or has a backtick, quote, backslash or control character. Before, it also
+  accepted `"Person\n"`. A table that does not exist, under a name that was refused before, such
+  as `Bulk table` or `1Bulk`, now gives `QueryException`, not `InvalidArgumentException`. (#201)
+- `copyInto()` works when the path of the temporary directory has an apostrophe or a backslash.
+  (#201)
+- A liblbug error from `copyInto()` shows `<copyInto rows>` in place of the path of the temporary
+  file. (#201)
+- The `parameters` of the `QueryException` that `query()` and `run()` throw in a failed
+  transaction do not change when the caller later writes to a referenced variable. (#201)
+- A `Database` no longer keeps an entry for every connection it has ever made, so memory does not
+  grow in a long-running process that calls `connect()` often. (#75)
 - The FFI connector no longer stops PHP with a segmentation fault when the result of `BEGIN
   TRANSACTION`, or of a write statement without `RETURN`, is released after its database was
   closed. A connection or database that closes now frees its live results and statements first,
@@ -43,7 +59,8 @@ requirement the package refuses to run without — see
   or a fetch now waits until that call ends. A later result of a multi-statement query stays
   readable after the first one closes. This removes the known issue of 0.8.0. (#207)
 - A nested `transaction()` on one connection now throws `Nested transaction() calls are not
-  supported on one connection.` before any `BEGIN`, and does not fail the outer transaction. Before, the
+  supported on one connection.` before any `BEGIN`, and does not fail the outer transaction. After a
+  failed query in the outer transaction, a nested call throws `This transaction failed.` instead. Before, the
   caller saw liblbug's `BEGIN` error and the outer work was lost. When `COMMIT` fails,
   `transaction()` now tries `ROLLBACK` and rethrows the `COMMIT` error. (#71)
 - The extension binds a parameter value that is a PHP reference, for example after a

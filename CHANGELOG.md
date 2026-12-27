@@ -35,6 +35,10 @@ requirement the package refuses to run without — see
   `Stringable`. (#50)
 - The README, the `./configure --help` text and the `ladybug-ext` package description now give
   all default liblbug search directories. (#47)
+- The FFI connector builds the error message of a failed value getter only when the getter fails.
+  Reading rows is faster, most for lists and other composite values. (#59)
+- The extension connector does not validate the result handle again for each row. Reading integer
+  rows one at a time with `fetchRow()` took about 40 to 47 % less time in our measurement. (#60)
 - `copyInto()` with `columns: []` now means the same as no `columns:`, so keyed rows are stored
   by name. Before, they were stored by position, whatever the keys said. (#54)
 

@@ -164,10 +164,9 @@ final class ValueReader
     private function scalar(CData $value, string $getter, string $ctype): mixed
     {
         $out = $this->out($ctype);
-        $this->checked(
-            $this->ffi->{$getter}(\FFI::addr($value), \FFI::addr($out)),
-            "Could not read a {$ctype} value from the result.",
-        );
+        if ($this->ffi->{$getter}(\FFI::addr($value), \FFI::addr($out)) !== self::OK) {
+            throw new ConnectorException("Could not read a {$ctype} value from the result.");
+        }
 
         return $out->cdata;
     }
@@ -384,10 +383,9 @@ final class ValueReader
         // One handle for all elements; each is destroyed before the next one is fetched.
         $element = $this->alloc('lbug_value');
         for ($i = 0; $i < $size; ++$i) {
-            $this->checked(
-                $this->ffi->lbug_value_get_list_element(\FFI::addr($value), $i, \FFI::addr($element)),
-                "Could not read element {$i} of a LIST value.",
-            );
+            if ($this->ffi->lbug_value_get_list_element(\FFI::addr($value), $i, \FFI::addr($element)) !== self::OK) {
+                throw new ConnectorException("Could not read element {$i} of a LIST value.");
+            }
             try {
                 if ($type === null && !$this->ffi->lbug_value_is_null(\FFI::addr($element))) {
                     $type = $this->typeOf($element);
@@ -415,20 +413,18 @@ final class ValueReader
         $field = $this->alloc('lbug_value');
         for ($i = 0; $i < $count; ++$i) {
             $name = $this->out('char*');
-            $this->checked(
-                $this->ffi->lbug_value_get_struct_field_name(\FFI::addr($value), $i, \FFI::addr($name)),
-                "Could not read field name {$i} of a STRUCT value.",
-            );
+            if ($this->ffi->lbug_value_get_struct_field_name(\FFI::addr($value), $i, \FFI::addr($name)) !== self::OK) {
+                throw new ConnectorException("Could not read field name {$i} of a STRUCT value.");
+            }
             try {
                 $key = \FFI::string($name);
             } finally {
                 $this->ffi->lbug_destroy_string($name);
             }
 
-            $this->checked(
-                $this->ffi->lbug_value_get_struct_field_value(\FFI::addr($value), $i, \FFI::addr($field)),
-                "Could not read field {$i} of a STRUCT value.",
-            );
+            if ($this->ffi->lbug_value_get_struct_field_value(\FFI::addr($value), $i, \FFI::addr($field)) !== self::OK) {
+                throw new ConnectorException("Could not read field {$i} of a STRUCT value.");
+            }
             try {
                 $fields[$key] = $this->read($field);
             } finally {
@@ -459,20 +455,18 @@ final class ValueReader
         $keyValue = $this->alloc('lbug_value');
         $entryValue = $this->alloc('lbug_value');
         for ($i = 0; $i < $size; ++$i) {
-            $this->checked(
-                $this->ffi->lbug_value_get_map_key(\FFI::addr($value), $i, \FFI::addr($keyValue)),
-                "Could not read key {$i} of a MAP value.",
-            );
+            if ($this->ffi->lbug_value_get_map_key(\FFI::addr($value), $i, \FFI::addr($keyValue)) !== self::OK) {
+                throw new ConnectorException("Could not read key {$i} of a MAP value.");
+            }
             try {
                 $key = $this->read($keyValue);
             } finally {
                 $this->ffi->lbug_value_destroy(\FFI::addr($keyValue));
             }
 
-            $this->checked(
-                $this->ffi->lbug_value_get_map_value(\FFI::addr($value), $i, \FFI::addr($entryValue)),
-                "Could not read value {$i} of a MAP value.",
-            );
+            if ($this->ffi->lbug_value_get_map_value(\FFI::addr($value), $i, \FFI::addr($entryValue)) !== self::OK) {
+                throw new ConnectorException("Could not read value {$i} of a MAP value.");
+            }
             try {
                 $entry = $this->read($entryValue);
             } finally {
@@ -618,20 +612,18 @@ final class ValueReader
         $property = $this->alloc('lbug_value');
         for ($i = 0; $i < $count; ++$i) {
             $name = $this->out('char*');
-            $this->checked(
-                $this->ffi->{$nameGetter}(\FFI::addr($value), $i, \FFI::addr($name)),
-                "Could not read property name {$i} of a graph value.",
-            );
+            if ($this->ffi->{$nameGetter}(\FFI::addr($value), $i, \FFI::addr($name)) !== self::OK) {
+                throw new ConnectorException("Could not read property name {$i} of a graph value.");
+            }
             try {
                 $key = \FFI::string($name);
             } finally {
                 $this->ffi->lbug_destroy_string($name);
             }
 
-            $this->checked(
-                $this->ffi->{$valueGetter}(\FFI::addr($value), $i, \FFI::addr($property)),
-                "Could not read property {$i} of a graph value.",
-            );
+            if ($this->ffi->{$valueGetter}(\FFI::addr($value), $i, \FFI::addr($property)) !== self::OK) {
+                throw new ConnectorException("Could not read property {$i} of a graph value.");
+            }
             try {
                 $properties[$key] = $this->read($property);
             } finally {

@@ -6,6 +6,7 @@ namespace Ladybug\Connector\Ext;
 
 use Ladybug\Connector\Handle;
 use Ladybug\Exception\ConnectorException;
+use Ladybug\Ext\Result as ExtResult;
 
 /**
  * Wraps an opaque object handed out by the native extension. Unlike the FFI variant there
@@ -18,11 +19,23 @@ final class ExtHandle implements Handle
 {
     private bool $open = true;
 
+    /**
+     * The object of an open result handle, already narrowed, so that ExtConnector::fetch()
+     * does not validate the handle again for each row. Null for every other handle.
+     *
+     * @internal read by ExtConnector only, written by this class only
+     */
+    public ?ExtResult $result = null;
+
     public function __construct(
         private readonly string $kind,
         private readonly object $object,
         private readonly ?Handle $parent = null,
-    ) {}
+    ) {
+        if ($kind === 'result' && $object instanceof ExtResult) {
+            $this->result = $object;
+        }
+    }
 
     public function kind(): string
     {
@@ -62,6 +75,7 @@ final class ExtHandle implements Handle
         }
 
         $this->open = false;
+        $this->result = null;
 
         return true;
     }

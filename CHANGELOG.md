@@ -13,8 +13,9 @@ requirement the package refuses to run without — see
 
 ### Changed
 
-- The FFI connector reads `DATE` values faster and allocates fewer temporary objects for every
-  temporal value. The returned values do not change. (#39)
+- The FFI connector reads `DATE` values and timestamps without a fraction of a second faster, and
+  allocates fewer temporary objects for `DATE` and `TIMESTAMP*` values. The returned values do not
+  change. (#39)
 
 ### Fixed
 

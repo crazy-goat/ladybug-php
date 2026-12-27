@@ -32,7 +32,7 @@ final class ValueReader
 
     private readonly \DateTimeZone $utc;
 
-    /** Base of every DATE. Never handed out: setTimestamp() returns a new instance. */
+    /** Base of every DATE and whole-second timestamp. Never handed out: setTimestamp() returns a new instance. */
     private readonly \DateTimeImmutable $epoch;
 
     public function __construct(private readonly \FFI $ffi)
@@ -304,6 +304,12 @@ final class ValueReader
         $micros = $perSecond >= 1_000_000
             ? intdiv($fraction, intdiv($perSecond, 1_000_000))
             : $fraction * intdiv(1_000_000, $perSecond);
+
+        // A whole second needs one object and no parsing. Fractions keep createFromFormat():
+        // modify() would build one object too, but it was not faster.
+        if ($micros === 0) {
+            return $this->epoch->setTimestamp($seconds);
+        }
 
         $timestamp = \DateTimeImmutable::createFromFormat('U.u', \sprintf('%d.%06d', $seconds, $micros), $this->utc);
         if ($timestamp === false) {

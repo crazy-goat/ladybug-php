@@ -125,6 +125,17 @@ final class TypeMappingTest extends IntegrationTestCase
         }
     }
 
+    public function testWholeSecondTimestampsKeepTheirValueAndZone(): void
+    {
+        foreach (['0500-03-01 12:00:00', '1969-07-20 20:17:40', '9999-12-31 23:59:59'] as $timestamp) {
+            $value = $this->connection->query("RETURN timestamp('{$timestamp}') AS v")->fetchOne();
+
+            self::assertInstanceOf(\DateTimeImmutable::class, $value);
+            self::assertSame("{$timestamp}.000000", $value->format('Y-m-d H:i:s.u'));
+            self::assertSame('UTC', $value->getTimezone()->getName());
+        }
+    }
+
     public function testEveryTemporalValueIsItsOwnObject(): void
     {
         [$first, $second] = $this->connection

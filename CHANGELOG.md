@@ -68,6 +68,12 @@ Supports liblbug 0.24.x. liblbug 0.19.x is refused.
 - The extension now returns the same `DateTimeImmutable` as the FFI connector for dates after
   the year 9999. It threw from the year 10000, and it silently returned a date in the year 2000
   for years such as 290000 or 294000. Closes #105.
+- The FFI connector no longer leaks native memory when a result or a prepared statement is
+  closed after its connection or database: it now frees the liblbug object, as the extension
+  does. (#27)
+- The results of a `queryMultiple()` or `nextResultSet()` chain are now all released, in any
+  close order and also when they are only dropped. Before, the FFI connector leaked the whole
+  chain unless it was closed from the last result to the first. (#27)
 - `Connection::copyInto()` no longer changes or drops string values without an error. A tab-only
   string, a byte order mark or two single quotes could be stored as something else, and a `|`, `;`
   or tab could be taken for the delimiter, which split the value or lost the row. Text is now

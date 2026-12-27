@@ -35,6 +35,29 @@ requirement the package refuses to run without — see
 - On Linux, the FFI connector now refuses, with a `ConnectorException`, a second and different
   liblbug file in one process, for example next to the one that a dynamically linked extension
   loaded. Before, such a process could segfault, for example on a query or on `INSTALL`. (#189)
+### Added
+
+- A release also carries prebuilt extension binaries for PHP 8.6 on `linux-x86_64`,
+  `linux-aarch64` and `macos-arm64`, so it has 15 archives and `SHA256SUMS`. The binaries are for
+  NTS PHP; the official `php:8.6-cli` image is ZTS and cannot load them. (#187)
+
+### Changed
+
+- The error messages for an unsupported value in `copyInto()` and in a bound parameter now name
+  `Stringable`. (#50)
+- The README, the `./configure --help` text and the `ladybug-ext` package description now give
+  all default liblbug search directories. (#47)
+
+### Fixed
+
+- Publishing the `ladybug-ext` mirror now pushes `main` and the tag atomically, can be run again,
+  never moves a published tag, and leaves `main` alone for a release older than the newest. (#55)
+- Both connectors no longer lose one microsecond on some `INTERVAL` fractions. Before, for example,
+  249 microseconds gave a `DateInterval` with 248. (#188)
+- Keyed rows keep all values when the `#N` suffix of a duplicate column name is also a real
+  column name. `a, a, a#2` now gives the keys `a`, `a#3`, `a#2`. (#155)
+- `fetchAllKeyedBy()` reports a NULL key value as a value that is not usable as an array key,
+  not as an out-of-range column. (#51)
 - `FfiConnector::ffiIsUsable()` and `isAvailable()` now return false in a web SAPI where
   `ffi.enable=preload` forbids FFI because `opcache.preload` does not contain this library. Before,
   any non-empty `opcache.preload` made them return true, and opening the database then failed. (#154)

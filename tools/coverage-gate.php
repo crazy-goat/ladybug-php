@@ -19,13 +19,21 @@ require __DIR__ . '/../vendor/autoload.php';
 /** @var list<string> $argv */
 $argv = $_SERVER['argv'] ?? [];
 $arguments = array_slice($argv, 1);
-$minimum = (float) (array_shift($arguments) ?? 0);
+$minimum = array_shift($arguments) ?? '';
 $reports = $arguments;
 
 if ($reports === []) {
     fwrite(STDERR, "usage: php tools/coverage-gate.php <min-percent> <clover.xml>...\n");
     exit(2);
 }
+
+// A minimum that casts to 0.0 would let any coverage pass.
+if (!is_numeric($minimum) || (float) $minimum <= 0) {
+    fwrite(STDERR, sprintf("coverage-gate: the minimum must be a number above 0, got '%s'\n", $minimum));
+    exit(2);
+}
+
+$minimum = (float) $minimum;
 
 try {
     $coverage = CoverageGate::merge($reports);

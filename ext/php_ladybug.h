@@ -88,7 +88,7 @@ extern zend_class_entry *ladybug_exception_ce;
 extern zend_class_entry *ladybug_database_error_ce;
 extern zend_class_entry *ladybug_query_error_ce;
 
-#define LADYBUG_OBJ(type, object) ((type *) ((char *) (object) - XtOffsetOf(type, std)))
+#define LADYBUG_OBJ(type, object) ((type *) ((char *) (object) - offsetof(type, std)))
 
 #define LADYBUG_DATABASE_P(zv)   LADYBUG_OBJ(ladybug_database_object, Z_OBJ_P(zv))
 #define LADYBUG_CONNECTION_P(zv) LADYBUG_OBJ(ladybug_connection_object, Z_OBJ_P(zv))

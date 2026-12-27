@@ -51,6 +51,8 @@ Supports liblbug 0.24.x. liblbug 0.19.x is refused.
 
 ### Fixed
 
+- The extension builds on PHP 8.6, which removed the `XtOffsetOf` macro. CI now tests PHP 8.6.
+  The releases have no prebuilt binary for PHP 8.6 yet. (#153)
 - `INSTALL` of the `json`, `fts` and `vector` extensions works again. liblbug 0.24.1 downloads
   the 0.24.0 extensions. (#157)
 - The `ladybug-ext` README no longer pipes `fetch-liblbug.sh` from the `main` branch into `bash`.

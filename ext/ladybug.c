@@ -1165,7 +1165,7 @@ PHP_MINIT_FUNCTION(ladybug)
         ladybug_database_create,
         ladybug_database_free,
         NULL,
-        XtOffsetOf(ladybug_database_object, std),
+        offsetof(ladybug_database_object, std),
         &ladybug_database_handlers
     );
     ladybug_connection_ce = ladybug_register_handle_class(
@@ -1173,7 +1173,7 @@ PHP_MINIT_FUNCTION(ladybug)
         ladybug_connection_create,
         ladybug_connection_free,
         ladybug_connection_gc,
-        XtOffsetOf(ladybug_connection_object, std),
+        offsetof(ladybug_connection_object, std),
         &ladybug_connection_handlers
     );
     ladybug_statement_ce = ladybug_register_handle_class(
@@ -1181,7 +1181,7 @@ PHP_MINIT_FUNCTION(ladybug)
         ladybug_statement_create,
         ladybug_statement_free,
         ladybug_statement_gc,
-        XtOffsetOf(ladybug_statement_object, std),
+        offsetof(ladybug_statement_object, std),
         &ladybug_statement_handlers
     );
     ladybug_result_ce = ladybug_register_handle_class(
@@ -1189,7 +1189,7 @@ PHP_MINIT_FUNCTION(ladybug)
         ladybug_result_create,
         ladybug_result_free,
         ladybug_result_gc,
-        XtOffsetOf(ladybug_result_object, std),
+        offsetof(ladybug_result_object, std),
         &ladybug_result_handlers
     );
 

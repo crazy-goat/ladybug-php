@@ -7,8 +7,10 @@ namespace Ladybug\Tests\Unit;
 use Ladybug\Connection;
 use Ladybug\Database;
 use Ladybug\Exception\ConnectionException;
+use Ladybug\Exception\ConnectorException;
 use Ladybug\Tests\Fake\FakeConnector;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -169,6 +171,28 @@ final class ConnectionTest extends TestCase
         self::assertContains('setMaxThreads(4)', $this->connector->calls);
         self::assertContains('setQueryTimeout(1500)', $this->connector->calls);
         self::assertContains('interrupt', $this->connector->calls);
+    }
+
+    #[TestWith(['setMaxThreads', 'The thread count cannot be negative, got -1.'])]
+    #[TestWith(['setQueryTimeout', 'The query timeout cannot be negative, got -1.'])]
+    public function testANegativeSettingIsRefusedBeforeItReachesTheConnector(string $setter, string $message): void
+    {
+        try {
+            $this->connection->{$setter}(-1);
+            self::fail('a negative value should not be accepted');
+        } catch (ConnectorException $e) {
+            self::assertSame($message, $e->getMessage());
+        }
+
+        self::assertNotContains("{$setter}(-1)", $this->connector->calls);
+    }
+
+    public function testZeroIsAValidSetting(): void
+    {
+        $this->connection->setMaxThreads(0)->setQueryTimeout(0);
+
+        self::assertContains('setMaxThreads(0)', $this->connector->calls);
+        self::assertContains('setQueryTimeout(0)', $this->connector->calls);
     }
 
     public function testClosingTheDatabaseClosesItsConnections(): void

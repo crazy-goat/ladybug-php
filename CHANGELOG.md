@@ -13,6 +13,11 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- A negative value for `Connection::setMaxThreads()` or `setQueryTimeout()` now raises a
+  `ConnectorException` on both connectors. The FFI connector passed it to liblbug as a huge
+  unsigned number and accepted it. A negative `bufferPoolSize`, `maxThreads`, `maxDbSize` or
+  `checkpointThreshold` in `Config` now raises an `InvalidArgumentException`; both connectors
+  wrapped it the same way. (#25)
 - The FFI connector no longer needs `ext-bcmath` to read `INT128`. Without it, every negative
   value (even `-1`) and every value of 2^64 or more threw `TypeException`, while the extension
   returned the number. Both connectors now return the same numeric string with no bcmath, and

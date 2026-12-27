@@ -7,7 +7,9 @@ namespace Ladybug\Tests\Integration;
 use Ladybug\Config;
 use Ladybug\Database;
 use Ladybug\Exception\ConnectionException;
+use Ladybug\Exception\ConnectorException;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\TestWith;
 
 /** Resource ownership: what happens on close, on double close, and when handles outlive their parent. */
 #[CoversClass(Database::class)]
@@ -139,6 +141,16 @@ final class LifecycleTest extends IntegrationTestCase
         $this->connection->setMaxThreads(2)->setQueryTimeout(30_000);
 
         self::assertSame(1, $this->connection->query('RETURN 1 AS ok')->fetchOne());
+    }
+
+    #[TestWith(['setMaxThreads', 'The thread count cannot be negative, got -1.'])]
+    #[TestWith(['setQueryTimeout', 'The query timeout cannot be negative, got -1.'])]
+    public function testANegativeConnectionSettingIsRefused(string $setter, string $message): void
+    {
+        $this->expectException(ConnectorException::class);
+        $this->expectExceptionMessage($message);
+
+        $this->connection->{$setter}(-1);
     }
 
     public function testConfigIsAppliedWhenOpening(): void

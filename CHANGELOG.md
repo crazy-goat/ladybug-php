@@ -11,6 +11,13 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Fixed
+
+- `tools/fetch-liblbug.sh` accepts `--static` in any position, so `--static` alone no longer
+  downloads version "--static". It prints its usage for any other argument. When `lib/` holds
+  another version, or does not record its version, the script removes the old `lbug.h*` and
+  `liblbug*` files before it unpacks. (#82)
+
 ## [0.8.0] - 2026-12-27
 
 Supports liblbug 0.24.x. liblbug 0.19.x is refused.

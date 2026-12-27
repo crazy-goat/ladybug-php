@@ -172,7 +172,9 @@ for liblbug, in this order: `..`, `../lib` (both relative to the extension sourc
 ## Installing liblbug (FFI)
 
 [`tools/fetch-liblbug.sh`](tools/fetch-liblbug.sh) downloads the shared library for your
-platform, checks it against a pinned SHA-256 and unpacks it into `lib/` next to this package:
+platform, checks it against a pinned SHA-256 and unpacks it into `lib/` next to this package.
+The shared library and the static archive (`--static`) of one version can be there together. When
+you fetch another version, the script first removes the old `lbug.h*` and `liblbug*` files:
 
 ```bash
 bash tools/fetch-liblbug.sh 0.24.1   # Composer install: vendor/crazy-goat/ladybug-php/tools/...

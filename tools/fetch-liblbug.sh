@@ -3,17 +3,35 @@
 #
 #   bash tools/fetch-liblbug.sh [version] [--static]
 #
+# Both variants of one version can live in lib/ together. lib/.liblbug-version records that
+# version; when another one is fetched, or the record is missing, the old lbug.h* and
+# liblbug* files are removed first.
+#
 # The archive is checked against a pinned SHA-256 before anything is unpacked, and it is
 # unpacked into a scratch directory that is validated before the files reach lib/. A version
 # without a pinned checksum is refused; to use one, pass the digest of the published archive
 # in LIBLBUG_SHA256 (add it to the table below when the version becomes the default).
 set -euo pipefail
 
-VERSION="${1:-0.24.1}"
+usage() {
+    echo "Usage: bash tools/fetch-liblbug.sh [version] [--static]" >&2
+    exit 2
+}
+
+VERSION=""
 VARIANT="liblbug"
-if [[ "${2:-}" == "--static" ]]; then
-    VARIANT="liblbug-static"
-fi
+for arg in "$@"; do
+    case "$arg" in
+        --static) VARIANT="liblbug-static" ;;
+        "") ;;
+        [0-9]*)
+            [[ -z "$VERSION" ]] || usage
+            VERSION="$arg"
+            ;;
+        *) usage ;;
+    esac
+done
+VERSION="${VERSION:-0.24.1}"
 
 case "$(uname -s)-$(uname -m)" in
     Darwin-arm64)  PLATFORM="osx-arm64" ;;
@@ -115,7 +133,13 @@ if [[ -n "$(find "${WORK}/extract" ! -type f ! -type l ! -type d -print -quit)" 
 fi
 
 mkdir -p "$TARGET"
+# Never leave the header of one version beside the library of another.
+STAMP="${TARGET}/.liblbug-version"
+if [[ ! -f "$STAMP" || "$(cat "$STAMP")" != "$VERSION" ]]; then
+    rm -f -- "$STAMP" "$TARGET"/lbug.h* "$TARGET"/liblbug*
+fi
 find "${WORK}/extract" -mindepth 1 -maxdepth 1 -exec mv -f {} "$TARGET"/ \;
+echo "$VERSION" > "$STAMP"
 
 echo "Unpacked into ${TARGET}:"
 ls -1 "$TARGET"

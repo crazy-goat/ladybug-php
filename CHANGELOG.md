@@ -29,6 +29,8 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- A `Database` no longer keeps an entry for every connection it has ever made, so memory does not
+  grow in a long-running process that calls `connect()` often. (#75)
 - The FFI connector no longer stops PHP with a segmentation fault when the result of `BEGIN
   TRANSACTION`, or of a write statement without `RETURN`, is released after its database was
   closed. A connection or database that closes now frees its live results and statements first,

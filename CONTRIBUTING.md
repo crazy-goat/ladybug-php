@@ -41,7 +41,7 @@ These are not ceremony — each one exists because something went wrong without 
 | Check | Catches |
 |---|---|
 | `tests/Unit/Ffi/CdefMatchesHeaderTest` | a hand-transcribed declaration disagreeing with `lbug.h`. One wrong return type (`lbug_value_create_null`) segfaulted the process during development. |
-| `tests/Unit/LibraryVersionParityTest` | the four places that name the supported liblbug version drifting apart. |
+| `tests/Unit/LibraryVersionParityTest` | the six places that name the supported liblbug version drifting apart. |
 | `make ext-asan && make test-asan` | use-after-free and buffer overflows in the extension. A close-ordering bug once surfaced as an 8 TB mmap failure in an unrelated test. |
 | `tests/Integration/MemoryTest` | C resources that are never released. `memory_get_usage()` cannot see those. |
 | `make bench` | performance claims. The extension is 6x faster at fetching and 1.0x at writing; do not assume either. |
@@ -63,7 +63,7 @@ FFI's magic methods. Please keep it that way: if PHPStan complains, it is usuall
 
 ## Upgrading liblbug
 
-The version is stated in four places on purpose — they cannot share a constant — and
+The version is stated in six places on purpose — they cannot share a constant — and
 `LibraryVersionParityTest` fails if they disagree:
 
 1. `Ladybug\Connector\LibraryVersion::VERIFIED` and `SUPPORTED_SERIES`
@@ -72,8 +72,10 @@ The version is stated in four places on purpose — they cannot share a constant
    in its `pinned_sha256` table (take them from `gh release view v<version> -R LadybugDB/ladybug
    --json assets`; the script refuses an archive it has no digest for)
 4. `LIBLBUG_VERSION` in `.github/workflows/ci.yml`
+5. `LIBLBUG_VERSION` in `.github/workflows/release.yaml`
+6. both `tools/fetch-liblbug.sh` calls in the `Dockerfile`
 
-For a new patch release inside a supported series, update 1, 3 and 4. For a **new minor**,
+For a new patch release inside a supported series, update 1, 3, 4, 5 and 6. For a **new minor**,
 also:
 
 - re-download `lib/` and run `CdefMatchesHeaderTest` — it compares every declaration and

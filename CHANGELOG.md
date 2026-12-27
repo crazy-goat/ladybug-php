@@ -26,6 +26,8 @@ requirement the package refuses to run without — see
 
 ### Changed
 
+- `QueryResult::fetchRow()` builds the list of unique column names once per result, not once
+  per row. (#19)
 - CI: the `lint` job installs pinned tools and runs only `bin/lint.sh`; heavy jobs run only for
   code changes; an aggregate `ci-ok` check is the one to require. CI no longer runs on tag
   pushes.

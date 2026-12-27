@@ -264,6 +264,10 @@ worker processes and parallel test runners that fork. Open the database in each 
 starts. Only one process at a time can open a database file in read-write mode. More than one
 process can open it with `Config::readOnly()`.
 
+Do not use a writer and readers on one file for live data. liblbug does not stop this mix. A
+read-only process does not see later writes, and gets no error, until it opens the database
+again.
+
 ### Connection
 
 ```php
@@ -455,7 +459,8 @@ that column.
 `CAST(col AS STRING)` when the extra digits matter.
 
 `TIMESTAMP_NS` holds values from `1677-09-21 00:12:43.145225` to `2262-04-11 23:47:16.854775`
-(UTC). liblbug 0.24.1 refuses a value outside this range with a `QueryException`.
+(UTC). liblbug 0.24.1 refuses a value outside this range with a `QueryException`. A text value
+with nine fraction digits can also give `1677-09-21 00:12:43.145224`.
 
 `TIMESTAMP_MS` and `TIMESTAMP_SEC` drop the digits that they cannot hold. A cast to these types
 and a write to such a column round down, also before 1970: `1969-07-20 20:17:40.9` becomes

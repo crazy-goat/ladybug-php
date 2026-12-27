@@ -267,6 +267,7 @@ of memory. `fetchAll()` is the explicit opt-in to materialising everything.
 foreach ($result as $row) { … }            // array<string, mixed> per row
 $result->fetchRow();                       // next row keyed by column name, or null
 $result->fetchNumeric();                   // next row positionally
+$result->fetchAllNumeric();                // every remaining row, positionally
 $result->fetchOne();                       // first column of the next row
 $result->fetchAll();                       // every remaining row
 $result->fetchColumn('p.name');            // one column, flattened
@@ -276,7 +277,16 @@ $result->columnTypes();                    // list<DataType>
 count($result);                            // rows produced
 $result->summary();                        // ['compilingTimeMs' => …, 'executionTimeMs' => …]
 $result->reset();                          // rewind and read again
+$result->isConsumed();                     // true after a fetch found no more rows
+$result->nextResultSet();                  // result of the next statement, or null
+$result->cypher;                           // ?string, the text of the query
+$result->parameters;                       // array, the bound parameters
+(string) $result;                          // text table of the rows, for debugging
+$result->close();                          // optional, the destructor also releases
 ```
+
+If one call sends more than one statement, `nextResultSet()` gives the result of the next
+statement. `queryMultiple()` uses it to collect all the results.
 
 Duplicate column names (`RETURN p.name, p.name`) would collide as array keys, so repeats
 get a `#2`, `#3` suffix. Use `fetchNumeric()` when positions matter.

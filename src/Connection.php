@@ -8,6 +8,7 @@ use Ladybug\Bulk\CsvSpool;
 use Ladybug\Connector\Connector;
 use Ladybug\Connector\Handle;
 use Ladybug\Exception\ConnectionException;
+use Ladybug\Exception\ConnectorException;
 use Ladybug\Exception\InvalidArgumentException;
 use Ladybug\Exception\TypeException;
 
@@ -334,17 +335,27 @@ final class Connection
         }
     }
 
+    /**
+     * @param int $threads 0 lets liblbug decide
+     *
+     * @throws ConnectorException if the count is negative or liblbug refuses it
+     */
     public function setMaxThreads(int $threads): self
     {
         $this->assertOpen();
+        self::assertNotNegative('thread count', $threads);
         $this->connector->setMaxThreads($this->handle, $threads);
 
         return $this;
     }
 
+    /**
+     * @throws ConnectorException if the timeout is negative or liblbug refuses it
+     */
     public function setQueryTimeout(int $timeoutMs): self
     {
         $this->assertOpen();
+        self::assertNotNegative('query timeout', $timeoutMs);
         $this->connector->setQueryTimeout($this->handle, $timeoutMs);
 
         return $this;
@@ -387,6 +398,14 @@ final class Connection
     public function __destruct()
     {
         $this->close();
+    }
+
+    /** liblbug takes these as uint64_t, so a negative int would wrap to a huge value. */
+    private static function assertNotNegative(string $setting, int $value): void
+    {
+        if ($value < 0) {
+            throw new ConnectorException("The {$setting} cannot be negative, got {$value}.");
+        }
     }
 
     private function assertOpen(): void

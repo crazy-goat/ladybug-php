@@ -13,6 +13,11 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- A negative value for `Connection::setMaxThreads()` or `setQueryTimeout()` now raises a
+  `ConnectorException` on both connectors. The FFI connector passed it to liblbug as a huge
+  unsigned number and accepted it. A negative `bufferPoolSize`, `maxThreads`, `maxDbSize` or
+  `checkpointThreshold` in `Config` now raises an `InvalidArgumentException`; both connectors
+  wrapped it the same way. (#25)
 - `Connection::copyInto()` no longer silently stores `NULL` for a `Stringable` that returns an
   empty string. Such a value was written as a raw field of its own, so it missed the guard that
   refuses an empty string — the very change of value liblbug's CSV reader forces — and the row

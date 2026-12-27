@@ -178,7 +178,8 @@ $database->close();                        // optional; the destructor also rele
 ```
 
 Every `Config` field defaults to `null`, meaning "leave liblbug's own default alone" —
-only what you set is overwritten.
+only what you set is overwritten. A negative size or thread count throws an
+`InvalidArgumentException`.
 
 ### Connection
 
@@ -191,6 +192,8 @@ $connection->transaction(fn () => …);      // commit on return, rollback on th
 $connection->setMaxThreads(4)->setQueryTimeout(30_000);
 $connection->interrupt();
 ```
+
+A negative value for `setMaxThreads()` or `setQueryTimeout()` throws a `ConnectorException`.
 
 `query()` without parameters uses liblbug's direct path; with parameters it prepares and
 caches the statement, so a loop over bound values re-plans nothing. Each execution sees only

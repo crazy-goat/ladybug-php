@@ -18,6 +18,8 @@ requirement the package refuses to run without — see
   now names a resource the way the FFI connector does. (#198)
 - A prepared statement does not change a referenced variable any more: a `Stringable` object
   in such a variable stays an object. This applied to both connectors. (#198)
+- The extension frees the version string that liblbug allocates. It leaked a small block on
+  each `ladybug_version()` and `phpinfo()` call, and once at load. (#223)
 
 ## [0.8.0] - 2026-12-27
 

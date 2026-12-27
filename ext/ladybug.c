@@ -606,7 +606,12 @@ ZEND_FUNCTION(ladybug_version)
 {
     ZEND_PARSE_PARAMETERS_NONE();
 
-    RETURN_STRING(lbug_get_version());
+    zend_string *version = ladybug_take_string(lbug_get_version());
+
+    if (version == NULL) {
+        RETURN_EMPTY_STRING();
+    }
+    RETURN_STR(version);
 }
 
 ZEND_FUNCTION(ladybug_database_open)
@@ -1291,7 +1296,7 @@ static bool ladybug_version_check_overridden(void)
 PHP_MINIT_FUNCTION(ladybug)
 {
     zend_class_entry ce;
-    const char *liblbug_version = lbug_get_version();
+    char *liblbug_version = lbug_get_version();
 
     /* Before any class is registered: a layout mismatch is silent data corruption, so the
      * only safe outcome is for the module not to load at all. */
@@ -1315,9 +1320,11 @@ PHP_MINIT_FUNCTION(ladybug)
         );
 
         if (!overridden) {
+            lbug_destroy_string(liblbug_version);
             return FAILURE;
         }
     }
+    lbug_destroy_string(liblbug_version);
 
     ladybug_database_ce = ladybug_register_handle_class(
         LADYBUG_DATABASE_CLASS,
@@ -1405,7 +1412,12 @@ PHP_MINFO_FUNCTION(ladybug)
     php_info_print_table_row(2, "ladybug support", "enabled");
     php_info_print_table_row(2, "extension version", PHP_LADYBUG_VERSION);
     php_info_print_table_row(2, "ABI version", "1");
-    php_info_print_table_row(2, "liblbug version", lbug_get_version());
+    {
+        char *version = lbug_get_version();
+
+        php_info_print_table_row(2, "liblbug version", version != NULL ? version : "(unreadable)");
+        lbug_destroy_string(version);
+    }
     php_info_print_table_row(2, "liblbug built against", LADYBUG_LIBLBUG_VERIFIED);
     php_info_print_table_row(2, "liblbug supported series", LADYBUG_LIBLBUG_SERIES ".x");
     {

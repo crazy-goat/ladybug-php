@@ -55,7 +55,7 @@ Before opening a pull request:
 
 ```bash
 composer ci             # bin/lint.sh (PHP style, PHPStan level 8, Rector, clang-format,
-                        # shellcheck, hadolint), then the tests
+                        # clang-tidy, shellcheck, hadolint), then the tests
 ```
 
 PHPStan runs at level 8 with no baseline. The only ignores are the `ignoreErrors` entries in

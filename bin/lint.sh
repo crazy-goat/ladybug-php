@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Run all static analysis, linters and formatter checks. --fix applies fixes first.
 # Needs composer dependencies, clang-format, shellcheck and hadolint (CI installs them).
+# clang-tidy (checks: .clang-tidy) also needs php-config and lib/lbug.h; it is skipped with a
+# message when clang-tidy is missing, except in CI.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 
@@ -24,6 +26,18 @@ step "php-cs-fixer" vendor/bin/php-cs-fixer fix --dry-run --diff
 step "phpstan" composer stan -- --no-progress  # memory limit: composer.json
 step "rector" vendor/bin/rector process --dry-run --no-progress-bar
 step "clang-format" bash -c "git ls-files -z 'ext/*.c' 'ext/*.h' | xargs -0 -r clang-format --dry-run --Werror"
+# PHP headers are system headers here, so that only our code is reported.
+tidy() {
+    local includes
+    includes="$(php-config --includes)" || return 1
+    # shellcheck disable=SC2086  # one word per include flag
+    git ls-files -z 'ext/*.c' | xargs -0 -r sh -c 'clang-tidy --quiet "$@" -- -DCOMPILE_DL_LADYBUG -Ilib '"${includes//-I/-isystem}" sh
+}
+if command -v clang-tidy >/dev/null || [ -n "${CI:-}" ]; then
+    step "clang-tidy" tidy
+else
+    echo "==> clang-tidy: skipped, not installed (CI runs it)"
+fi
 # Every tracked shell script: by extension, plus extensionless files with a shell shebang
 # (git hooks and the like).
 shell_scripts() {

@@ -17,7 +17,7 @@
         "configure-options": [
             {
                 "name": "with-liblbug",
-                "description": "Directory holding lbug.h and the liblbug library. Required unless liblbug is installed somewhere standard: the build searches /usr/local, /usr and /opt/homebrew.",
+                "description": "Directory holding lbug.h and the liblbug library. Not necessary if liblbug is in a default location: the build searches .., ../lib (relative to the extension source), /usr/local, /usr and /opt/homebrew.",
                 "needs-value": true
             },
             {

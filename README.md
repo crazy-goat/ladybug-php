@@ -140,9 +140,11 @@ only the C++ runtime and libc), which is the right trade for containers and for 
 you would rather not ship a second shared object. liblbug is C++ behind a C API, so the
 static link pulls in `libc++`/`libstdc++` explicitly.
 
-`./configure` options: `--enable-ladybug` (required), `--with-liblbug=DIR` (where `lbug.h`
-and the library live; defaults to searching `../lib`, `/usr/local`, `/opt/homebrew`) and
-`--enable-ladybug-static`.
+`./configure` options: `--enable-ladybug` (required), `--with-liblbug=DIR` (the directory of
+`lbug.h` and the library) and `--enable-ladybug-static`. The build searches these directories
+for liblbug, in this order: `..`, `../lib` (both relative to the extension source),
+`/usr/local`, `/usr` and `/opt/homebrew`. If you give `DIR`, the build searches `DIR` and
+`DIR/lib` first.
 
 ## Installing liblbug (FFI)
 

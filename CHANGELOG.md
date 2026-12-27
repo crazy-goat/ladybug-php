@@ -65,6 +65,9 @@ requirement the package refuses to run without — see
   statements first, so `ladybug_database_close()` also rolls back an open transaction and frees
   the memory of live results. A result from `ladybug_result_next_set()` stays readable after the
   earlier results are closed. (#179)
+- A raw `ladybug_execute()` no longer runs the query when `__toString()` of a parameter throws or
+  calls `exit()`. Before, it bound an empty string, so a write stored wrong data. The
+  `PreparedStatement` class was not affected. (#179)
 - The native extension now throws `ConnectorException` when liblbug cannot read the label of a node
   or a relationship, as the FFI connector does. Before, it returned an empty label. (#52)
 - The message of a failed database open now ends with ` Reason: ` and the error from liblbug, on

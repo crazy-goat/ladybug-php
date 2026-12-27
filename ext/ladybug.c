@@ -552,6 +552,11 @@ static int ladybug_bind_parameter(zval *connection, zval *statement, zend_string
                 }
                 return FAILURE;
             }
+            /* __toString() that throws or exits still gives a string, an empty one. */
+            if (EG(exception)) {
+                zend_string_release(text);
+                return FAILURE;
+            }
             /* format() and __toString() are userland: they may have closed a handle. */
             if (ladybug_statement_of(statement) == NULL ||
                 ladybug_connection_of(connection) == NULL) {

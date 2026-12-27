@@ -146,14 +146,17 @@ and the library live; defaults to searching `../lib`, `/usr/local`, `/opt/homebr
 
 ## Installing liblbug (FFI)
 
-Download the shared library for your platform from the
-[releases page](https://github.com/LadybugDB/ladybug/releases) and unpack it into `lib/`
-next to this package, or point `LADYBUG_LIBRARY` at it:
+[`tools/fetch-liblbug.sh`](tools/fetch-liblbug.sh) downloads the shared library for your
+platform, checks it against a pinned SHA-256 and unpacks it into `lib/` next to this package:
 
 ```bash
-curl -sL -o liblbug.tar.gz https://github.com/LadybugDB/ladybug/releases/download/v0.24.1/liblbug-osx-arm64.tar.gz
-mkdir -p lib && tar xzf liblbug.tar.gz -C lib
+bash tools/fetch-liblbug.sh 0.24.1   # Composer install: vendor/crazy-goat/ladybug-php/tools/...
 ```
+
+To do it by hand, download the archive from the
+[releases page](https://github.com/LadybugDB/ladybug/releases) and compare its SHA-256 with the
+`pinned_sha256` table in that script before you unpack it. Unpack it into `lib/`, or point
+`LADYBUG_LIBRARY` at the library.
 
 `Config::$libraryPath`, or else `LADYBUG_LIBRARY`, names the one library to load: if it
 does not work, the connector fails and tries nothing else. Without either, the search order
@@ -516,7 +519,7 @@ So the runtime version is verified before the first call that passes a struct:
 Supported releases are declared in
 [`LibraryVersion`](src/Connector/LibraryVersion.php) and in `ext/php_ladybug.h`;
 `tests/Unit/LibraryVersionParityTest` checks that those two, `tools/fetch-liblbug.sh`, the
-CI and release workflows and the `Dockerfile` all name the same version. Patch releases within a supported series are
+CI and release workflows, the `Dockerfile` and the commands in this file all name the same version. Patch releases within a supported series are
 accepted, a new minor has to be verified by hand.
 
 Set `LADYBUG_ALLOW_ANY_LIBRARY=1` to downgrade the failure to a warning. That is for trying
@@ -658,7 +661,7 @@ Every [release](https://github.com/crazy-goat/ladybug-php/releases) carries `lad
 PHP 8.2–8.5 on `linux-x86_64`, `linux-aarch64` and `macos-arm64`:
 
 ```bash
-V=0.4.0; PHP=$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')
+V=0.6.0; PHP=$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')
 curl -sLO "https://github.com/crazy-goat/ladybug-php/releases/download/v$V/ladybug-$V-php$PHP-linux-x86_64.tar.gz"
 tar xzf "ladybug-$V-php$PHP-linux-x86_64.tar.gz"
 cp "ladybug-$V-php$PHP-linux-x86_64/ladybug.so" "$(php-config --extension-dir)/"

@@ -10,9 +10,9 @@ use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The supported liblbug version is stated in six places that cannot share a constant: the
- * PHP class, the extension's C header, the download script, the CI and release workflows and
- * the Dockerfile. If they drift apart, one connector rejects a library the other accepts — or
+ * The supported liblbug version is stated in seven places that cannot share a constant: the
+ * PHP class, the extension's C header, the download script, the CI and release workflows, the
+ * Dockerfile and the README commands. If they drift apart, one connector rejects a library the other accepts — or
  * worse, CI or a release installs a version nothing was verified against and the whole check
  * becomes decorative.
  *
@@ -101,6 +101,14 @@ final class LibraryVersionParityTest extends TestCase
 
         self::assertNotEmpty($m[1], 'Could not find a fetch-liblbug.sh call in the Dockerfile.');
         self::assertSame([LibraryVersion::VERIFIED], array_values(array_unique($m[1])), 'Dockerfile');
+    }
+
+    public function testTheReadmeCommandsFetchTheVerifiedVersion(): void
+    {
+        preg_match_all('/fetch-liblbug\.sh[ \t]+(\d[^\s`]*)/', $this->read('README.md'), $m);
+
+        self::assertNotEmpty($m[1], 'Could not find a fetch-liblbug.sh command in README.md.');
+        self::assertSame([LibraryVersion::VERIFIED], array_values(array_unique($m[1])), 'README.md');
     }
 
     public function testTheSupportedSeriesContainsTheVerifiedVersion(): void

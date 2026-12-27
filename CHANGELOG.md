@@ -13,6 +13,13 @@ requirement the package refuses to run without — see
 
 Supports liblbug 0.24.x. liblbug 0.19.x is refused.
 
+### Security
+
+- On macOS, the FFI connector no longer loads liblbug by its bare name when the current
+  directory has a file of that name. Before, if no liblbug was in `lib/` or a system directory, a
+  `liblbug.dylib` in the current directory was loaded. An explicit `Config::$libraryPath` or
+  `LADYBUG_LIBRARY` works as before; the README now describes what you must trust. (#43)
+
 ### Changed
 
 - **Upgrade liblbug to 0.24.1.** Download it with `tools/fetch-liblbug.sh` and rebuild the
@@ -30,15 +37,6 @@ Supports liblbug 0.24.x. liblbug 0.19.x is refused.
   - `CASE NULL WHEN NULL` does not match.
   - `COPY FROM` reads a quoted `""` as an empty string, not `NULL`. `copyInto()` still refuses
     an empty string.
-### Security
-
-- On macOS, the FFI connector no longer loads liblbug by its bare name when the current
-  directory has a file of that name. Before, if no liblbug was in `lib/` or a system directory, a
-  `liblbug.dylib` in the current directory was loaded. An explicit `Config::$libraryPath` or
-  `LADYBUG_LIBRARY` works as before; the README now describes what you must trust. (#43)
-
-### Changed
-
 - The extension no longer formats and parses a date string for each `DATE` and `TIMESTAMP*`
   value. Reading such values is about four times faster. (#38)
 - The FFI connector reads `DATE` values and timestamps without a fraction of a second faster, and
@@ -49,6 +47,10 @@ Supports liblbug 0.24.x. liblbug 0.19.x is refused.
 
 - `INSTALL` of the `json`, `fts` and `vector` extensions works again. liblbug 0.24.1 downloads
   the 0.24.0 extensions. (#157)
+- The `ladybug-ext` README no longer pipes `fetch-liblbug.sh` from the `main` branch into `bash`.
+  It downloads the script of the release tag, so that you can read it before you run it. The
+  manual liblbug install in `README.md` now verifies the archive, and the prebuilt binary example
+  names the current release. (#41)
 - The release check of the static build runs `LOAD` again, and each result that it cannot
   verify creates a CI warning. (#157)
 - With `session.auto_start=1`, reading a `NODE`, `REL` or path value while the session was

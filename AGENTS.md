@@ -111,20 +111,22 @@ settings the lint used, or it answers a different question.
   See [CONTRIBUTING.md](CONTRIBUTING.md).
 - `declare(strict_types=1)` in every PHP file; PHP-CS-Fixer (`@PER-CS2.0`), PHPStan level 8
   without a baseline, Rector for PHP 8.2.
-- The liblbug version is stated in six places that `LibraryVersionParityTest` keeps in sync,
+- The liblbug version is stated in seven places that `LibraryVersionParityTest` keeps in sync,
   including `LIBLBUG_VERSION` in `.github/workflows/ci.yml` and `release.yaml` (keep those lines
-  in the `env:` block) and the `fetch-liblbug.sh` calls in the `Dockerfile`.
+  in the `env:` block) the `fetch-liblbug.sh` calls in the `Dockerfile` and the `fetch-liblbug.sh` commands in
+  `README.md`.
 - Commit style: Conventional Commits (`feat`, `fix`, `perf`, `test`, `docs`, `chore`, `ci`).
   Branches and worktrees follow `docs/workflow.md`.
 - Update `CHANGELOG.md` under `## [Unreleased]` for every user-visible change.
-  `tests/Unit/ExtensionVersionTest` reads it, so it counts as code in CI.
+  `tests/Unit/ExtensionVersionTest` and `InstallCommandsTest` read it, so it counts as code in CI.
 - No Docker Compose in this repository: `bin/worktree-setup.sh` installs Composer dependencies
   and fetches liblbug; `bin/worktree-teardown.sh` has nothing to stop.
 
 ## CI
 
 `.github/workflows/ci.yml` runs on pull requests to `main` and on pushes to `main`. The
-`changes` job detects documentation-only changes and the `docs` job checks them fast. `lint`,
+`changes` job detects documentation-only changes and the `docs` job checks them fast.
+`README.md` and `CHANGELOG.md` count as code, because unit tests read them. `lint`,
 `test` (PHP 8.2 to 8.5 on Linux), `coverage` and `static-link` run only for code changes. CI
 covers Linux only: no job runs on macOS and none runs AddressSanitizer, so both are checked by
 hand on a Mac before a tag ([docs/release-workflow.md](docs/release-workflow.md)).

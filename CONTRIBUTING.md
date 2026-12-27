@@ -59,7 +59,8 @@ composer ci             # bin/lint.sh (PHP style, PHPStan level 8, Rector, clang
 ```
 
 PHPStan runs at level 8 with no baseline. The only ignores are the `ignoreErrors` entries in
-`phpstan.neon`, scoped to FFI's magic access in `src/Connector/Ffi/`, and a few inline
+`phpstan.neon`, scoped to FFI's magic access in `src/Connector/Ffi/` (the call ignore also covers
+`tests/Integration/ColumnTypeTest.php`), and a few inline
 `@phpstan-ignore` comments for code that is odd on purpose (the write-only `$owner`
 properties, a test that passes a wrong type). Please keep it that way: if PHPStan
 complains, it is usually right.

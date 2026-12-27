@@ -11,6 +11,25 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+Supports liblbug 0.24.x. liblbug 0.19.x is refused.
+
+### Changed
+
+- **Upgrade liblbug to 0.24.1.** Download it with `tools/fetch-liblbug.sh` and rebuild the
+  extension. (#157)
+- **The database file format changed.** Opening a 0.19 database in read-write mode upgrades the
+  file, also when you run no write query. liblbug 0.19 cannot open it after that. A read-only
+  open (`Config::readOnly()`) does not change the file. Make a copy before you upgrade. (#157)
+- liblbug now allows more than one write transaction at a time by default
+  (`enable_multi_writes`). (#157)
+- Cypher results that differ from 0.19.1 (#157):
+  - `1 IN [2, NULL]` and `any(x IN [NULL, 2] WHERE x = 1)` return `null`, not `false`.
+  - `collect()` over no rows returns `[]`, not `null`.
+  - `CASE` returns the common type of all its branches: `CASE WHEN true THEN 1 ELSE 2.5 END`
+    returns the float `1.0`.
+  - `CASE NULL WHEN NULL` does not match.
+  - `COPY FROM` reads a quoted `""` as an empty string, not `NULL`. `copyInto()` still refuses
+    an empty string.
 ### Security
 
 - On macOS, the FFI connector no longer loads liblbug by its bare name when the current
@@ -28,6 +47,10 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- `INSTALL` of the `json`, `fts` and `vector` extensions works again. liblbug 0.24.1 downloads
+  the 0.24.0 extensions. (#157)
+- The release check of the static build runs `LOAD` again, and each result that it cannot
+  verify creates a CI warning. (#157)
 - With `session.auto_start=1`, reading a `NODE`, `REL` or path value while the session was
   unserialized could use a class of the previous request, and fail. The extension now forgets
   what it cached at the very end of each request. (#38)
@@ -70,7 +93,7 @@ requirement the package refuses to run without — see
   could publish later changes to `ladybug-ext` under the tag of an old release. (#34)
 - `Connection::copyInto()` no longer silently stores `NULL` for a `Stringable` that returns an
   empty string. Such a value was written as a raw field of its own, so it missed the guard that
-  refuses an empty string — the very change of value liblbug's CSV reader forces — and the row
+  refuses an empty string, and the row
   landed with `NULL` on both connectors. Text now reaches the copy file through a single encoder,
   whatever the caller passed, so the guard has no way around it. Non-empty `Stringable`s are
   written exactly as before. Closes #28.

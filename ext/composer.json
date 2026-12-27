@@ -22,7 +22,7 @@
             },
             {
                 "name": "enable-ladybug-static",
-                "description": "Link liblbug.a into the extension instead of depending on the shared library. Needs a liblbug-static release. Strongly recommended on Linux: a dynamically linked liblbug 0.19.x crashes the process on INSTALL when any extension carrying libstdc++ is loaded.",
+                "description": "Link liblbug.a into the extension instead of depending on the shared library. Needs a liblbug-static release. Strongly recommended on Linux: a dynamically linked liblbug 0.24.x crashes the process on INSTALL when any extension carrying libstdc++ is loaded.",
                 "needs-value": false
             }
         ]

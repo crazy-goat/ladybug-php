@@ -14,12 +14,12 @@ use Ladybug\Exception\TypeException;
  * from PHP is to spool one. What matters is that the dialect matches exactly, because a
  * mismatch here does not fail: it stores the wrong value.
  *
- * Verified against liblbug 0.19.1:
+ * Verified against liblbug 0.24.1:
  * - an empty unquoted field is NULL, so `null` writes as nothing at all
- * - quotes are doubled, RFC 4180 style, and text is always quoted: an unquoted tab-only field
- *   is read as NULL
+ * - quotes are doubled, RFC 4180 style, and text is always quoted, so no value can be taken for
+ *   NULL or lose characters
  * - without a pinned dialect the reader guesses one from the file, see {@see DIALECT}
- * - a NUL byte cannot be carried, quoted or not
+ * - a NUL byte cannot be carried: liblbug's C API cuts a string at the first NUL on the way back
  * - a newline inside a quoted field needs `PARALLEL=FALSE` on the copy, which is why
  *   {@see needsSerialRead()} exists — paying for it unconditionally would halve throughput
  *
@@ -143,26 +143,23 @@ final class CsvSpool
      * escaping too: nothing else here writes text, so there is nothing that can forget the
      * guard below.
      *
-     * liblbug 0.19.1's CSV reader has no NULL sentinel — `""` and an empty field both read
-     * back as NULL, and there is no option to separate them (null_str, nullstr and
-     * NULL_STRING are all rejected as unrecognised). Rather than silently storing NULL where
-     * the caller passed an empty string, this refuses the row: a bulk loader that changes
-     * values without saying so is worse than one that declines the job.
+     * An empty string is refused. liblbug 0.19 read `""` and an empty field both as NULL, so
+     * copying '' stored NULL without saying so. liblbug 0.24 reads `""` as an empty string;
+     * the refusal stays until this API decides to accept it.
      */
     private function string(string $value): string
     {
         if ($value === '') {
             throw new TypeException(
-                'Cannot copy an empty string: liblbug reads an empty CSV field as NULL and offers no '
-                . 'way to distinguish the two, so the value would silently change. Pass null if that is '
+                'Cannot copy an empty string: copyInto() does not support it. Pass null if that is '
                 . 'what you mean, or insert this row with CREATE and parameters.',
             );
         }
 
-        // liblbug cuts the value at the NUL or fails with "unterminated quotes".
+        // liblbug's C API returns strings NUL-terminated, so the value would come back cut.
         if (str_contains($value, "\0")) {
             throw new TypeException(
-                "Cannot copy a string with a NUL byte: liblbug's CSV reader cannot read it back unchanged.",
+                'Cannot copy a string with a NUL byte: liblbug cannot read it back unchanged.',
             );
         }
 

@@ -9,7 +9,7 @@
 # in LIBLBUG_SHA256 (add it to the table below when the version becomes the default).
 set -euo pipefail
 
-VERSION="${1:-0.19.1}"
+VERSION="${1:-0.24.1}"
 VARIANT="liblbug"
 if [[ "${2:-}" == "--static" ]]; then
     VARIANT="liblbug-static"
@@ -41,16 +41,16 @@ fi
 # the script is also run on its own, with no other file of the repository next to it.
 pinned_sha256() {
     case "$1" in
-        "0.19.1/liblbug-linux-aarch64.tar.gz") echo "b07df2cd533c3976a2a3025866d6420a5f35514d0a822ecc4b2902d55b4725b7" ;;
-        "0.19.1/liblbug-linux-x86_64.tar.gz") echo "ed263ae913f68cb0ddba0b98548b58edaac49929766d03bdaaa83be46c68847d" ;;
-        "0.19.1/liblbug-osx-arm64.tar.gz") echo "276ce32705fb01f3bf27dcffa053dd181f5bc96628760e961bece46cf85b770e" ;;
-        "0.19.1/liblbug-osx-x86_64.tar.gz") echo "0f941f9f983f0184a177e938f0816d3aaa71266fe6d87fef2c5023cebe03c20a" ;;
-        "0.19.1/liblbug-static-linux-aarch64-compat.tar.gz") echo "a357add94b764336da41aa0d3f2406c13bf7648849e91e8f172608041a6ceaac" ;;
-        "0.19.1/liblbug-static-linux-aarch64-perf.tar.gz") echo "f4b1af814caca6a9cfa84fd8de018034ccb3344f8838d1265457177b3757ebe2" ;;
-        "0.19.1/liblbug-static-linux-x86_64-compat.tar.gz") echo "6d706ddb7317f3d816685bd616a252df002ddeb6f270a3a7eb875a301f3aa266" ;;
-        "0.19.1/liblbug-static-linux-x86_64-perf.tar.gz") echo "098106eea694d43b7b32299b1f59a165d8a882790de73ed738b176a42b6c174a" ;;
-        "0.19.1/liblbug-static-osx-arm64.tar.gz") echo "9d8bf7fd2a2b715e419db1f087f57777fd9413e214abdf32fa60ca3a9e51d883" ;;
-        "0.19.1/liblbug-static-osx-x86_64.tar.gz") echo "8ae8597da0295b14a06ee89cb632ab44c5f0e834be9576689d706eea16159f79" ;;
+        "0.24.1/liblbug-linux-aarch64.tar.gz") echo "ba63e85ef3f90e167fc4de8e681350be335d1288514610e23cdf4f10c6638425" ;;
+        "0.24.1/liblbug-linux-x86_64.tar.gz") echo "a9bf7cebb2f6e8f4c2429792dca31c425dba85e6dbe47bad4491e934b96794da" ;;
+        "0.24.1/liblbug-osx-arm64.tar.gz") echo "a39d1fac1980fad480f3d562406b67ea721dd3d2db0958f24b9d7369c9827e39" ;;
+        "0.24.1/liblbug-osx-x86_64.tar.gz") echo "d1fa5d829597a7dc94471cef9842beae90d641bfb74bc43eca04e0522d663993" ;;
+        "0.24.1/liblbug-static-linux-aarch64-compat.tar.gz") echo "50b6cad06bad232f2e8b1ade351aa7dd8845eeacec48d322dd0807deab64b2a5" ;;
+        "0.24.1/liblbug-static-linux-aarch64-perf.tar.gz") echo "3eef6a0cb11998dc2959826f582e5a8725097d6ffb2898e7ea4e07d5c4b3d6d5" ;;
+        "0.24.1/liblbug-static-linux-x86_64-compat.tar.gz") echo "1fbe9f4b03b5abee5d1e7f23cd3686576beb90fb935c5d98e63702e67a3bc8fc" ;;
+        "0.24.1/liblbug-static-linux-x86_64-perf.tar.gz") echo "f435475ce1a963e1db21a060603fc3029d45527600d74cf90730d314adb70839" ;;
+        "0.24.1/liblbug-static-osx-arm64.tar.gz") echo "482750c84e391372bfbf39042c0dc4583476ff53b7dc1f59ea9e566aa8ef3b95" ;;
+        "0.24.1/liblbug-static-osx-x86_64.tar.gz") echo "6c02cafe955c372beca5c9d97f59dbd3b3bdc4fd5d12658a15c4b36d34388ef9" ;;
         *) return 1 ;;
     esac
 }

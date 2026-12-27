@@ -75,7 +75,8 @@ The version is stated in six places on purpose — they cannot share a constant 
 5. `LIBLBUG_VERSION` in `.github/workflows/release.yaml`
 6. both `tools/fetch-liblbug.sh` calls in the `Dockerfile`
 
-For a new patch release inside a supported series, update 1, 3, 4, 5 and 6. For a **new minor**,
+For a new patch release inside a supported series, update all six places (in 1 only `VERIFIED`,
+in 2 only `LADYBUG_LIBLBUG_VERIFIED`). For a **new minor**,
 also:
 
 - re-download `lib/` and run `CdefMatchesHeaderTest` — it compares every declaration and

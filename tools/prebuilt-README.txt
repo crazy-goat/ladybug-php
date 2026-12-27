@@ -35,8 +35,12 @@ Which file to take
 ------------------
 
 The PHP version has to match exactly — 8.3 and 8.4 have incompatible module ABIs, and PHP
-refuses to load the wrong one. `php -v` is the answer. Debug and thread-safe (ZTS) builds are
-not covered by these binaries; those need `make ext-static` from a checkout.
+refuses to load the wrong one. `php -v` is the answer.
+
+These binaries are for non-thread-safe (NTS) PHP. `php -v` also prints NTS or ZTS. The official
+Docker image `php:8.6-cli` is ZTS and cannot load this file: use an NTS image (`php:8.6-nts`),
+the FFI connector, or build from source with `make ext-static`. Debug builds of PHP also need a
+build from source.
 
 
 Why it is 20-something megabytes

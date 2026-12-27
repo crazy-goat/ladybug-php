@@ -85,7 +85,7 @@ On Linux prefer the static link: a dynamically linked liblbug 0.24.x crashes the
 \`INSTALL\` whenever another extension carrying libstdc++ (\`intl\` is enough) shares it. The
 [main README](https://github.com/crazy-goat/ladybug-php#ladybugdb-extensions) has the mechanism.
 
-Prebuilt binaries for PHP 8.2–8.5 are attached to every
+Prebuilt NTS binaries for PHP 8.2–8.6 are attached to every
 [ladybug-php release](https://github.com/crazy-goat/ladybug-php/releases) if you would rather
 not compile at all.
 

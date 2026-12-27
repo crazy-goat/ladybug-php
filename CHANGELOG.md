@@ -15,18 +15,15 @@ requirement the package refuses to run without — see
 
 - The extension no longer formats and parses a date string for each `DATE` and `TIMESTAMP*`
   value. Reading such values is about four times faster. (#38)
-
-### Fixed
-
-- The extension now returns the same `DateTimeImmutable` as the FFI connector for dates after
-  the year 9999. It threw from the year 10000, and it silently returned a date in the year 2000
-  for years such as 290000 or 294000. Closes #105.
 - The FFI connector reads `DATE` values and timestamps without a fraction of a second faster, and
   allocates fewer temporary objects for `DATE` and `TIMESTAMP*` values. The returned values do not
   change. (#39)
 
 ### Fixed
 
+- The extension now returns the same `DateTimeImmutable` as the FFI connector for dates after
+  the year 9999. It threw from the year 10000, and it silently returned a date in the year 2000
+  for years such as 290000 or 294000. Closes #105.
 - `Connection::copyInto()` no longer changes or drops string values without an error. A tab-only
   string, a byte order mark or two single quotes could be stored as something else, and a `|`, `;`
   or tab could be taken for the delimiter, which split the value or lost the row. Text is now

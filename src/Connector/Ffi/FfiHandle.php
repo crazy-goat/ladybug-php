@@ -21,6 +21,19 @@ final class FfiHandle implements Handle
 {
     private bool $open = true;
 
+    private bool $destroyed = false;
+
+    /** @var \WeakMap<self, true>|null weak, so a child that is dropped leaves no entry behind */
+    private ?\WeakMap $children = null;
+
+    public readonly FfiGuard $guard;
+
+    /** On a later result of a multi-statement chain: the first one, which owns its memory. */
+    private ?self $head = null;
+
+    /** On the first result of a chain: how many of the later ones are not destroyed yet. */
+    private int $successors = 0;
+
     /** @var list<DataType>|null column types of a result handle, read once on the first fetch */
     public ?array $columnTypes = null;
 
@@ -28,8 +41,58 @@ final class FfiHandle implements Handle
         private readonly string $kind,
         private readonly CData $data,
         /** Retained solely to pin parent memory (e.g. a result keeps its connection alive). */
-        private readonly ?Handle $parent = null,
-    ) {}
+        private readonly ?self $parent = null,
+    ) {
+        $this->guard = $parent instanceof self ? $parent->guard : new FfiGuard();
+        if ($parent instanceof self) {
+            $parent->children ??= new \WeakMap();
+            $parent->children[$this] = true;
+        }
+    }
+
+    /** @internal makes this result a later one of the chain that $previous belongs to */
+    public function follow(self $previous): void
+    {
+        $this->head = $previous->head ?? $previous;
+        ++$this->head->successors;
+    }
+
+    /** @internal a closed first result must stay until the later ones are destroyed */
+    public function hasSuccessors(): bool
+    {
+        return $this->successors > 0;
+    }
+
+    /**
+     * To call once, after this handle is destroyed.
+     *
+     * @internal returns the closed first result of the chain if it waited for this one only
+     */
+    public function leaveChain(): ?self
+    {
+        $head = $this->head;
+        $this->head = null;
+
+        return $head instanceof self && --$head->successors === 0 && !$head->open ? $head : null;
+    }
+
+    /**
+     * The live children, the newest first: a later result of a multi-statement chain goes
+     * before the first one, which owns its memory.
+     *
+     * @internal for FfiConnector only
+     *
+     * @return list<self>
+     */
+    public function children(): array
+    {
+        $children = [];
+        foreach ($this->children ?? [] as $child => $_) {
+            $children[] = $child;
+        }
+
+        return array_reverse($children);
+    }
 
     public function kind(): string
     {
@@ -38,7 +101,7 @@ final class FfiHandle implements Handle
 
     public function isOpen(): bool
     {
-        return $this->open && (!$this->parent instanceof Handle || $this->parent->isOpen());
+        return $this->open && (!$this->parent instanceof self || $this->parent->isOpen());
     }
 
     public function parent(): ?Handle
@@ -53,7 +116,7 @@ final class FfiHandle implements Handle
             throw new ConnectorException("This {$this->kind} handle is already closed.");
         }
 
-        if ($this->parent instanceof Handle && !$this->parent->isOpen()) {
+        if ($this->parent instanceof self && !$this->parent->isOpen()) {
             // A connection that is still open itself went away with its database.
             $reason = $this->parent->kind() === 'connection' && !$this->parent->open
                 ? 'its connection was closed'
@@ -70,14 +133,20 @@ final class FfiHandle implements Handle
     }
 
     /**
-     * Marks the handle closed and hands out its struct for the destroy call, also when the
-     * parent is already closed and data() would refuse. Null if it was already closed.
+     * Hands out the struct for the one destroy call, also after data() started to refuse.
+     * Null if it was handed out before.
      *
-     * @internal for FfiConnector only; only for a child that liblbug can free after its parent
+     * @internal for FfiConnector only
      */
-    public function release(): ?CData
+    public function takeForDestroy(): ?CData
     {
-        return $this->markClosed() ? $this->data : null;
+        if ($this->destroyed) {
+            return null;
+        }
+
+        $this->destroyed = true;
+
+        return $this->data;
     }
 
     /** @internal returns false if it was already closed, so callers can skip the C call */

@@ -37,6 +37,12 @@ requirement the package refuses to run without — see
   file. (#201)
 - The `parameters` of the `QueryException` that `query()` and `run()` throw in a failed
   transaction do not change when the caller later writes to a referenced variable. (#201)
+- The FFI connector no longer stops PHP with a segmentation fault when the result of `BEGIN
+  TRANSACTION`, or of a write statement without `RETURN`, is released after its database was
+  closed. A connection or database that closes now frees its live results and statements first,
+  as the extension does. A close from a signal handler or a destructor that runs during a query
+  or a fetch now waits until that call ends. A later result of a multi-statement query stays
+  readable after the first one closes. This removes the known issue of 0.8.0. (#207)
 - A nested `transaction()` on one connection now throws `Nested transaction() calls are not
   supported on one connection.` before any `BEGIN`, and does not fail the outer transaction. Before, the
   caller saw liblbug's `BEGIN` error and the outer work was lost. When `COMMIT` fails,

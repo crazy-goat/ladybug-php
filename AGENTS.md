@@ -34,7 +34,7 @@ composer install
 make liblbug               # downloads liblbug into lib/ (needed by every test run)
 
 # Lint: php-cs-fixer + PHPStan + Rector (dry run) + clang-format (ext/*.c, ext/*.h)
-#       + shellcheck (all tracked shell scripts) + hadolint (needs the last three installed)
+#       + clang-tidy (ext/*.c, see .clang-tidy) + shellcheck (all tracked shell scripts) + hadolint (needs the last four installed)
 bin/lint.sh                # check only; runs every step; `composer lint` / `make lint` call it
 bin/lint.sh --fix          # fixers first, then the checks; `composer lint:fix`
 composer cs | stan | rector     # single tools
@@ -52,6 +52,8 @@ make docker-test           # unit, both integration runs and .phpt on Linux, fro
 
 Required tools for `bin/lint.sh`: `clang-format` 23 (CI pins `clang-format==23.1.2`),
 `shellcheck`, `hadolint`; a missing tool is a failure. The C style is `.clang-format`.
+`clang-tidy` 23 (CI pins `clang-tidy==23.1.8`) is skipped with a message when it is missing,
+except in CI; it also needs `php-config` and `make liblbug`.
 
 PHP-CS-Fixer, PHPStan and Rector are pinned to exact versions in `composer.json`, so a new
 release reaches `main` only through a Dependabot pull request. The pinned PHP-CS-Fixer

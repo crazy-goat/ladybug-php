@@ -1,0 +1,13 @@
+# Static analysis of ext/*.c, run by bin/lint.sh. Every finding is an error.
+#
+# Excluded: bugprone-easily-swappable-parameters reports every pair of adjacent parameters of
+# one type. It is a matter of API style, and it finds no defect.
+#
+# Excluded: clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling asks for the
+# C11 Annex K functions (memcpy_s, memset_s), which glibc and Apple's libc do not provide.
+#
+# A single false positive gets a NOLINTNEXTLINE with a reason at the line, not an entry here.
+Checks: '-*,clang-analyzer-*,bugprone-*,-bugprone-easily-swappable-parameters,-clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling'
+WarningsAsErrors: '*'
+# Our own headers only; PHP and liblbug headers are not ours to fix.
+HeaderFilterRegex: 'ext/(php_ladybug|ladybug_arginfo)\.h$'

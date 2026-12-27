@@ -13,6 +13,7 @@ use Ladybug\Connector\Ext\ExtConnector;
 use Ladybug\Connector\Ext\ExtHandle;
 use Ladybug\Connector\Ffi\Cdef;
 use Ladybug\Connector\Ffi\FfiConnector;
+use Ladybug\Connector\Ffi\FfiGuard;
 use Ladybug\Connector\Ffi\FfiHandle;
 use Ladybug\Connector\Ffi\LibraryLoader;
 use Ladybug\Connector\Ffi\LibraryLocator;
@@ -100,6 +101,7 @@ final class ApiSurfaceTest extends TestCase
         CsvSpool::class,
         ExtHandle::class,
         Cdef::class,
+        FfiGuard::class,
         FfiHandle::class,
         LibraryLoader::class,
         ValueReader::class,

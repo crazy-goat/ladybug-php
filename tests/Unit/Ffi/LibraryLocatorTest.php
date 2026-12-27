@@ -112,11 +112,11 @@ final class LibraryLocatorTest extends TestCase
         $code = 'putenv("LADYBUG_LIBRARY");'
             . 'require ' . var_export($copy, true) . ';'
             . 'require ' . var_export(\dirname(__DIR__, 3) . '/vendor/autoload.php', true) . ';'
-            . 'echo ' . LibraryLocator::class . '::find();';
+            . 'var_export(' . LibraryLocator::class . '::find());';
 
         try {
-            $output = (string) shell_exec('cd ' . escapeshellarg($root) . ' && '
-                . escapeshellarg(PHP_BINARY) . ' -d ffi.enable=0 -r ' . escapeshellarg($code));
+            exec('cd ' . escapeshellarg($root) . ' && '
+                . escapeshellarg(PHP_BINARY) . ' -d ffi.enable=0 -r ' . escapeshellarg($code), $lines, $exitCode);
         } finally {
             unlink($root . '/' . $name);
             unlink($copy);
@@ -126,11 +126,16 @@ final class LibraryLocatorTest extends TestCase
             rmdir($root);
         }
 
-        if (str_contains($output, '/')) {
-            self::markTestSkipped('liblbug is installed in a system directory');
+        $output = implode("\n", $lines);
+        self::assertSame(0, $exitCode, $output);
+
+        foreach ($candidates as $candidate) {
+            if (str_contains($candidate, '/') && $output === var_export($candidate, true)) {
+                self::markTestSkipped('liblbug is installed in a system directory');
+            }
         }
 
-        self::assertSame(PHP_OS_FAMILY === 'Darwin' ? '' : $name, $output);
+        self::assertSame(PHP_OS_FAMILY === 'Darwin' ? 'NULL' : var_export($name, true), $output);
     }
 
     public function testDisabledFfiIsNotReportedAsAMissingLibrary(): void

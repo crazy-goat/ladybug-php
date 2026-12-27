@@ -250,6 +250,24 @@ is also the largest size that the database can then grow to.
 how much memory a query uses. A damaged or hostile file can use all the memory of the process.
 Do not open a database file from a source that you do not trust.
 
+**Open the database after `pcntl_fork()`, in the process that uses it.** liblbug starts threads,
+and a forked child gets only the thread that called `fork`. If a database is open at the fork,
+with either connector:
+
+- the child crashes when it exits (`SIGABRT` or `SIGSEGV`), also if it did not use the database
+  or opened another one;
+- a query in the child can hang.
+
+The parent continues to work. A database that you close with `close()` before the fork causes
+no problem. This applies to each program that forks, for example Workerman workers, Swoole
+worker processes and parallel test runners that fork. Open the database in each worker after it
+starts. Only one process at a time can open a database file in read-write mode. More than one
+process can open it with `Config::readOnly()`.
+
+Do not use a writer and readers on one file for live data. liblbug does not stop this mix. A
+read-only process does not see later writes, and gets no error, until it opens the database
+again.
+
 ### Connection
 
 ```php
@@ -277,7 +295,7 @@ transaction() calls are not supported on one connection.` This refusal does not 
 transaction. If no query has failed in it, catch the exception inside the outer function to go on
 and commit all its work. Without a catch, the outer transaction rolls back. After a failed query
 the outer transaction cannot commit, and a nested call throws the `This transaction failed.`
-exception above. Do not call `transaction()` after a manual `BEGIN TRANSACTION`:
+exception that is described below. Do not call `transaction()` after a manual `BEGIN TRANSACTION`:
 liblbug refuses it and rolls the manual transaction back. A `transaction()` on another connection
 commits or rolls back on its own, also when the outer one rolls back.
 
@@ -370,7 +388,8 @@ string; `null` stays `NULL`. Some limits remain:
   `copyInto()` throws. Pass `null` if that is what you mean, or insert that row with `CREATE`.
 - **A row that is only one `null` is refused.** liblbug skips the empty line.
 - **List, struct and map columns take text.** An empty element in that text, such as `[a,,]`,
-  is `NULL`.
+  is `NULL`. liblbug keeps quote characters in an element. Thus `[""]` in a `STRING[]` column is
+  one string of two quote characters, not an empty string.
 - **A string with a NUL byte is refused.** liblbug cuts a string at the NUL when it returns it.
 - **Only scalars, `null`, `DateTimeInterface` and `Stringable`.** `copyInto()` copies a
   `Stringable` object as its string. PHP arrays have no CSV spelling and are refused; use `CREATE`
@@ -446,6 +465,18 @@ that column.
 
 `TIMESTAMP_NS` is truncated to microseconds, PHP's finest resolution — read it as
 `CAST(col AS STRING)` when the extra digits matter.
+
+`TIMESTAMP_NS` holds values from `1677-09-21 00:12:43.145225` to `2262-04-11 23:47:16.854775`
+(UTC). liblbug 0.24.1 refuses a value outside this range with a `QueryException`. A text value
+with nine fraction digits can also give `1677-09-21 00:12:43.145224`.
+
+`TIMESTAMP_MS` and `TIMESTAMP_SEC` drop the digits that they cannot hold. A cast to these types
+and a write to such a column round down, also before 1970: `1969-07-20 20:17:40.9` becomes
+`20:17:40` in `TIMESTAMP_SEC`.
+
+A `DateInterval` with a fraction can lose one microsecond in `serialize()`/`unserialize()` or
+`var_export()`: 249 microseconds come back as 248. PHP does this when it restores the object.
+`clone` and `format()` on the original object are exact.
 
 **`ARRAY` and `UNION` arrive as text.** liblbug 0.24.1's C accessors reject them —
 `lbug_value_get_list_size()` fails outright on a fixed-size array — so both connectors fall
@@ -688,7 +719,7 @@ also when you run no write query, and 0.19 cannot open it after that. A read-onl
 | 0.6.x | 0.19.x | verified against 0.19.1 |
 | 0.5.x | 0.19.x | verified against 0.19.1 |
 | 0.4.x | 0.19.x | verified against 0.19.1 |
-| ≤ 0.3.x | 0.19.x | on Linux use the static link; see [LadybugDB extensions](#ladybugdb-extensions) |
+| ≤ 0.3.x | 0.19.x | on Linux, `INSTALL` can crash the process; upgrade to a newer release |
 
 A liblbug **patch** release inside a supported series is accepted without a new ladybug-php
 release. A **minor** release is not: it needs `lib/` regenerated, `CdefMatchesHeaderTest` re-run
@@ -858,8 +889,14 @@ Composer name to differ from any regular package's and reads only a repository r
 [crazy-goat/ladybug-ext](https://github.com/crazy-goat/ladybug-ext) is generated from `ext/` on
 every release:
 
+You do not need a checkout of this repository. Run these commands in an empty directory:
+
 ```bash
-bash tools/fetch-liblbug.sh 0.24.1 --static
+# Download the script of this release, read it, then run it.
+curl -fsSL --create-dirs -o tools/fetch-liblbug.sh \
+  https://raw.githubusercontent.com/crazy-goat/ladybug-php/v0.8.0/tools/fetch-liblbug.sh
+less tools/fetch-liblbug.sh
+bash tools/fetch-liblbug.sh 0.24.1 --static   # unpacks into ./lib
 pie install crazy-goat/ladybug-ext --enable-ladybug-static --with-liblbug="$PWD/lib"
 ```
 

@@ -43,9 +43,10 @@ In `CHANGELOG.md`:
 - Update the compare links at the bottom, if the file has them.
 - Bump the version in files that carry it (`composer.json` does not need it, but
   `package.json`, `version.go`, extension headers do). See `AGENTS.md`.
-- Set `V=X.Y.Z` in the prebuilt binary example of `README.md`. The tag does not exist yet; this
-  is correct. `tests/Unit/InstallCommandsTest` fails until `V` matches the CHANGELOG. The mirror
-  README needs no change: `tools/build-ext-mirror.sh` takes its tag from `PHP_LADYBUG_VERSION`.
+- Set `V=X.Y.Z` in the prebuilt binary example of `README.md`. Set the tag `vX.Y.Z` in the
+  `curl` URL of the "PIE" section of `README.md`. The tag does not exist yet; this is correct.
+  `tests/Unit/InstallCommandsTest` fails until both match the CHANGELOG. The mirror README needs
+  no change: `tools/build-ext-mirror.sh` takes its tag from `PHP_LADYBUG_VERSION`.
 
 Open a PR titled `chore: release vX.Y.Z`, wait for `ci-ok`, squash merge.
 

@@ -36,6 +36,14 @@ Supports liblbug 0.24.x. liblbug 0.19.x is refused.
   - `CASE NULL WHEN NULL` does not match.
   - `COPY FROM` reads a quoted `""` as an empty string, not `NULL`. `copyInto()` still refuses
     an empty string.
+- The extension reads the type of a column once per result, and the element type once per list,
+  and not for each value, as the FFI connector does. Reading simple values such as integers,
+  doubles, booleans and lists of integers is about 30 to 45 % faster. The returned values do not
+  change. (#37)
+- The extension builds the `DateInterval` of an `INTERVAL` value without parsing a string. Reading
+  intervals is about twice as fast. The returned objects do not change. (#40)
+- The extension no longer formats and parses a date string for each `DATE` and `TIMESTAMP*`
+  value. Reading such values is about four times faster. (#38)
 - The FFI connector reads `DATE` values and timestamps without a fraction of a second faster, and
   allocates fewer temporary objects for `DATE` and `TIMESTAMP*` values. The returned values do not
   change. (#39)
@@ -52,6 +60,12 @@ Supports liblbug 0.24.x. liblbug 0.19.x is refused.
   the 0.24.0 extensions. (#157)
 - The release check of the static build runs `LOAD` again, and each result that it cannot
   verify creates a CI warning. (#157)
+- With `session.auto_start=1`, reading a `NODE`, `REL` or path value while the session was
+  unserialized could use a class of the previous request, and fail. The extension now forgets
+  what it cached at the very end of each request. (#38)
+- The extension now returns the same `DateTimeImmutable` as the FFI connector for dates after
+  the year 9999. It threw from the year 10000, and it silently returned a date in the year 2000
+  for years such as 290000 or 294000. Closes #105.
 - `Connection::copyInto()` no longer changes or drops string values without an error. A tab-only
   string, a byte order mark or two single quotes could be stored as something else, and a `|`, `;`
   or tab could be taken for the delimiter, which split the value or lost the row. Text is now

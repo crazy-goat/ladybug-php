@@ -163,6 +163,96 @@ final class TypeMappingTest extends IntegrationTestCase
         self::assertSame($expected, $value->format('Y-m-d H:i:s.u'));
     }
 
+    /**
+     * Exact values, so both connectors are held to the same answer across the whole range.
+     * TIMESTAMP_NS stops at 1677..2262: liblbug itself wraps around outside it.
+     *
+     * @return iterable<string, array{string, string}>
+     */
+    public static function temporalRangeProvider(): iterable
+    {
+        foreach (['0500-03-01', '1969-07-20', '9999-12-31', '10000-01-01', '294000-01-01'] as $day) {
+            yield "DATE {$day}" => ["date('{$day}')", "{$day} 00:00:00.000000"];
+
+            $timestamp = "timestamp('{$day} 23:59:59.999999')";
+            yield "TIMESTAMP {$day}" => [$timestamp, "{$day} 23:59:59.999999"];
+            yield "TIMESTAMP_TZ {$day}" => ["CAST({$timestamp} AS TIMESTAMP_TZ)", "{$day} 23:59:59.999999"];
+
+            $whole = "timestamp('{$day} 12:34:56')";
+            yield "TIMESTAMP_SEC {$day}" => ["CAST({$whole} AS TIMESTAMP_SEC)", "{$day} 12:34:56.000000"];
+            yield "TIMESTAMP_MS {$day}" => [
+                "CAST(timestamp('{$day} 12:34:56.789') AS TIMESTAMP_MS)",
+                "{$day} 12:34:56.789000",
+            ];
+        }
+
+        foreach (['1700-01-01', '1969-07-20', '2200-01-01'] as $day) {
+            yield "TIMESTAMP_NS {$day}" => [
+                "CAST(timestamp('{$day} 12:34:56.789012') AS TIMESTAMP_NS)",
+                "{$day} 12:34:56.789012",
+            ];
+        }
+    }
+
+    #[DataProvider('temporalRangeProvider')]
+    public function testTemporalValuesAreExactAcrossTheRange(string $expression, string $expected): void
+    {
+        $value = $this->connection->query("RETURN {$expression} AS v")->fetchOne();
+
+        self::assertInstanceOf(\DateTimeImmutable::class, $value);
+        self::assertSame($expected, $value->format('Y-m-d H:i:s.u'));
+        self::assertSame('UTC', $value->getTimezone()->getName());
+        self::assertSame(0, $value->getOffset());
+        // The object must be usable for arithmetic, not only printable.
+        self::assertSame(
+            $value->getTimestamp() + 86400,
+            $value->modify('+1 day')->getTimestamp(),
+        );
+    }
+
+    public function testEachTemporalValueIsItsOwnObject(): void
+    {
+        $row = $this->connection->query('RETURN [date("2001-02-03"), date("2004-05-06")] AS v')->fetchOne();
+
+        self::assertIsArray($row);
+        self::assertContainsOnlyInstancesOf(\DateTimeImmutable::class, $row);
+        self::assertSame(
+            ['2001-02-03', '2004-05-06'],
+            array_map(static fn(\DateTimeImmutable $date): string => $date->format('Y-m-d'), $row),
+        );
+    }
+
+    /** @return iterable<string, array{string, list<mixed>}> */
+    public static function columnsAndListsWithOneTypeForAllValues(): iterable
+    {
+        yield 'CASE with mixed branches' => [
+            'UNWIND [0, 1, 2] AS i RETURN CASE i WHEN 0 THEN NULL WHEN 1 THEN 1 ELSE 2.5 END AS v',
+            // liblbug binds the column as INT64, so 2.5 arrives rounded.
+            [null, 1, 2],
+        ];
+        yield 'COALESCE' => ['UNWIND [NULL, 1, 2] AS i RETURN coalesce(i, 0.5) AS v', [0.5, 1.0, 2.0]];
+        yield 'list that starts with NULL' => ['RETURN [NULL, 1, NULL, 2] AS v', [[null, 1, null, 2]]];
+        yield 'list of lists' => ['RETURN [[NULL], [1], []] AS v', [[[null], [1], []]]];
+        yield 'lists of different types in one value' => [
+            "RETURN {a: [1, 2], b: ['x'], c: [true]} AS v",
+            [['a' => [1, 2], 'b' => ['x'], 'c' => [true]]],
+        ];
+    }
+
+    /** @param list<mixed> $expected */
+    #[DataProvider('columnsAndListsWithOneTypeForAllValues')]
+    public function testValuesKeepTheTypeOfTheirColumnOrList(string $query, array $expected): void
+    {
+        $result = $this->connection->query($query);
+
+        $values = [];
+        while (($row = $result->fetchRow()) !== null) {
+            $values[] = $row['v'];
+        }
+
+        self::assertSame($expected, $values);
+    }
+
     public function testIntervalIsMappedToDateInterval(): void
     {
         $value = $this->connection->query('RETURN interval("1 year 2 days 3 hours 4 minutes") AS v')->fetchOne();
@@ -172,6 +262,61 @@ final class TypeMappingTest extends IntegrationTestCase
         self::assertSame(2, $value->d);
         self::assertSame(3, $value->h);
         self::assertSame(4, $value->i);
+    }
+
+    /** @return iterable<string, array{string, array<string, int|float>}> */
+    public static function intervalShapes(): iterable
+    {
+        yield 'every unit' => [
+            'interval("1 year 2 months 3 days 4 hours 5 minutes 6 seconds 7 microseconds")',
+            ['y' => 1, 'm' => 2, 'd' => 3, 'h' => 4, 'i' => 5, 's' => 6, 'f' => 0.000007],
+        ];
+        yield 'zero' => ['interval("0 seconds")', []];
+        yield 'negative days' => ['to_days(-3)', ['d' => -3]];
+        yield 'negative months' => ['to_months(-14)', ['y' => -1, 'm' => -2]];
+        yield 'negative time with a fraction' => ['to_microseconds(-90061500000)', ['h' => -25, 'i' => -1, 's' => -1, 'f' => -0.5]];
+    }
+
+    /** @param array<string, int|float> $fields */
+    #[DataProvider('intervalShapes')]
+    public function testIntervalLooksLikeOneFilledInPhp(string $expression, array $fields): void
+    {
+        $expected = new \DateInterval('PT0S');
+        foreach ($fields as $name => $field) {
+            $expected->{$name} = $field;
+        }
+
+        $value = $this->connection->query("RETURN {$expression} AS v")->fetchOne();
+
+        self::assertInstanceOf(\DateInterval::class, $value);
+        self::assertSame(serialize($expected), serialize($value));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function startsNearADstChange(): iterable
+    {
+        yield 'before the clocks go forward' => ['2021-03-28 00:30:00'];
+        yield 'after the clocks go forward' => ['2021-03-28 02:30:00'];
+        yield 'before the clocks go back' => ['2021-10-31 00:30:00'];
+        yield 'after the clocks go back' => ['2021-10-31 02:30:00'];
+    }
+
+    /** serialize() does not show everything that date arithmetic reads from an interval. */
+    #[DataProvider('startsNearADstChange')]
+    public function testIntervalDoesDateArithmeticLikeOneFilledInPhp(string $start): void
+    {
+        $expected = new \DateInterval('PT0S');
+        $expected->h = 2;
+        $value = $this->connection->query('RETURN to_microseconds(7200000000) AS v')->fetchOne();
+        self::assertInstanceOf(\DateInterval::class, $value);
+
+        $date = new \DateTimeImmutable($start, new \DateTimeZone('Europe/London'));
+        $results = static fn(\DateInterval $interval): array => array_map(
+            static fn(\DateTimeInterface $result): string => $result->format('c U'),
+            [$date->add($interval), $date->sub($interval), ...new \DatePeriod($date, $interval, 3)],
+        );
+
+        self::assertSame($results($expected), $results($value));
     }
 
     public function testInt128IsMappedToANumericString(): void

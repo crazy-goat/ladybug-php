@@ -12,6 +12,7 @@
 #include "php_ladybug.h"
 #include "zend_exceptions.h"
 #include "zend_interfaces.h"
+#include "ext/date/php_date.h"
 #include "ext/standard/php_string.h"
 
 #include <time.h>
@@ -190,21 +191,34 @@ static int ladybug_to_string_zval(lbug_value *value, zval *out)
 /* -- temporal ------------------------------------------------------------------------ */
 
 /*
- * All temporal values land on DateTimeImmutable in UTC. The instance is built from a
- * formatted string with an explicit "UTC" suffix rather than from a Unix timestamp,
- * because "@0"-style construction yields a +00:00 offset zone whose getName() is "+00:00"
- * — and the FFI connector (which calls setTimezone) reports "UTC".
+ * All temporal values land on DateTimeImmutable in UTC. One epoch object per request is built
+ * through the constructor, which gives it the named "UTC" zone the FFI connector reports
+ * ("@0" would give "+00:00"). Each value is a clone of it with the clock fields set directly:
+ * no date string is formatted or parsed, so years beyond 9999 work too.
  */
 static int ladybug_datetime_to_zval(int64_t seconds, int32_t micros, zval *out)
 {
-    zend_class_entry *ce = ladybug_lookup_class(&LADYBUG_G(datetime_ce), "DateTimeImmutable");
+    zval *epoch = &LADYBUG_G(utc_epoch);
     time_t timestamp = (time_t) seconds;
     struct tm parts;
-    zval argument;
-    int status;
+    timelib_time *time;
+    zend_object *clone;
 
-    if (ce == NULL) {
-        return FAILURE;
+    if (Z_ISUNDEF_P(epoch)) {
+        zend_class_entry *ce = ladybug_lookup_class(&LADYBUG_G(datetime_ce), "DateTimeImmutable");
+        zval argument;
+        int status;
+
+        if (ce == NULL) {
+            return FAILURE;
+        }
+        ZVAL_STRING(&argument, "1970-01-01 00:00:00 UTC");
+        status = ladybug_new_instance(ce, epoch, 1, &argument);
+        zval_ptr_dtor(&argument);
+        if (status != SUCCESS) {
+            ZVAL_UNDEF(epoch);
+            return FAILURE;
+        }
     }
     if (gmtime_r(&timestamp, &parts) == NULL) {
         ladybug_throw(
@@ -215,25 +229,20 @@ static int ladybug_datetime_to_zval(int64_t seconds, int32_t micros, zval *out)
         return FAILURE;
     }
 
-    ZVAL_STR(
-        &argument,
-        strpprintf(
-            0,
-            "%04d-%02d-%02d %02d:%02d:%02d.%06d UTC",
-            parts.tm_year + 1900,
-            parts.tm_mon + 1,
-            parts.tm_mday,
-            parts.tm_hour,
-            parts.tm_min,
-            parts.tm_sec,
-            micros
-        )
-    );
+    clone = Z_OBJ_HT_P(epoch)->clone_obj(Z_OBJ_P(epoch));
+    ZVAL_OBJ(out, clone);
 
-    status = ladybug_new_instance(ce, out, 1, &argument);
-    zval_ptr_dtor(&argument);
+    time = php_date_obj_from_obj(clone)->time;
+    time->y = (timelib_sll) parts.tm_year + 1900;
+    time->m = parts.tm_mon + 1;
+    time->d = parts.tm_mday;
+    time->h = parts.tm_hour;
+    time->i = parts.tm_min;
+    time->s = parts.tm_sec;
+    time->us = micros;
+    time->sse = seconds;
 
-    return status;
+    return SUCCESS;
 }
 
 /* Splits a raw count into whole seconds plus a positive microsecond remainder. */
@@ -338,47 +347,45 @@ failed:
 /*
  * INTERVAL becomes a DateInterval with its fields set directly. Building an ISO 8601 spec
  * string instead would lose negative components, which liblbug does produce.
+ *
+ * The object is what ext/date builds for "PT0S", without parsing it: the constructor only
+ * allocates the timelib struct, with the timelib (emalloc) allocator that frees it.
  */
 static int ladybug_interval_to_zval(lbug_value *value, zval *out)
 {
-    zend_class_entry *ce = ladybug_lookup_class(&LADYBUG_G(dateinterval_ce), "DateInterval");
     lbug_interval_t interval;
-    zval argument;
+    php_interval_obj *object;
+    timelib_rel_time *diff;
     int64_t micros;
 
-    if (ce == NULL) {
-        return FAILURE;
-    }
     if (lbug_value_get_interval(value, &interval) != LbugSuccess) {
         ladybug_throw(ladybug_exception_ce, "Could not read an INTERVAL value from the result.");
         return FAILURE;
     }
-
-    ZVAL_STRING(&argument, "PT0S");
-    if (ladybug_new_instance(ce, out, 1, &argument) != SUCCESS) {
-        zval_ptr_dtor(&argument);
-        return FAILURE;
-    }
-    zval_ptr_dtor(&argument);
-
-    micros = interval.micros;
-    zend_update_property_long(ce, Z_OBJ_P(out), "y", 1, (zend_long) (interval.months / 12));
-    zend_update_property_long(ce, Z_OBJ_P(out), "m", 1, (zend_long) (interval.months % 12));
-    zend_update_property_long(ce, Z_OBJ_P(out), "d", 1, (zend_long) interval.days);
-    zend_update_property_long(ce, Z_OBJ_P(out), "h", 1, (zend_long) (micros / 3600000000LL));
-    micros %= 3600000000LL;
-    zend_update_property_long(ce, Z_OBJ_P(out), "i", 1, (zend_long) (micros / 60000000LL));
-    micros %= 60000000LL;
-    zend_update_property_long(ce, Z_OBJ_P(out), "s", 1, (zend_long) (micros / 1000000LL));
-    zend_update_property_double(
-        ce, Z_OBJ_P(out), "f", 1, (double) (micros % 1000000LL) / 1000000.0
-    );
-
-    if (EG(exception)) {
-        zval_ptr_dtor(out);
+    if (object_init_ex(out, php_date_get_interval_ce()) != SUCCESS) {
         ZVAL_UNDEF(out);
         return FAILURE;
     }
+
+    diff = ecalloc(1, sizeof(*diff));
+    micros = interval.micros;
+    diff->y = interval.months / 12;
+    diff->m = interval.months % 12;
+    diff->d = interval.days;
+    diff->h = micros / 3600000000LL;
+    micros %= 3600000000LL;
+    diff->i = micros / 60000000LL;
+    micros %= 60000000LL;
+    diff->s = micros / 1000000LL;
+    /* Through the double of the "f" property and truncated, as a write to $f does it in
+     * ValueReader: for some fractions that is one microsecond less. */
+    diff->us = (timelib_sll) ((double) (micros % 1000000LL) / 1000000.0 * 1000000.0);
+    diff->days = TIMELIB_UNSET;
+
+    object = php_interval_obj_from_obj(Z_OBJ_P(out));
+    object->diff = diff;
+    object->civil_or_wall = PHP_DATE_WALL;
+    object->initialized = true;
 
     return SUCCESS;
 }
@@ -466,10 +473,24 @@ static int ladybug_label_of(
 
 /* -- composites ---------------------------------------------------------------------- */
 
+static lbug_data_type_id ladybug_type_of(lbug_value *value)
+{
+    lbug_logical_type type;
+    lbug_data_type_id type_id;
+
+    lbug_value_get_data_type(value, &type);
+    type_id = lbug_data_type_get_id(&type);
+    lbug_data_type_destroy(&type);
+
+    return type_id;
+}
+
 static int ladybug_list_to_zval(lbug_value *value, zval *out)
 {
     uint64_t size = 0;
     uint64_t index;
+    /* Elements share the list's child type: ask the first non-null one only. */
+    lbug_data_type_id element_type = LBUG_ANY;
 
     if (lbug_value_get_list_size(value, &size) != LbugSuccess) {
         ladybug_throw(ladybug_exception_ce, "Could not read the size of a LIST value.");
@@ -489,7 +510,10 @@ static int ladybug_list_to_zval(lbug_value *value, zval *out)
             ZVAL_UNDEF(out);
             return FAILURE;
         }
-        if (ladybug_value_to_zval(&element, &converted) != SUCCESS) {
+        if (element_type == LBUG_ANY && !lbug_value_is_null(&element)) {
+            element_type = ladybug_type_of(&element);
+        }
+        if (ladybug_typed_value_to_zval(&element, element_type, &converted) != SUCCESS) {
             lbug_value_destroy(&element);
             zval_ptr_dtor(out);
             ZVAL_UNDEF(out);
@@ -919,17 +943,19 @@ failed:
 
 int ladybug_value_to_zval(lbug_value *value, zval *out)
 {
-    lbug_logical_type type;
-    lbug_data_type_id type_id;
+    return ladybug_typed_value_to_zval(value, LBUG_ANY, out);
+}
 
+int ladybug_typed_value_to_zval(lbug_value *value, lbug_data_type_id type_id, zval *out)
+{
     if (lbug_value_is_null(value)) {
         ZVAL_NULL(out);
         return SUCCESS;
     }
 
-    lbug_value_get_data_type(value, &type);
-    type_id = lbug_data_type_get_id(&type);
-    lbug_data_type_destroy(&type);
+    if (type_id == LBUG_ANY) {
+        type_id = ladybug_type_of(value);
+    }
 
     switch (type_id) {
         case LBUG_BOOL: {

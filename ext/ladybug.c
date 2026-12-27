@@ -398,7 +398,7 @@ static int ladybug_bind_parameter(lbug_prepared_statement *stmt, zend_string *na
                     ladybug_throw(
                         ladybug_query_error_ce,
                         "Cannot bind $%s: %s is not supported. Use scalars, null, "
-                        "DateTimeInterface, or pass a Cypher literal.",
+                        "DateTimeInterface, Stringable, or pass a Cypher literal.",
                         ZSTR_VAL(name),
                         ladybug_debug_type(value)
                     );
@@ -413,7 +413,7 @@ static int ladybug_bind_parameter(lbug_prepared_statement *stmt, zend_string *na
             ladybug_throw(
                 ladybug_query_error_ce,
                 "Cannot bind $%s: %s is not supported. Use scalars, null, "
-                "DateTimeInterface, or pass a Cypher literal.",
+                "DateTimeInterface, Stringable, or pass a Cypher literal.",
                 ZSTR_VAL(name),
                 ladybug_debug_type(value)
             );

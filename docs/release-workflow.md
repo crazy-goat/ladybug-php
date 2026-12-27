@@ -90,7 +90,7 @@ Tag only when the CI run on the default branch for that commit is green. The tag
 must be equal to `PHP_LADYBUG_VERSION` in `ext/php_ladybug.h` (also for a pre-release such as
 `X.Y.Z-rc.1`), or every build fails.
 
-The workflow builds the static prebuilt binaries (4 PHP versions x 3 platforms = 12
+The workflow builds the static prebuilt binaries (5 PHP versions x 3 platforms = 15
 `.tar.gz` files), verifies each one (export set and a clean-room check with no liblbug on
 the machine). The publish job then checks that a `ci.yml` run on `main` for the tagged commit
 succeeded, writes a `SHA256SUMS` file and creates the GitHub Release with `gh release create`,
@@ -99,7 +99,7 @@ or empty. Tags with a `-` (for example `v0.9.0-rc.1`) become pre-releases.
 
 ### When a release does not appear
 
-Nothing is published unless all twelve builds succeed. If one fails or is cancelled (for example
+Nothing is published unless all fifteen builds succeed. If one fails or is cancelled (for example
 GitHub has no runner for it), the publish job fails. Open the run and select **Re-run failed
 jobs**, or run `gh run rerun <run-id> --failed`. The artifacts of the successful builds are used
 again. The same command repeats a publish job that failed, for example because CI was not green

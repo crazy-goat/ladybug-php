@@ -11,6 +11,11 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Fixed
+
+- `make mirror-ext PUSH=vX.Y.Z` now stops if `HEAD` is not the commit of tag `vX.Y.Z`. Before, it
+  could publish later changes to `ladybug-ext` under the tag of an old release. (#34)
+
 ## [0.6.0] - 2026-12-27
 
 Supports liblbug 0.19.x. Fixes from the full code review after 0.5.0: handles, parameters and

@@ -1197,6 +1197,14 @@ PHP_RINIT_FUNCTION(ladybug)
     return SUCCESS;
 }
 
+PHP_RSHUTDOWN_FUNCTION(ladybug)
+{
+    zval_ptr_dtor(&LADYBUG_G(utc_epoch));
+    ZVAL_UNDEF(&LADYBUG_G(utc_epoch));
+
+    return SUCCESS;
+}
+
 PHP_MINFO_FUNCTION(ladybug)
 {
     php_info_print_table_start();
@@ -1226,7 +1234,7 @@ zend_module_entry ladybug_module_entry = {
     PHP_MINIT(ladybug),
     NULL,
     PHP_RINIT(ladybug),
-    NULL,
+    PHP_RSHUTDOWN(ladybug),
     PHP_MINFO(ladybug),
     PHP_LADYBUG_VERSION,
     PHP_MODULE_GLOBALS(ladybug),

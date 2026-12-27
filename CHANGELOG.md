@@ -11,8 +11,16 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Changed
+
+- The extension no longer formats and parses a date string for each `DATE` and `TIMESTAMP*`
+  value. Reading such values is about four times faster. (#38)
+
 ### Fixed
 
+- The extension now returns the same `DateTimeImmutable` as the FFI connector for dates after
+  the year 9999. It threw from the year 10000, and it silently returned a date in the year 2000
+  for years such as 290000 or 294000. Closes #105.
 - A `Config::$libraryPath` or `LADYBUG_LIBRARY` that does not exist is now an error on the FFI
   connector, instead of silently loading another liblbug. `FfiConnector::isAvailable()` and
   `ConnectorFactory::diagnostics()` no longer report FFI as ready when no liblbug file is

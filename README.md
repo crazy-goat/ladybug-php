@@ -459,9 +459,10 @@ identical to `ValueReader`. A few decisions worth knowing:
 - **Userland classes are looked up per request.** `Node`, `Rel` and `InternalId` come from
   the Composer autoloader, so their class entries are only valid within one request; they are
   resolved lazily and cached in module globals that `RINIT` clears.
-- **Temporal values are built from a formatted string with a `UTC` suffix**, not from a Unix
-  timestamp: `@0`-style construction produces a `+00:00` zone whose `getName()` is `+00:00`,
-  and the FFI connector reports `UTC`. Backend parity beats the shorter code.
+- **Temporal values are clones of one `UTC` epoch object** with the date and time fields set
+  from the epoch seconds, so no date string is parsed and years beyond 9999 work. The epoch
+  object is built from a string with a `UTC` suffix: `@0`-style construction produces a
+  `+00:00` zone whose `getName()` is `+00:00`, and the FFI connector reports `UTC`.
 - **INT128 is assembled by repeated division**, on a `__int128` here and on 32-bit limbs in
   `ValueReader`, so neither connector needs bcmath.
 - **The extension throws `Ladybug\Ext\{Exception,DatabaseError,QueryError}`** and knows

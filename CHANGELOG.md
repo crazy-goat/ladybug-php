@@ -11,6 +11,12 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Added
+
+- A release also carries prebuilt extension binaries for PHP 8.6 on `linux-x86_64`,
+  `linux-aarch64` and `macos-arm64`, so it has 15 archives and `SHA256SUMS`. The binaries are for
+  NTS PHP; the official `php:8.6-cli` image is ZTS and cannot load them. (#187)
+
 ### Changed
 
 - The error messages for an unsupported value in `copyInto()` and in a bound parameter now name

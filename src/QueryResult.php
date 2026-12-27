@@ -47,6 +47,14 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
     /** On the head of a chain: how many of its successors are not released yet. */
     private int $unreleasedSuccessors = 0;
 
+    /**
+     * On the head of a chain: the result sets that readAhead() took from liblbug and that
+     * nextResultSet() has not handed out yet.
+     *
+     * @var list<Handle>
+     */
+    private array $readAhead = [];
+
     /** @internal produced by Connection and PreparedStatement */
     public function __construct(
         private readonly Connector $connector,
@@ -277,14 +285,8 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
     public function nextResultSet(): ?self
     {
         $this->assertOpen();
-        try {
-            $next = $this->connector->nextResultSet($this->handle);
-        } catch (QueryException $e) {
-            // A later statement of the chain failed; the connectors cannot name its text.
-            throw $e->cypher === null
-                ? new QueryException($e->getMessage(), $this->cypher, $e->parameters)
-                : $e;
-        }
+        $head = $this->head ?? $this;
+        $next = $head->readAhead === [] ? $this->advance($this->handle) : array_shift($head->readAhead);
 
         if (!$next instanceof Handle) {
             return null;
@@ -295,6 +297,34 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
         ++$successor->head->unreleasedSuccessors;
 
         return $successor;
+    }
+
+    /**
+     * Takes every further result set from liblbug now, so that the error of a failed statement
+     * is thrown here. nextResultSet() hands the sets out as usual.
+     *
+     * @internal for Connection, on a result which has no successor yet
+     *
+     * @throws QueryException if a later statement failed
+     */
+    public function readAhead(): void
+    {
+        $handle = $this->handle;
+        while (($handle = $this->advance($handle)) instanceof Handle) {
+            $this->readAhead[] = $handle;
+        }
+    }
+
+    private function advance(Handle $handle): ?Handle
+    {
+        try {
+            return $this->connector->nextResultSet($handle);
+        } catch (QueryException $e) {
+            // A later statement of the chain failed; the connectors cannot name its text.
+            throw $e->cypher === null
+                ? new QueryException($e->getMessage(), $this->cypher, $e->parameters)
+                : $e;
+        }
     }
 
     /**
@@ -365,6 +395,10 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
     /** Called exactly once: by close(), or by the last successor if close() had to wait. */
     private function release(): void
     {
+        foreach ($this->readAhead as $handle) {
+            $this->connector->closeResult($handle);
+        }
+        $this->readAhead = [];
         $this->connector->closeResult($this->handle);
 
         $head = $this->head;

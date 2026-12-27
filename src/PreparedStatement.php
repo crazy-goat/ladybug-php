@@ -35,6 +35,7 @@ final class PreparedStatement
         public readonly string $cypher,
         /** Kept so the connection outlives this statement; see QueryResult::$owner. */
         private readonly ?object $owner = null,  // @phpstan-ignore property.onlyWritten
+        private readonly TransactionState $transaction = new TransactionState(),
     ) {}
 
     /**
@@ -54,13 +55,17 @@ final class PreparedStatement
             throw new QueryException('This prepared statement is closed.', $this->cypher);
         }
 
+        $this->transaction->assertUsable($this->cypher, $parameters);
+
         // Before anything changes: a refused call leaves the statement as it was.
         $bound = $this->asCStrings($parameters);
 
         if (array_diff_key($this->boundNames, $parameters) !== []) {
             // liblbug cannot unbind a parameter, so start over from a fresh handle. Prepare
             // first: if that fails, the old handle is still intact.
-            $fresh = $this->connector->prepare($this->connection, $this->cypher);
+            $fresh = $this->transaction->watch(
+                fn(): Handle => $this->connector->prepare($this->connection, $this->cypher),
+            );
             $this->connector->closeStatement($this->handle);
             $this->handle = $fresh;
             $this->boundNames = [];
@@ -69,15 +74,17 @@ final class PreparedStatement
         // Recorded before execution: a failed bind or query can leave some names bound too.
         $this->boundNames += array_fill_keys(array_keys($parameters), true);
 
-        try {
-            $result = $this->connector->execute($this->connection, $this->handle, $bound);
-        } catch (QueryException $e) {
-            // The connectors report an execution failure without the statement text, which only
-            // this object holds. Done here once so both connectors behave the same.
-            throw $e->cypher === null
-                ? new QueryException($e->getMessage(), $this->cypher, $parameters)
-                : $e;
-        }
+        $result = $this->transaction->watch(function () use ($bound, $parameters): Handle {
+            try {
+                return $this->connector->execute($this->connection, $this->handle, $bound);
+            } catch (QueryException $e) {
+                // The connectors report an execution failure without the statement text, which
+                // only this object holds. Done here once so both connectors behave the same.
+                throw $e->cypher === null
+                    ? new QueryException($e->getMessage(), $this->cypher, $parameters)
+                    : $e;
+            }
+        });
 
         return new QueryResult(
             $this->connector,

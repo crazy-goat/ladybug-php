@@ -43,6 +43,10 @@ checksums() {
     (cd "$dist" && printf '%s\n' "${expected[@]}" | LC_ALL=C sort | xargs sha256sum > SHA256SUMS && cat SHA256SUMS)
 }
 
+# For both ways of publishing: a new release and a draft.
+flags=()
+case "$tag" in *-*) flags+=(--prerelease) ;; esac
+
 errors="$(mktemp)"
 published="$(mktemp -d)"
 trap 'rm -rf "$errors" "$published"' EXIT
@@ -51,8 +55,6 @@ if ! release="$(gh release view "$tag" --json isDraft,assets --jq '.isDraft, .as
     grep -q 'release not found' "$errors" || fail "cannot read release ${tag}: $(cat "$errors")"
 
     checksums
-    flags=()
-    case "$tag" in *-*) flags+=(--prerelease) ;; esac
     gh release create "$tag" "${expected[@]/#/${dist}/}" "${dist}/SHA256SUMS" \
         --title "$tag" \
         --notes-file "$notes" \
@@ -71,7 +73,8 @@ attached() {
 while IFS= read -r name; do
     case "$name" in
         *.tar.gz)
-            printf '%s\n' "${expected[@]}" | grep -qxF -- "$name" \
+            # Not a pipe: grep -q stops reading early, and pipefail would report the SIGPIPE.
+            grep -qxF -- "$name" <<<"$(printf '%s\n' "${expected[@]}")" \
                 || fail "unexpected archive ${name} on release ${tag}"
             ;;
     esac
@@ -81,7 +84,7 @@ done <<<"$assets"
 if [ "$draft" = "true" ]; then
     checksums
     gh release upload "$tag" "${expected[@]/#/${dist}/}" "${dist}/SHA256SUMS" --clobber
-    gh release edit "$tag" --draft=false --verify-tag
+    gh release edit "$tag" --draft=false --verify-tag ${flags[@]+"${flags[@]}"}
     exit 0
 fi
 

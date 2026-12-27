@@ -137,6 +137,8 @@ jobs:
         with:
           name: ${{ steps.package.outputs.name }}
           path: dist/*.tar.gz
+          # "Re-run all jobs" builds the same names again. Each matrix job has its own name.
+          overwrite: true
           if-no-files-found: error
 
   publish:

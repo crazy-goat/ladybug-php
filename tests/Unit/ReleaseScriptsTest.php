@@ -202,12 +202,22 @@ final class ReleaseScriptsTest extends TestCase
 
     public function testMarksAPreRelease(): void
     {
-        foreach (self::archives() as $name) {
-            rename("{$this->directory}/dist/{$name}", $this->directory . '/dist/' . str_replace('1.2.3', '1.2.3-rc.1', $name));
-        }
+        $this->buildPreRelease();
 
         self::assertSame(0, $this->publish([], 'v1.2.3-rc.1')[0]);
         self::assertStringContainsString('--prerelease', $this->log());
+    }
+
+    public function testPublishesADraftOfAPreReleaseTagAsAPreRelease(): void
+    {
+        $this->buildPreRelease();
+        $this->release([]);
+        $this->write('draft', '');
+
+        [$status, $output] = $this->publish([], 'v1.2.3-rc.1');
+
+        self::assertSame(0, $status, $output);
+        self::assertStringContainsString('release edit v1.2.3-rc.1 --draft=false --verify-tag --prerelease', $this->log());
     }
 
     /**
@@ -245,6 +255,13 @@ final class ReleaseScriptsTest extends TestCase
         }
 
         return $names;
+    }
+
+    private function buildPreRelease(): void
+    {
+        foreach (self::archives() as $name) {
+            rename("{$this->directory}/dist/{$name}", $this->directory . '/dist/' . str_replace('1.2.3', '1.2.3-rc.1', $name));
+        }
     }
 
     private function write(string $path, string $contents): void

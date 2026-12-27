@@ -104,7 +104,8 @@ yet. Artifacts expire; after that, use **Re-run all jobs**.
 
 The publish job treats an existing release as follows:
 
-- **Draft** (left by an interrupted run): it uploads all files again and publishes the draft.
+- **Draft**: it uploads all files again and publishes the draft. This applies to **any** draft
+  for the tag, also one that you made by hand. A draft for a tag with `-` becomes a pre-release.
 - **Published** (for example created by hand): it adds only the missing files. It never replaces
   a file. `SHA256SUMS` describes the files that are attached.
 - **Published, but its `SHA256SUMS` does not match** the attached files, or it has an unknown

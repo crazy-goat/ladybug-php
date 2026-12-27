@@ -26,6 +26,9 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
     /** @var list<string>|null */
     private ?array $columnNames = null;
 
+    /** @var list<string>|null */
+    private ?array $uniqueColumnNames = null;
+
     /** @var list<DataType>|null */
     private ?array $columnTypes = null;
 
@@ -50,7 +53,7 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
         private readonly Connector $connector,
         private readonly Handle $handle,
         public readonly ?string $cypher = null,
-        /** @var array<string, mixed> */
+        /** @var array<array-key, mixed> */
         public readonly array $parameters = [],
         /**
          * The Connection (or PreparedStatement) this result came from. Held purely so PHP
@@ -326,6 +329,10 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
     /** @return list<string> */
     private function uniqueColumnNames(): array
     {
+        if ($this->uniqueColumnNames !== null) {
+            return $this->uniqueColumnNames;
+        }
+
         $seen = [];
         $names = [];
         foreach ($this->columnNames() as $name) {
@@ -333,7 +340,7 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
             $names[] = $seen[$name] === 1 ? $name : $name . '#' . $seen[$name];
         }
 
-        return $names;
+        return $this->uniqueColumnNames = $names;
     }
 
     private function columnIndex(string $name): int

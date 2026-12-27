@@ -25,6 +25,7 @@ try {
     ladybug_result_fetch($result);
 } catch (Ladybug\Ext\Exception $e) {
     echo $e->getMessage(), "\n";
+    var_dump($e->getCode());
 }
 
 try {
@@ -48,5 +49,6 @@ array(1) {
   int(1)
 }
 This result handle is unusable: its connection was closed.
+int(1)
 This connection handle is already closed.
 Unknown configuration key "nonsense".

@@ -130,6 +130,14 @@ final class QueryResultTest extends TestCase
         self::assertSame(['name' => 'Ada', 'name#2' => 'Ada'], $result->fetchRow());
     }
 
+    public function testEveryFetchedRowKeepsTheSuffixedNames(): void
+    {
+        $result = $this->resultOf([['Ada', 'Lovelace'], ['Alan', 'Turing']], ['name', 'name']);
+
+        self::assertSame(['name' => 'Ada', 'name#2' => 'Lovelace'], $result->fetchRow());
+        self::assertSame(['name' => 'Alan', 'name#2' => 'Turing'], $result->fetchRow());
+    }
+
     public function testConsumptionIsTrackedAndResetRewinds(): void
     {
         $result = $this->resultOf([['Ada', 36]]);

@@ -55,6 +55,32 @@ final class NestedTransactionTest extends IntegrationTestCase
         $this->assertTransactionWorks();
     }
 
+    public function testANestedCallAfterAFailedQueryReportsTheQueryError(): void
+    {
+        $original = null;
+
+        try {
+            $this->connection->transaction(static function (Connection $c) use (&$original): void {
+                $c->run('CREATE (:T {id: 1})');
+                try {
+                    $c->run('CREATE (:T {id: 1})');
+                } catch (QueryException $e) {
+                    $original = $e;
+                }
+
+                $c->transaction(self::mustNotRun());
+            });
+            self::fail('transaction() must throw');
+        } catch (QueryException $e) {
+            self::assertStringStartsWith('This transaction failed.', $e->getMessage());
+            self::assertNotNull($original);
+            self::assertSame($original, $e->getPrevious());
+        }
+
+        self::assertSame([], $this->ids());
+        $this->assertTransactionWorks();
+    }
+
     public function testATransactionOfAnotherConnectionIsIndependent(): void
     {
         $other = $this->database->connect();

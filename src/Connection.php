@@ -162,9 +162,10 @@ final class Connection
      * throws. A manual BEGIN has no such protection.
      *
      * A connection has one transaction. A nested call on it, also while a Fiber is suspended
-     * in $work, is refused before any BEGIN, so it does not fail the running transaction:
-     * catch the exception to go on and commit, or let it out to roll everything back. Do not
-     * call this after a manual BEGIN: liblbug refuses it and rolls the manual transaction
+     * in $work, is refused before any BEGIN, so it does not fail the running transaction. If no
+     * query has failed in it, catch the exception to go on and commit, or let it out to roll
+     * everything back. After a failed query the transaction cannot commit, and a nested call
+     * throws the same exception as any other query. Do not call this after a manual BEGIN: liblbug refuses it and rolls the manual transaction
      * back. A transaction() on another connection commits or rolls back on its own.
      *
      * A generator function as $work returns a Generator, so its body runs only when that is
@@ -181,6 +182,8 @@ final class Connection
     public function transaction(callable $work, bool $readOnly = false): mixed
     {
         $this->assertOpen();
+        // First, so that a failed transaction still reports the query error.
+        $this->transaction->assertUsable('BEGIN TRANSACTION');
         if ($this->transaction->isActive()) {
             throw new QueryException('Nested transaction() calls are not supported on one connection.');
         }

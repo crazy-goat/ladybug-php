@@ -142,12 +142,12 @@ extern zend_class_entry *ladybug_query_error_ce;
  * within a request and are looked up lazily, then cached here for the rest of it.
  */
 ZEND_BEGIN_MODULE_GLOBALS(ladybug)
-zend_class_entry *internal_id_ce;
-zend_class_entry *node_ce;
-zend_class_entry *rel_ce;
-zend_class_entry *path_ce;
-zend_class_entry *datetime_ce;
-zval utc_epoch; /* per request: the object every temporal value is cloned from */
+    zend_class_entry *internal_id_ce;
+    zend_class_entry *node_ce;
+    zend_class_entry *rel_ce;
+    zend_class_entry *path_ce;
+    zend_class_entry *datetime_ce;
+    zval utc_epoch; /* per request: the object every temporal value is cloned from */
 ZEND_END_MODULE_GLOBALS(ladybug)
 
 ZEND_EXTERN_MODULE_GLOBALS(ladybug)

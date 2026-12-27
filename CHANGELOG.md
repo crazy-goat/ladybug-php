@@ -19,6 +19,10 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- `count()` on a result throws `QueryException` when the row count does not fit in a PHP `int`.
+  It no longer reports such a result as empty. (#81)
+- `fetchColumn()` and `fetchAllKeyedBy()` accept the `#2`, `#3` names that `fetchRow()` gives to
+  duplicate columns. The "No column named" error lists these names. (#220)
 - `tools/fetch-liblbug.sh` accepts `--static` in any position, so `--static` alone no longer
   downloads version "--static". It prints its usage for any other argument. When `lib/` holds
   another version, or does not record its version, the script removes the old `lbug.h*` and

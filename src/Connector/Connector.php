@@ -75,7 +75,12 @@ interface Connector
 
     public function prepare(Handle $connection, string $cypher): Handle;
 
-    /** @param array<array-key, mixed> $parameters keyed by $name, without the '$' */
+    /**
+     * A DateTimeInterface is bound with its own wall time, which liblbug reads as UTC.
+     * PreparedStatement converts to UTC first; a direct caller of this method does that itself.
+     *
+     * @param array<array-key, mixed> $parameters keyed by $name, without the '$'
+     */
     public function execute(Handle $connection, Handle $statement, array $parameters = []): Handle;
 
     public function closeStatement(Handle $statement): void;

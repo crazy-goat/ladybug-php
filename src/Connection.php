@@ -262,6 +262,9 @@ final class Connection
      * table, and a row must have one value per column (without `$columns`: per column that is
      * not SERIAL), plus the two keys for a REL table.
      *
+     * A `DateTimeInterface` is converted to UTC. For a DATE column it is not: the day in its own
+     * zone is copied, and the time must be midnight there. The FROM and TO keys are converted.
+     *
      * Values can be scalars, null, `DateTimeInterface` or `Stringable`. A `Stringable` object
      * is copied as its string. Lists, structs and maps have no CSV spelling. `copyInto()`
      * rejects them. Use `CREATE` with parameters for those.
@@ -296,6 +299,8 @@ final class Connection
         try {
             $keyed = false;
             $width = 0;
+            $properties = [];
+            $dateFields = [];
             foreach ($rows as $row) {
                 $number = $spool->rows() + 1;
                 // The first row settles the shape and the column list, so every later row is
@@ -306,6 +311,9 @@ final class Connection
                     if ($keyed) {
                         $columns ??= $this->columnsOf($row);
                     }
+                    // Read before the first value is written: it depends on the column type.
+                    $properties = $this->propertiesOf($table);
+                    $dateFields = $this->dateFields($properties, $columns);
                 } elseif ($this->isKeyed($row, $number) !== $keyed) {
                     throw new InvalidArgumentException(\sprintf(
                         'Row %d is %s, but the first row is %s. Every row must have the same shape.',
@@ -322,7 +330,10 @@ final class Connection
                     ));
                 }
 
-                $spool->writeRow($keyed ? $this->orderRow($row, $columns ?? [], $number) : array_values($row));
+                $spool->writeRow(
+                    $keyed ? $this->orderRow($row, $columns ?? [], $number) : array_values($row),
+                    $dateFields,
+                );
             }
 
             $spool->close();
@@ -333,6 +344,7 @@ final class Connection
 
             $this->assertFitsTable(
                 $table,
+                $properties,
                 $columns,
                 $keyed,
                 $keyed ? \count($columns ?? []) : $width,
@@ -346,42 +358,93 @@ final class Connection
     }
 
     /**
+     * The table is read on every copy, so a schema change is never missed.
+     *
+     * @return list<array{name: string, type: string}> with a "primary key" entry for a node table
+     */
+    private function propertiesOf(string $table): array
+    {
+        $result = $this->query(\sprintf("CALL table_info('%s') RETURN *", $table));
+        try {
+            /** @var list<array{name: string, type: string}> */
+            return $result->fetchAll();
+        } finally {
+            $result->close();
+        }
+    }
+
+    /**
+     * Only the properties of a node table say whether they are the primary key. A REL row
+     * starts with the FROM and TO keys, which are not properties.
+     *
+     * @param list<array{name: string, type: string}> $properties
+     */
+    private function keyCount(array $properties): int
+    {
+        return \array_key_exists('primary key', $properties[0] ?? []) ? 0 : 2;
+    }
+
+    /**
+     * Without a column list liblbug takes a value for every property but the SERIAL ones.
+     *
+     * @param list<array{name: string, type: string}> $properties
+     *
+     * @return list<string>
+     */
+    private function copiedColumns(array $properties): array
+    {
+        $types = array_column($properties, 'type', 'name');
+
+        return array_keys(array_filter($types, static fn(string $type): bool => $type !== 'SERIAL'));
+    }
+
+    /**
+     * @param list<array{name: string, type: string}> $properties
+     * @param list<string>|null                       $columns
+     *
+     * @return array<int, true> field positions that go into a DATE column
+     */
+    private function dateFields(array $properties, ?array $columns): array
+    {
+        $types = array_column($properties, 'type', 'name');
+        $keys = $this->keyCount($properties);
+
+        $fields = [];
+        foreach ($columns ?? $this->copiedColumns($properties) as $position => $column) {
+            if (($types[$column] ?? null) === 'DATE') {
+                $fields[$keys + $position] = true;
+            }
+        }
+
+        return $fields;
+    }
+
+    /**
      * Checks the batch against the table before COPY, because liblbug does not refuse all that
      * does not fit: it stores NULL for a column named in another letter case, ignores one
      * extra empty field, and stores NULL for an empty string outside a STRING column.
      *
-     * The table is read on every call, so a schema change is never missed.
-     *
-     * @param list<string>|null $columns      the column list of the COPY, if it has one
-     * @param int               $width        values in every row
-     * @param array<int, int>   $emptyStrings field position => first row with one there
+     * @param list<array{name: string, type: string}> $properties   of the table
+     * @param list<string>|null                       $columns      the column list of the COPY, if it has one
+     * @param int                                     $width        values in every row
+     * @param array<int, int>                         $emptyStrings field position => first row with one there
      */
     private function assertFitsTable(
         string $table,
+        array $properties,
         ?array $columns,
         bool $keyed,
         int $width,
         array $emptyStrings,
     ): void {
-        $result = $this->query(\sprintf("CALL table_info('%s') RETURN *", $table));
-        try {
-            /** @var list<array{name: string, type: string}> $properties */
-            $properties = $result->fetchAll();
-        } finally {
-            $result->close();
-        }
-
-        // Only the properties of a node table say whether they are the primary key. A REL row
-        // starts with the FROM and TO keys, which are not properties.
-        $keys = \array_key_exists('primary key', $properties[0] ?? []) ? 0 : 2;
+        $keys = $this->keyCount($properties);
 
         $types = array_column($properties, 'type', 'name');
         foreach ($columns ?? [] as $column) {
             $this->assertColumnOf($table, $column, array_column($properties, 'name'));
         }
 
-        // Without a column list liblbug takes a value for every property but the SERIAL ones.
-        $columns ??= array_keys(array_filter($types, static fn(string $type): bool => $type !== 'SERIAL'));
+        $columns ??= $this->copiedColumns($properties);
 
         $expected = $keys + \count($columns);
         if ($width !== $expected) {

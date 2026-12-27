@@ -501,6 +501,53 @@ A `DateInterval` with a fraction can lose one microsecond in `serialize()`/`unse
 `var_export()`: 249 microseconds come back as 248. PHP does this when it restores the object.
 `clone` and `format()` on the original object are exact.
 
+### Time zones
+
+liblbug ignores an offset in a timestamp text. Thus this library converts each
+`DateTimeInterface` to UTC before it writes the value. This applies to parameters and to
+`copyInto()`. Your object does not change. The conversion does not call the methods of a
+subclass, so an overridden `format()` has no effect. Values in UTC stay the same.
+
+- A value that you write and read back is the same instant, in UTC. Compare with `==`, not
+  with the text of `format()`. The column type can drop digits of the fraction.
+- A `STRING` column also gets the time in UTC.
+- liblbug does not accept a date parameter in `SET`. Write `SET n.at = CAST($at AS TIMESTAMP)`.
+- A parameter with a `DateTimeInterface` cannot fill a `DATE`. Pass `$value->format('Y-m-d')`.
+- In `copyInto()`, a `DATE` column keeps the calendar day of the zone of the value. The time
+  must be midnight in that zone.
+- The FROM and TO keys of `copyInto()` are converted to UTC, also when the key is a `DATE`.
+  For a `DATE` key, pass midnight in UTC.
+- `Connector::execute()` does not convert. Use it only with values in UTC.
+
+**Data from older versions.** Version 0.8.0 and older stored the local time of the value and
+dropped its zone. Those rows do not change, and a new parameter does not match them. If your
+values were in UTC, you have nothing to do. If all of them were in one zone, rewrite them once:
+
+1. Make a copy of the database.
+2. Upgrade to the new version. The script must run with it: an older version writes the old
+   values back, and reports no error.
+3. Run the script once, before your application writes a date with the new version.
+4. Start your application.
+
+The script shifts every row on each run, and nothing detects this. A second run, or a row that
+the new version already wrote, gets a wrong time. Do not shift values that did not come from a
+PHP date object, such as `current_timestamp()` or Cypher literals.
+
+```php
+$zone = new DateTimeZone('Europe/Warsaw'); // the zone that your application used
+
+$connection->transaction(function (Ladybug\Connection $connection) use ($zone): void {
+    $rows = $connection->query('MATCH (e:Event) WHERE e.at IS NOT NULL RETURN e.id AS id, e.at AS at')->fetchAll();
+    foreach ($rows as $row) {
+        $at = new DateTimeImmutable($row['at']->format('Y-m-d H:i:s.u'), $zone);
+        $connection->run('MATCH (e:Event {id: $id}) SET e.at = CAST($at AS TIMESTAMP)', ['id' => $row['id'], 'at' => $at]);
+    }
+});
+```
+
+A time that occurs two times or never at a DST change has no exact answer. A primary key
+cannot be changed with `SET`: create the node again with its relationships.
+
 **`ARRAY` and `UNION` arrive as text.** liblbug 0.24.1's C accessors reject them —
 `lbug_value_get_list_size()` fails outright on a fixed-size array — so both connectors fall
 back to liblbug's own rendering rather than throwing. The value is intact, just not

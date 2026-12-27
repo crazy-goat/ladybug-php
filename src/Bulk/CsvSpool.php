@@ -6,6 +6,7 @@ namespace Ladybug\Bulk;
 
 use Ladybug\Exception\InvalidArgumentException;
 use Ladybug\Exception\TypeException;
+use Ladybug\Utc;
 
 /**
  * Writes rows to a temporary CSV file for `COPY FROM`, in the dialect liblbug reads.
@@ -72,13 +73,14 @@ final class CsvSpool
     }
 
     /**
-     * @param list<mixed> $values already ordered to match the copy's column list
+     * @param list<mixed>      $values     already ordered to match the copy's column list
+     * @param array<int, true> $dateFields field positions that go into a DATE column
      */
-    public function writeRow(array $values): void
+    public function writeRow(array $values, array $dateFields = []): void
     {
         $fields = [];
         foreach ($values as $position => $value) {
-            $field = $this->encode($value);
+            $field = $this->encode($value, isset($dateFields[$position]));
             // Only an empty string is written as just two quotes.
             if ($field === self::QUOTE . self::QUOTE) {
                 $this->emptyStrings[$position] ??= $this->rows + 1;
@@ -142,7 +144,7 @@ final class CsvSpool
         @unlink($this->path);
     }
 
-    private function encode(mixed $value): string
+    private function encode(mixed $value, bool $isDate): string
     {
         return match (true) {
             // An empty unquoted field is how liblbug spells NULL. A quoted empty string is
@@ -153,7 +155,7 @@ final class CsvSpool
             \is_float($value) => $this->float($value),
             // A date is checked first: it has a dialect of its own and must never be
             // flattened into text, however it would stringify.
-            $value instanceof \DateTimeInterface => $this->temporal($value),
+            $value instanceof \DateTimeInterface => $this->temporal($value, $isDate),
             // Text has exactly one way into the file, whether the caller passed a string or
             // an object that returns one — so whatever string() refuses, an object cannot get
             // past. As two arms these had two sets of rules, and the second one skipped the
@@ -193,12 +195,25 @@ final class CsvSpool
      * DATE column rejects "1815-12-10 00:00:00.000000" outright, while both DATE and TIMESTAMP
      * accept "1815-12-10" — so a value with no time component is written date-only. That
      * loses nothing: a TIMESTAMP at midnight parses back to the same instant.
+     *
+     * The text has the wall time in UTC, except for a DATE column: a date is a calendar day, so
+     * it keeps the day of its own zone. A time other than midnight stays in the text there, and
+     * liblbug refuses it.
      */
-    private function temporal(\DateTimeInterface $value): string
+    private function temporal(\DateTimeInterface $value, bool $isDate): string
     {
-        return $value->format('H:i:s.u') === '00:00:00.000000'
-            ? $value->format('Y-m-d')
-            : $value->format('Y-m-d H:i:s.u');
+        // A plain copy of a subclass, so that none of its methods is called.
+        if ($value::class !== \DateTimeImmutable::class && $value::class !== \DateTime::class) {
+            $value = \DateTimeImmutable::createFromInterface($value);
+        }
+
+        // Z is the offset in seconds. One format() tells it and writes the text of a UTC value.
+        [$text, $offset] = explode('|', $value->format('Y-m-d H:i:s.u|Z'));
+        if (!$isDate && $offset !== '0') {
+            $text = Utc::of($value)->format('Y-m-d H:i:s.u');
+        }
+
+        return str_ends_with($text, ' 00:00:00.000000') ? substr($text, 0, -16) : $text;
     }
 
     /**

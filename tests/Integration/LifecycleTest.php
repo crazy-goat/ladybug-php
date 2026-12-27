@@ -13,6 +13,7 @@ use Ladybug\Exception\ConnectorException;
 use Ladybug\Ext\Result;
 use Ladybug\Tests\Fake\FakeHandle;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 
 /** Resource ownership: what happens on close, on double close, and when handles outlive their parent. */
@@ -227,6 +228,57 @@ final class LifecycleTest extends IntegrationTestCase
         $reopened = $this->reopen();
         self::assertSame(1, $reopened->connect()->query('RETURN 1')->fetchOne());
         $reopened->close();
+    }
+
+    /** @return iterable<string, array{string, class-string<\Throwable>, string}> */
+    public static function handlesAfterTheirDatabase(): iterable
+    {
+        $reason = 'handle is unusable: the database it belongs to was closed.';
+
+        yield 'connection' => ['query', ConnectorException::class, "This connection {$reason}"];
+        yield 'result' => ['fetch', ConnectionException::class, "This result {$reason}"];
+        yield 'statement' => ['execute', ConnectionException::class, "This statement {$reason}"];
+        yield 'result of a closed connection' => [
+            'fetch after closeConnection',
+            ConnectionException::class,
+            'This result handle is unusable: its connection was closed.',
+        ];
+    }
+
+    /**
+     * Database::close() closes connections first, so only the connector can reach this.
+     *
+     * @param class-string<\Throwable> $exception
+     */
+    #[DataProvider('handlesAfterTheirDatabase')]
+    public function testAHandleNamesWhatWasClosed(string $use, string $exception, string $message): void
+    {
+        $connector = $this->database->connector();
+        $database = $connector->openDatabase('', new Config());
+        $connection = $connector->connect($database);
+        $result = $connector->query($connection, 'RETURN 1');
+        $statement = $connector->prepare($connection, 'RETURN 1');
+        // A statement is checked after the connection it runs on, so that one must stay open.
+        $spare = $connector->openDatabase('', new Config());
+        $other = $connector->connect($spare);
+
+        if ($use === 'fetch after closeConnection') {
+            $connector->closeConnection($connection);
+        }
+        $connector->closeDatabase($database);
+
+        $this->expectException($exception);
+        $this->expectExceptionMessage($message);
+        try {
+            match ($use) {
+                'query' => $connector->query($connection, 'RETURN 1'),
+                'execute' => $connector->execute($other, $statement),
+                default => $connector->fetch($result),
+            };
+        } finally {
+            // Each open database reserves terabytes of address space until it is closed.
+            $connector->closeDatabase($spare);
+        }
     }
 
     /** The public API closes statements first, so only the connector can reach this. */

@@ -54,12 +54,16 @@ final class FfiHandle implements Handle
         }
 
         if ($this->parent instanceof Handle && !$this->parent->isOpen()) {
-            $prefix = "This {$this->kind} handle is unusable";
+            // A connection that is still open itself went away with its database.
+            $reason = $this->parent->kind() === 'connection' && !$this->parent->open
+                ? 'its connection was closed'
+                : 'the database it belongs to was closed';
+            $message = "This {$this->kind} handle is unusable: {$reason}.";
 
-            // Same class and message as the extension connector: a closed connection is a connection error.
+            // Same class as the extension connector: it is a connection error for a statement or a result.
             throw $this->parent->kind() === 'connection'
-                ? new ConnectionException("{$prefix}: its connection was closed.")
-                : new ConnectorException("{$prefix}: the database it belongs to was closed.");
+                ? new ConnectionException($message)
+                : new ConnectorException($message);
         }
 
         return $this->data;

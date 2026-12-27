@@ -108,6 +108,26 @@ final class LibraryLocatorTest extends TestCase
         self::assertStringContainsString('FFI API is restricted', (string) $output);
     }
 
+    public function testAPreloadRestrictionInAWebSapiIsNotReportedAsAMissingLibrary(): void
+    {
+        $cgi = PHP_BINDIR . '/php-cgi';
+        if (!\extension_loaded('FFI') || !is_executable($cgi)) {
+            self::markTestSkipped('needs ext-ffi and php-cgi');
+        }
+
+        $autoload = \dirname(__DIR__, 3) . '/vendor/autoload.php';
+        $code = '<?php require ' . var_export($autoload, true) . ';'
+            . 'try { new ' . FfiConnector::class . '("liblbug-definitely-not-here.so"); }'
+            . 'catch (\Throwable $e) { echo $e->getMessage(); }';
+        $command = 'printf %s ' . escapeshellarg($code) . ' | ' . escapeshellarg($cgi)
+            . ' -q -d ffi.enable=preload -d opcache.enable=1 -d ' . escapeshellarg('opcache.preload=' . $autoload);
+        if (\function_exists('posix_geteuid') && posix_geteuid() === 0) {
+            $command .= ' -d opcache.preload_user=root';
+        }
+
+        self::assertStringContainsString('FFI API is restricted', (string) shell_exec($command));
+    }
+
     public function testFailureListsEveryPathTried(): void
     {
         // The message is the whole value of this failure mode: "not found" without the

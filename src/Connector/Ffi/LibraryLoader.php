@@ -32,8 +32,10 @@ final class LibraryLoader
             self::cdef('', $name);
 
             return true;
-        } catch (Exception) {
-            return false;
+        } catch (Exception $e) {
+            // ffi.enable=preload can forbid this call although ffiIsUsable() said yes (#154).
+            // That says nothing about the library: let cdef() report the restriction.
+            return str_contains($e->getMessage(), 'restricted');
         }
     }
 

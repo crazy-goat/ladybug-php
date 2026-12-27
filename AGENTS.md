@@ -125,8 +125,9 @@ settings the lint used, or it answers a different question.
 
 `.github/workflows/ci.yml` runs on pull requests to `main` and on pushes to `main`. The
 `changes` job detects documentation-only changes and the `docs` job checks them fast. `lint`,
-`test` (PHP 8.2 to 8.5 on Linux and macOS), `coverage`, `sanitizer` (AddressSanitizer on macOS)
-and `static-link` run only for code changes. `ci-ok` aggregates the results and is the check to
-require. The `lint` job installs pinned tools and runs only `bin/lint.sh`. Tag pushes (`v*`) run
+`test` (PHP 8.2 to 8.5 on Linux), `coverage` and `static-link` run only for code changes. CI
+covers Linux only: no job runs on macOS and none runs AddressSanitizer, so both are checked by
+hand on a Mac before a tag ([docs/release-workflow.md](docs/release-workflow.md)).
+`ci-ok` aggregates the results and is the check to require. The `lint` job installs pinned tools and runs only `bin/lint.sh`. Tag pushes (`v*`) run
 `release.yaml`: it builds the extension binaries and creates the GitHub Release from the
 `CHANGELOG.md` section.

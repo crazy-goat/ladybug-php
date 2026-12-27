@@ -96,7 +96,7 @@ namespace {
     {
     }
 
-    /** @param array<string, mixed> $parameters */
+    /** @param array<array-key, mixed> $parameters */
     function ladybug_execute(Ladybug\Ext\Connection $connection, Ladybug\Ext\Statement $statement, array $parameters): Ladybug\Ext\Result
     {
     }

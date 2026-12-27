@@ -45,7 +45,9 @@ final class PreparedStatement
      *
      * @param array<array-key, mixed> $parameters keyed without the leading '$'
      *
-     * @throws QueryException           if the statement is closed or liblbug refuses the execution
+     * @throws QueryException           if the statement is closed (also by its connection), if liblbug
+     *                                  refuses the execution, if a parameter has a type that cannot be
+     *                                  bound, or if the transaction() of its connection failed
      * @throws InvalidArgumentException on a parameter name with a NUL byte
      * @throws TypeException            on a string or Stringable value with a NUL byte
      */

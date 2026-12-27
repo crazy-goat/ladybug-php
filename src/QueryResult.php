@@ -6,8 +6,11 @@ namespace Ladybug;
 
 use Ladybug\Connector\Connector;
 use Ladybug\Connector\Handle;
+use Ladybug\Exception\ConnectionException;
+use Ladybug\Exception\ConnectorException;
 use Ladybug\Exception\LadybugException;
 use Ladybug\Exception\QueryException;
+use Ladybug\Exception\TypeException;
 use Ladybug\Type\DataType;
 
 /**
@@ -74,7 +77,12 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
 
     // -- metadata ---------------------------------------------------------------------
 
-    /** @return list<string> */
+    /**
+     * @return list<string>
+     *
+     * @throws QueryException      if this result is closed
+     * @throws ConnectionException if the connection of this result is closed
+     */
     public function columnNames(): array
     {
         $this->assertOpen();
@@ -82,7 +90,12 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
         return $this->columnNames ??= $this->connector->columnNames($this->handle);
     }
 
-    /** @return list<DataType> */
+    /**
+     * @return list<DataType>
+     *
+     * @throws QueryException      if this result is closed
+     * @throws ConnectionException if the connection of this result is closed
+     */
     public function columnTypes(): array
     {
         $this->assertOpen();
@@ -93,7 +106,8 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
     /**
      * The number of rows the statement produced.
      *
-     * @throws QueryException when the number does not fit in a PHP int
+     * @throws QueryException      if this result is closed, or the number does not fit in a PHP int
+     * @throws ConnectionException if the connection of this result is closed
      */
     public function count(): int
     {
@@ -107,7 +121,12 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
         return $count;
     }
 
-    /** @return array{compilingTimeMs: float, executionTimeMs: float} */
+    /**
+     * @return array{compilingTimeMs: float, executionTimeMs: float}
+     *
+     * @throws QueryException      if this result is closed
+     * @throws ConnectionException if the connection of this result is closed
+     */
     public function summary(): array
     {
         $this->assertOpen();
@@ -125,6 +144,11 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
      * need the raw positions.
      *
      * @return array<string, mixed>|null
+     *
+     * @throws QueryException      if this result is closed or the next row cannot be read
+     * @throws ConnectionException if the connection of this result is closed
+     * @throws ConnectorException  if a value cannot be converted to PHP
+     * @throws TypeException       (FFI) on a timestamp or a path that cannot be converted
      */
     public function fetchRow(): ?array
     {
@@ -140,6 +164,11 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
      * The next row as a positional list, or null at the end.
      *
      * @return list<mixed>|null
+     *
+     * @throws QueryException      if this result is closed or the next row cannot be read
+     * @throws ConnectionException if the connection of this result is closed
+     * @throws ConnectorException  if a value cannot be converted to PHP
+     * @throws TypeException       (FFI) on a timestamp or a path that cannot be converted
      */
     public function fetchNumeric(): ?array
     {
@@ -156,13 +185,25 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
      * The first column of the next row — for queries that return a single value.
      *
      *     $count = $conn->query('MATCH (p:Person) RETURN count(*)')->fetchOne();
+     *
+     * @throws QueryException      if this result is closed or the next row cannot be read
+     * @throws ConnectionException if the connection of this result is closed
+     * @throws ConnectorException  if a value cannot be converted to PHP
+     * @throws TypeException       (FFI) on a timestamp or a path that cannot be converted
      */
     public function fetchOne(): mixed
     {
         return $this->fetchNumeric()[0] ?? null;
     }
 
-    /** @return list<array<string, mixed>> every remaining row, keyed by column name */
+    /**
+     * @return list<array<string, mixed>> every remaining row, keyed by column name
+     *
+     * @throws QueryException      if this result is closed or the next row cannot be read
+     * @throws ConnectionException if the connection of this result is closed
+     * @throws ConnectorException  if a value cannot be converted to PHP
+     * @throws TypeException       (FFI) on a timestamp or a path that cannot be converted
+     */
     public function fetchAll(): array
     {
         $names = $this->uniqueColumnNames();
@@ -178,6 +219,11 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
      * Every remaining row, positionally.
      *
      * @return list<list<mixed>>
+     *
+     * @throws QueryException      if this result is closed or the next row cannot be read
+     * @throws ConnectionException if the connection of this result is closed
+     * @throws ConnectorException  if a value cannot be converted to PHP
+     * @throws TypeException       (FFI) on a timestamp or a path that cannot be converted
      */
     public function fetchAllNumeric(): array
     {
@@ -195,6 +241,12 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
      *     $names = $conn->query('MATCH (p:Person) RETURN p.name')->fetchColumn();
      *
      * @return list<mixed>
+     *
+     * @throws QueryException      as for fetchNumeric(), and on a column that the result does
+     *                             not have
+     * @throws ConnectionException if the connection of this result is closed
+     * @throws ConnectorException  if a value cannot be converted to PHP
+     * @throws TypeException       (FFI) on a timestamp or a path that cannot be converted
      */
     public function fetchColumn(int|string $column = 0): array
     {
@@ -220,6 +272,12 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
      * All rows keyed by one column — the shape you want for lookup tables.
      *
      * @return array<array-key, array<string, mixed>>
+     *
+     * @throws QueryException      as for fetchNumeric(), on a column that the result does not
+     *                             have, or on a key that is not an int or a string
+     * @throws ConnectionException if the connection of this result is closed
+     * @throws ConnectorException  if a value cannot be converted to PHP
+     * @throws TypeException       (FFI) on a timestamp or a path that cannot be converted
      */
     public function fetchAllKeyedBy(int|string $column): array
     {
@@ -256,6 +314,11 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
      * row, and the loop continues from there.
      *
      * @return \Generator<int, array<string, mixed>>
+     *
+     * @throws QueryException      during the iteration, as for fetchNumeric()
+     * @throws ConnectionException if the connection of this result is closed
+     * @throws ConnectorException  if a value cannot be converted to PHP
+     * @throws TypeException       (FFI) on a timestamp or a path that cannot be converted
      */
     public function getIterator(): \Generator
     {
@@ -266,7 +329,12 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
         }
     }
 
-    /** Rewinds the cursor so the rows can be read again. */
+    /**
+     * Rewinds the cursor so the rows can be read again.
+     *
+     * @throws QueryException      if this result is closed
+     * @throws ConnectionException if the connection of this result is closed
+     */
     public function reset(): self
     {
         $this->assertOpen();
@@ -282,7 +350,12 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
         return $this->consumed;
     }
 
-    /** The next result when several statements were sent in one call, else null. */
+    /**
+     * The next result when several statements were sent in one call, else null.
+     *
+     * @throws QueryException      if this result is closed or the next statement failed
+     * @throws ConnectionException if the connection of this result is closed
+     */
     public function nextResultSet(): ?self
     {
         $this->assertOpen();
@@ -332,6 +405,11 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
      * The column names and all rows as a text table, for debugging. The cursor does not move:
      * liblbug cannot tell its position and only reads forward, so a cast reads the result two
      * times.
+     *
+     * @throws QueryException      as for fetchNumeric() and count()
+     * @throws ConnectionException if the connection of this result is closed
+     * @throws ConnectorException  if a value cannot be converted to PHP
+     * @throws TypeException       (FFI) on a timestamp or a path that cannot be converted
      */
     public function __toString(): string
     {

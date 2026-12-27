@@ -1235,7 +1235,6 @@ static ZEND_MODULE_POST_ZEND_DEACTIVATE_D(ladybug)
     LADYBUG_G(rel_ce) = NULL;
     LADYBUG_G(path_ce) = NULL;
     LADYBUG_G(datetime_ce) = NULL;
-    LADYBUG_G(dateinterval_ce) = NULL;
     ZVAL_UNDEF(&LADYBUG_G(utc_epoch));
 
     return SUCCESS;

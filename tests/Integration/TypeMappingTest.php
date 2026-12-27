@@ -264,6 +264,34 @@ final class TypeMappingTest extends IntegrationTestCase
         self::assertSame(4, $value->i);
     }
 
+    /** @return iterable<string, array{string, array<string, int|float>}> */
+    public static function intervalShapes(): iterable
+    {
+        yield 'every unit' => [
+            'interval("1 year 2 months 3 days 4 hours 5 minutes 6 seconds 7 microseconds")',
+            ['y' => 1, 'm' => 2, 'd' => 3, 'h' => 4, 'i' => 5, 's' => 6, 'f' => 0.000007],
+        ];
+        yield 'zero' => ['interval("0 seconds")', []];
+        yield 'negative days' => ['to_days(-3)', ['d' => -3]];
+        yield 'negative months' => ['to_months(-14)', ['y' => -1, 'm' => -2]];
+        yield 'negative time with a fraction' => ['to_microseconds(-90061500000)', ['h' => -25, 'i' => -1, 's' => -1, 'f' => -0.5]];
+    }
+
+    /** @param array<string, int|float> $fields */
+    #[DataProvider('intervalShapes')]
+    public function testIntervalLooksLikeOneFilledInPhp(string $expression, array $fields): void
+    {
+        $expected = new \DateInterval('PT0S');
+        foreach ($fields as $name => $field) {
+            $expected->{$name} = $field;
+        }
+
+        $value = $this->connection->query("RETURN {$expression} AS v")->fetchOne();
+
+        self::assertInstanceOf(\DateInterval::class, $value);
+        self::assertSame(serialize($expected), serialize($value));
+    }
+
     public function testInt128IsMappedToANumericString(): void
     {
         $value = $this->connection->query('RETURN CAST("170141183460469231731687303715884105727" AS INT128) AS v')->fetchOne();

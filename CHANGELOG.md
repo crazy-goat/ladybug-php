@@ -24,6 +24,8 @@ requirement the package refuses to run without — see
   and not for each value, as the FFI connector does. Reading simple values such as integers,
   doubles, booleans and lists of integers is about 30 to 45 % faster. The returned values do not
   change. (#37)
+- The extension builds the `DateInterval` of an `INTERVAL` value without parsing a string. Reading
+  intervals is about twice as fast. The returned objects do not change. (#40)
 - The extension no longer formats and parses a date string for each `DATE` and `TIMESTAMP*`
   value. Reading such values is about four times faster. (#38)
 - The FFI connector reads `DATE` values and timestamps without a fraction of a second faster, and

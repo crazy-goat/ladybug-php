@@ -347,47 +347,45 @@ failed:
 /*
  * INTERVAL becomes a DateInterval with its fields set directly. Building an ISO 8601 spec
  * string instead would lose negative components, which liblbug does produce.
+ *
+ * The object is what ext/date builds for "PT0S", without parsing it: the constructor only
+ * allocates the timelib struct, with the timelib (emalloc) allocator that frees it.
  */
 static int ladybug_interval_to_zval(lbug_value *value, zval *out)
 {
-    zend_class_entry *ce = ladybug_lookup_class(&LADYBUG_G(dateinterval_ce), "DateInterval");
     lbug_interval_t interval;
-    zval argument;
+    php_interval_obj *object;
+    timelib_rel_time *diff;
     int64_t micros;
 
-    if (ce == NULL) {
-        return FAILURE;
-    }
     if (lbug_value_get_interval(value, &interval) != LbugSuccess) {
         ladybug_throw(ladybug_exception_ce, "Could not read an INTERVAL value from the result.");
         return FAILURE;
     }
-
-    ZVAL_STRING(&argument, "PT0S");
-    if (ladybug_new_instance(ce, out, 1, &argument) != SUCCESS) {
-        zval_ptr_dtor(&argument);
-        return FAILURE;
-    }
-    zval_ptr_dtor(&argument);
-
-    micros = interval.micros;
-    zend_update_property_long(ce, Z_OBJ_P(out), "y", 1, (zend_long) (interval.months / 12));
-    zend_update_property_long(ce, Z_OBJ_P(out), "m", 1, (zend_long) (interval.months % 12));
-    zend_update_property_long(ce, Z_OBJ_P(out), "d", 1, (zend_long) interval.days);
-    zend_update_property_long(ce, Z_OBJ_P(out), "h", 1, (zend_long) (micros / 3600000000LL));
-    micros %= 3600000000LL;
-    zend_update_property_long(ce, Z_OBJ_P(out), "i", 1, (zend_long) (micros / 60000000LL));
-    micros %= 60000000LL;
-    zend_update_property_long(ce, Z_OBJ_P(out), "s", 1, (zend_long) (micros / 1000000LL));
-    zend_update_property_double(
-        ce, Z_OBJ_P(out), "f", 1, (double) (micros % 1000000LL) / 1000000.0
-    );
-
-    if (EG(exception)) {
-        zval_ptr_dtor(out);
+    if (object_init_ex(out, php_date_get_interval_ce()) != SUCCESS) {
         ZVAL_UNDEF(out);
         return FAILURE;
     }
+
+    diff = ecalloc(1, sizeof(*diff));
+    micros = interval.micros;
+    diff->y = interval.months / 12;
+    diff->m = interval.months % 12;
+    diff->d = interval.days;
+    diff->h = micros / 3600000000LL;
+    micros %= 3600000000LL;
+    diff->i = micros / 60000000LL;
+    micros %= 60000000LL;
+    diff->s = micros / 1000000LL;
+    /* Through the double of the "f" property and truncated, as a write to $f does it in
+     * ValueReader: for some fractions that is one microsecond less. */
+    diff->us = (timelib_sll) ((double) (micros % 1000000LL) / 1000000.0 * 1000000.0);
+    diff->days = TIMELIB_UNSET;
+
+    object = php_interval_obj_from_obj(Z_OBJ_P(out));
+    object->diff = diff;
+    object->civil_or_wall = PHP_DATE_CIVIL;
+    object->initialized = true;
 
     return SUCCESS;
 }

@@ -461,9 +461,9 @@ final class Connection
             $options[] = 'parallel=false';
         }
 
-        // The path is ours and contains no quote, but a copy statement is still a
-        // statement — do not hand liblbug an unescaped literal.
-        $path = str_replace("'", "''", $spool->path);
+        // The temporary directory is the caller's choice, so the path can hold what ends or
+        // escapes a Cypher string literal. Cypher escapes with a backslash, not by doubling.
+        $path = str_replace(['\\', "'"], ['\\\\', "\\'"], $spool->path);
         $result = $this->copyQuery(
             \sprintf("COPY %s FROM '%s' (%s)", $target, $path, implode(', ', $options)),
             [$path, $spool->path],

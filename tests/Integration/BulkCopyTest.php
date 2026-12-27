@@ -861,6 +861,50 @@ final class BulkCopyTest extends IntegrationTestCase
         }
     }
 
+    /** PHP reads TMPDIR once, so the copy runs in a new process. */
+    public function testATemporaryDirectoryWithAQuoteABackslashAndASpace(): void
+    {
+        $connector = self::connectorUnderTest()->id();
+        $directory = \dirname($this->databasePath()) . "/q'uo te\\n";
+        self::assertTrue(mkdir($directory));
+        $root = \dirname(__DIR__, 2);
+        $code = 'require ' . var_export($root . '/vendor/autoload.php', true) . ';'
+            . '$database = new Ladybug\Database(":memory:", new Ladybug\Config(connector: '
+            . var_export($connector, true) . '));'
+            . <<<'PHP'
+                $connection = $database->connect();
+                $connection->run('CREATE NODE TABLE N(id INT64, PRIMARY KEY(id))');
+                echo sys_get_temp_dir(), "\n", $connection->copyInto('N', [[1], [2]]), "\n";
+                try {
+                    $connection->copyInto('N', [[1]]);
+                } catch (Ladybug\Exception\QueryException $e) {
+                    echo $e->getMessage(), "\n", $e->cypher;
+                }
+                $connection->close();
+                $database->close();
+                PHP;
+        // The extension under test is either the one built here or one that php.ini loads.
+        $built = $root . '/ext/modules/ladybug.so';
+        $load = $connector === 'ext' && is_file($built) ? ['-d', "extension={$built}"] : [];
+
+        $process = proc_open(
+            [\PHP_BINARY, ...$load, '-r', $code],
+            [1 => ['pipe', 'w']],
+            $pipes,
+            env_vars: ['TMPDIR' => $directory] + getenv(),
+        );
+        self::assertIsResource($process);
+        $output = (string) stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+
+        self::assertSame(0, proc_close($process), $output);
+        self::assertStringStartsWith("{$directory}\n2\n", $output);
+        self::assertStringContainsString("FROM '<copyInto rows>'", $output);
+        self::assertStringNotContainsString('ladybug-copy-', $output);
+        self::assertSame(1, substr_count($output, 'uo te'), 'only the line of sys_get_temp_dir()');
+        self::assertTrue(rmdir($directory));
+    }
+
     private function createPeople(): void
     {
         $this->connection->run('CREATE NODE TABLE Bulk(name STRING, age INT64, PRIMARY KEY(name))');

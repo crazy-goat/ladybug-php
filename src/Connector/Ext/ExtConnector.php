@@ -289,7 +289,12 @@ final class ExtConnector implements Connector
     {
         $native = $this->native($result, 'result', ExtResult::class);
 
-        return $this->guard(static fn(): ?array => ladybug_result_fetch($native));
+        // Runs once per row, so no closure on success; guard() still translates a failure.
+        try {
+            return ladybug_result_fetch($native);
+        } catch (\Throwable $e) {
+            return $this->guard(static fn(): never => throw $e);
+        }
     }
 
     public function rewind(Handle $result): void

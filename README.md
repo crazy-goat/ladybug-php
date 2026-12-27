@@ -259,7 +259,8 @@ liblbug stops the process for it:
 | Full path, read-only | 1000 bytes | 4072 bytes |
 
 The full path is the path after `~`, the working directory, `.` and `..` are applied. On macOS,
-the path with the symbolic links of its directory resolved also counts. A relative path needs a
+the path with the symbolic links of its directory resolved also counts. macOS can refuse a path
+that it would open: a path near the limit with a relative symbolic link. A relative path needs a
 working directory that PHP can read. A file name above 232 opens read-write and writes, but
 `CHECKPOINT` fails with an error. A file system with shorter names than these has no check.
 

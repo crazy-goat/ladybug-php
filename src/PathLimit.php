@@ -64,7 +64,8 @@ final class PathLimit
         $limit = \PHP_MAXPATHLEN - 1 - $suffix;
         $length = \strlen($full);
 
-        // macOS also counts the path with the symbolic links of its directory resolved.
+        // macOS also counts the path with the symbolic links of its directory resolved. The kernel
+        // counts less for a relative link, so this can refuse a path that opens: on purpose.
         if (\PHP_OS_FAMILY === 'Darwin') {
             // The nearest directory that resolves: a path below it can already be too long.
             $directory = $full;

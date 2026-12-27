@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Ladybug\Tests\Integration;
 
-use Ladybug\Config;
 use Ladybug\Connector\Ffi\FfiConnector;
 use Ladybug\Connector\Ffi\ValueReader;
 use Ladybug\Exception\ConnectorException;
@@ -653,7 +652,7 @@ final class TypeMappingTest extends IntegrationTestCase
 
         // No query makes a getter fail: liblbug's column types always match the values.
         // So hand the reader a STRING value and claim that it is an INT64.
-        $database = $connector->openDatabase(':memory:', new Config());
+        $database = $this->openRawDatabase($connector);
         $connection = $connector->connect($database);
         $result = $connector->query($connection, 'RETURN "text" AS v');
         $ffi = (new \ReflectionProperty($connector, 'ffi'))->getValue($connector);
@@ -672,7 +671,6 @@ final class TypeMappingTest extends IntegrationTestCase
             $ffi->lbug_flat_tuple_destroy(\FFI::addr($tuple));
             $connector->closeResult($result);
             $connector->closeConnection($connection);
-            $connector->closeDatabase($database);
         }
     }
 }

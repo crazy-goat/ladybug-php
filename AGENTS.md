@@ -87,9 +87,9 @@ What a loaded extension changes, precisely:
   the extension: the stub wins. Only missing entries are hidden.
 
 `bin/lint.sh` runs the tools with the normal `php.ini`, and that is the state to keep while
-the stub drift is the only thing that can go wrong: #139 (open) adds the test that keeps the
-stub and the extension in agreement, and once it lands the lint gives the same answer
-whatever is loaded.
+the stub drift is the only thing that can go wrong:
+`tests/Unit/ExtensionStubMatchesSourceTest` compares the class and function names in the stub
+with the C sources, so `composer test:unit` reports a missing name whatever is loaded.
 
 The day the lint has to run without the extension — which is when a build of `ext/` registers
 a class under `Ladybug\` instead of `Ladybug\Ext\`, since then the loaded class shadows the

@@ -17,6 +17,8 @@ requirement the package refuses to run without — see
   string or `Stringable` value throws `TypeException`; query text, a parameter name and a database
   path throw `InvalidArgumentException`. Strings that are read back are still cut at the first NUL;
   the README says so. (#62)
+- The README says that a database file is trusted input. Do not open a file from an untrusted
+  source. (#63)
 
 ### Added
 

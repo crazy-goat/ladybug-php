@@ -206,6 +206,10 @@ Every `Config` field defaults to `null`, meaning "leave liblbug's own default al
 only what you set is overwritten. A negative size or thread count throws an
 `InvalidArgumentException`.
 
+**A database file is trusted input.** liblbug reads the file, and the sizes stored in it drive
+how much memory a query uses. A damaged or hostile file can use all the memory of the process.
+Do not open a database file from a source that you do not trust.
+
 ### Connection
 
 ```php

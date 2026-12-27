@@ -87,7 +87,16 @@ final class CsvSpool
             $fields[] = $field;
         }
 
-        if (fwrite($this->handle, implode(self::DELIMITER, $fields) . "\n") === false) {
+        $line = implode(self::DELIMITER, $fields);
+        if ($line === '') {
+            throw new TypeException(\sprintf(
+                'Row %d is an empty line in CSV, which liblbug skips without an error. A row with no '
+                . 'value, or with a single null, needs CREATE.',
+                $this->rows + 1,
+            ));
+        }
+
+        if (fwrite($this->handle, $line . "\n") === false) {
             throw new InvalidArgumentException("Could not write to the temporary copy file {$this->path}.");
         }
 

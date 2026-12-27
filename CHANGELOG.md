@@ -23,6 +23,10 @@ requirement the package refuses to run without — see
   batch that mixed keyed and positional rows could store values in the wrong columns; it now
   throws `InvalidArgumentException` with the row number, as does a positional row with another
   number of values. (#54)
+- `copyInto()` reads the table's columns once per call and refuses, before `COPY`, an unknown
+  column, a name in another letter case (liblbug stored `NULL`), a row width that does not fit
+  the table (liblbug ignored one extra empty value) and a row that is a single `null` (liblbug
+  skipped it). Unknown names and wrong widths now throw `InvalidArgumentException`. (#54)
 
 ## [0.7.0] - 2026-12-27
 

@@ -386,30 +386,142 @@ final class BulkCopyTest extends IntegrationTestCase
         self::assertSame([''], $this->connection->query('MATCH (o:One) RETURN o.s')->fetchColumn('o.s'));
     }
 
-    public function testAnEmptyStringPastTheLastColumnIsRefused(): void
+    /**
+     * Batches that liblbug would accept in part, or refuse with a text about a temporary file.
+     *
+     * @return iterable<string, array{string, list<array<array-key, mixed>>, list<string>|null, string}>
+     */
+    public static function batchesThatDoNotFitTheTable(): iterable
     {
-        // liblbug ignores one extra empty field without a word.
-        $this->connection->run('CREATE NODE TABLE One(s STRING, PRIMARY KEY(s))');
+        $case = 'Write column "S" as "s"';
 
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('Row 1');
-
-        $this->connection->copyInto('One', [['a', '']]);
+        yield 'letter case, keyed' => ['Fit', [['id' => 'a', 'S' => 'x', 'n' => 1]], null, $case];
+        yield 'letter case, columns:' => ['Fit', [['a', 'x', 1]], ['id', 'S', 'n'], $case];
+        yield 'letter case beside an empty string' => [
+            'Fit', [['id' => 'a', 's' => '', 'N' => 7]], null, 'Write column "N" as "n"',
+        ];
+        yield 'unknown column, keyed' => ['Fit', [['id' => 'a', 'nope' => 1]], null, 'no column "nope"'];
+        yield 'unknown column, columns:' => ['Fit', [['a', 1]], ['id', 'nope'], 'no column "nope"'];
+        yield 'extra null' => ['One', [['a', null]], null, 'Row 1 has 2 values'];
+        yield 'extra empty string' => ['One', [['a', '']], null, 'Row 1 has 2 values'];
+        yield 'extra null beside an empty string' => ['Fit', [['a', '', 7, null]], null, 'Row 1 has 4 values'];
+        yield 'too few values' => ['Fit', [['a', 'x']], null, 'Row 1 has 2 values'];
+        yield 'two values too many for a node table with columns:' => [
+            'Fit', [['a', 'x', null]], ['id'], 'Row 1 has 3 values',
+        ];
+        yield 'REL without keys' => ['Link', [['']], null, 'Row 1 has 1 values'];
+        yield 'REL without keys, columns:' => ['Link', [['']], ['s'], 'Row 1 has 1 values'];
+        yield 'bare REL without keys' => ['Bare', [['']], null, 'Row 1 has 1 values'];
+        yield 'keyed REL' => ['Link', [['s' => 'x']], null, 'use positional rows'];
+        yield 'SERIAL given without columns:' => ['Numbered', [[5, 'x']], null, 'Row 1 has 2 values'];
+        yield 'only SERIAL, value without columns:' => ['Counter', [[5]], null, 'Row 1 has 1 values'];
     }
 
-    public function testAnEmptyStringForAColumnInAnotherLetterCaseIsRefused(): void
-    {
-        // liblbug accepts such a name in a column list, and then stores NULL.
-        $this->createPeople();
+    /**
+     * @param list<array<array-key, mixed>> $rows
+     * @param list<string>|null             $columns
+     */
+    #[DataProvider('batchesThatDoNotFitTheTable')]
+    public function testABatchThatDoesNotFitTheTableIsRefused(
+        string $table,
+        array $rows,
+        ?array $columns,
+        string $message,
+    ): void {
+        $this->createFitTables();
 
         try {
-            $this->connection->copyInto('Bulk', [['NAME' => '', 'age' => 1]]);
+            $this->connection->copyInto($table, $rows, $columns);
             self::fail('Expected an InvalidArgumentException.');
         } catch (InvalidArgumentException $e) {
-            self::assertStringContainsString('"name"', $e->getMessage());
+            self::assertStringContainsString($message, $e->getMessage());
         }
 
-        self::assertSame(0, $this->connection->query('MATCH (b:Bulk) RETURN count(*)')->fetchOne());
+        self::assertSame(0, $this->connection->query('MATCH (n) WHERE label(n) <> "Fit" RETURN count(*)')->fetchOne());
+        self::assertSame(0, $this->connection->query('MATCH (n:Fit) RETURN count(*)')->fetchOne());
+        self::assertSame(0, $this->connection->query('MATCH ()-[r]->() RETURN count(*)')->fetchOne());
+    }
+
+    /** @return iterable<string, array{string, list<array<array-key, mixed>>}> */
+    public static function rowsThatAreAnEmptyLine(): iterable
+    {
+        yield 'single null' => ['One', [[null]]];
+        yield 'single null, keyed' => ['One', [['s' => null]]];
+        yield 'no value' => ['Counter', [[]]];
+    }
+
+    /** @param list<array<array-key, mixed>> $rows */
+    #[DataProvider('rowsThatAreAnEmptyLine')]
+    public function testARowThatLiblbugWouldSkipIsRefused(string $table, array $rows): void
+    {
+        $this->createFitTables();
+
+        $this->expectException(TypeException::class);
+        $this->expectExceptionMessage('Row 1');
+
+        $this->connection->copyInto($table, $rows);
+    }
+
+    public function testASerialColumnNamedInColumnsTakesItsValue(): void
+    {
+        $this->createFitTables();
+
+        $this->connection->copyInto('Numbered', [['x']]);
+        $this->connection->copyInto('Numbered', [[7, 'y']], ['id', 's']);
+
+        self::assertSame(
+            ['x', 'y'],
+            $this->connection->query('MATCH (n:Numbered) RETURN n.s ORDER BY n.id')->fetchColumn('n.s'),
+        );
+    }
+
+    public function testAMissingTableKeepsTheDatabaseError(): void
+    {
+        $this->expectException(QueryException::class);
+        $this->expectExceptionMessage('nope does not exist');
+
+        $this->connection->copyInto('nope', [['a']]);
+    }
+
+    public function testARelTableWithSeveralPairsKeepsTheDatabaseError(): void
+    {
+        $this->connection->run('CREATE NODE TABLE A(id INT64, PRIMARY KEY(id))');
+        $this->connection->run('CREATE NODE TABLE B(id INT64, PRIMARY KEY(id))');
+        $this->connection->run('CREATE REL TABLE Multi(FROM A TO B, FROM B TO A, w INT64)');
+
+        $this->expectException(QueryException::class);
+        $this->expectExceptionMessage('multiple FROM and TO pairs');
+
+        $this->connection->copyInto('Multi', [[1, 1, 1]]);
+    }
+
+    public function testATableCreatedInTheSameTransactionIsChecked(): void
+    {
+        $this->connection->transaction(static function (Connection $connection): void {
+            $connection->run('CREATE NODE TABLE Fresh(s STRING, PRIMARY KEY(s))');
+
+            $thrown = null;
+            try {
+                $connection->copyInto('Fresh', [['S' => 'a']]);
+            } catch (\Throwable $e) {
+                $thrown = $e;
+            }
+
+            self::assertInstanceOf(InvalidArgumentException::class, $thrown);
+            self::assertSame(1, $connection->copyInto('Fresh', [['s' => 'a']]));
+        });
+
+        self::assertSame(['a'], $this->connection->query('MATCH (f:Fresh) RETURN f.s')->fetchColumn('f.s'));
+    }
+
+    private function createFitTables(): void
+    {
+        $this->connection->run('CREATE NODE TABLE Fit(id STRING, s STRING, n INT64, PRIMARY KEY(id))');
+        $this->connection->run('CREATE NODE TABLE One(s STRING, PRIMARY KEY(s))');
+        $this->connection->run('CREATE NODE TABLE Numbered(id SERIAL, s STRING, PRIMARY KEY(id))');
+        $this->connection->run('CREATE NODE TABLE Counter(id SERIAL, PRIMARY KEY(id))');
+        $this->connection->run('CREATE REL TABLE Link(FROM Fit TO Fit, s STRING)');
+        $this->connection->run('CREATE REL TABLE Bare(FROM Fit TO Fit)');
     }
 
     public function testAStringableIsCopiedAsTheTextItReturns(): void

@@ -248,18 +248,20 @@ order; for a REL table, the FROM and TO primary keys first). An `iterable` is en
 generator never has to be materialised.
 
 Every row must have the shape of the first one: keyed rows the same columns, positional rows the
-same number of values. A row that mixes names and positions is refused. With `columns:`, a
-positional row has one value per column, plus the two keys first in a REL table.
+same number of values. A row that mixes names and positions is refused.
+
+`copyInto()` also reads the table's columns, one extra query per call, and refuses before `COPY`:
+
+- a column name that the table does not have, or has in another letter case;
+- a row with another number of values than one per column. Without `columns:` this is every
+  column that is not `SERIAL`. A REL row has the two keys first, so it cannot be keyed.
 
 Strings are read back as you passed them, including whitespace, tabs, quotes and the empty
 string; `null` stays `NULL`. Some limits remain:
 
 - **An empty string needs a `STRING` column.** In any other type liblbug would store `NULL`, so
   `copyInto()` throws. Pass `null` if that is what you mean, or insert that row with `CREATE`.
-  A batch with an empty string costs one more query, to read the column types. Spell the column
-  name as the table does.
-- **Column names are case-sensitive here.** For a name in another letter case liblbug can store
-  `NULL` without an error.
+- **A row that is only one `null` is refused.** liblbug skips the empty line.
 - **List, struct and map columns take text.** An empty element in that text, such as `[a,,]`,
   is `NULL`.
 - **A string with a NUL byte is refused.** liblbug cuts a string at the NUL when it returns it.

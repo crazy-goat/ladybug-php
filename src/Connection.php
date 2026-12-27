@@ -181,8 +181,11 @@ final class Connection
      * Rows may be associative (the keys name the columns, taken from the first row) or lists
      * (positional, in the table's own column order). For a REL table the first two positions
      * are the FROM and TO primary keys. Every row must have the shape of the first one, and
-     * positional rows as many values as the first (with `$columns`: one per column, plus the
-     * two keys for a REL table).
+     * positional rows as many values as the first.
+     *
+     * The table's columns are read once per call. A column name must be spelled as in the
+     * table, and a row must have one value per column (without `$columns`: per column that is
+     * not SERIAL), plus the two keys for a REL table.
      *
      * Values may be scalars, null or `DateTimeInterface`. Lists, structs and maps have no CSV
      * spelling and are rejected — use `CREATE` with parameters for those.
@@ -190,8 +193,8 @@ final class Connection
      * @param iterable<array<string, mixed>|list<mixed>> $rows
      * @param list<string>|null                          $columns overrides the columns to copy
      *
-     * @throws InvalidArgumentException on an unusable table or column name, or a row whose
-     *                                  shape does not match the columns
+     * @throws InvalidArgumentException on an unusable or unknown table or column name, or a row
+     *                                  whose shape does not match the columns or the table
      * @throws TypeException            on a value CSV cannot carry — a list, a map, NAN, or an
      *                                  string with a NUL byte; or an empty string for a column that
      *                                  is not STRING, which liblbug would store as NULL
@@ -223,8 +226,6 @@ final class Connection
                     $width = \count($row);
                     if ($keyed) {
                         $columns ??= $this->columnsOf($row);
-                    } elseif ($columns !== null) {
-                        $this->assertWidth($width, $columns);
                     }
                 } elseif ($this->isKeyed($row, $number) !== $keyed) {
                     throw new InvalidArgumentException(\sprintf(
@@ -251,9 +252,13 @@ final class Connection
                 return 0;
             }
 
-            if ($spool->emptyStrings() !== []) {
-                $this->assertEmptyStringsFit($table, $columns, $spool->emptyStrings());
-            }
+            $this->assertFitsTable(
+                $table,
+                $columns,
+                $keyed,
+                $keyed ? \count($columns ?? []) : $width,
+                $spool->emptyStrings(),
+            );
 
             return $this->copyFromFile($table, $columns ?? [], $spool);
         } finally {
@@ -262,15 +267,23 @@ final class Connection
     }
 
     /**
-     * Only a STRING column keeps an empty string; liblbug stores NULL in any other type
-     * without an error. The FROM and TO keys of a REL table are exempt: an empty key is found
-     * in a STRING key and fails the copy otherwise.
+     * Checks the batch against the table before COPY, because liblbug does not refuse all that
+     * does not fit: it stores NULL for a column named in another letter case, ignores one
+     * extra empty field, and stores NULL for an empty string outside a STRING column.
      *
-     * @param list<string>|null $columns
+     * The table is read on every call, so a schema change is never missed.
+     *
+     * @param list<string>|null $columns      the column list of the COPY, if it has one
+     * @param int               $width        values in every row
      * @param array<int, int>   $emptyStrings field position => first row with one there
      */
-    private function assertEmptyStringsFit(string $table, ?array $columns, array $emptyStrings): void
-    {
+    private function assertFitsTable(
+        string $table,
+        ?array $columns,
+        bool $keyed,
+        int $width,
+        array $emptyStrings,
+    ): void {
         $result = $this->query(\sprintf("CALL table_info('%s') RETURN *", $table));
         try {
             /** @var list<array{name: string, type: string}> $properties */
@@ -279,56 +292,74 @@ final class Connection
             $result->close();
         }
 
-        // Only the properties of a node table say whether they are the primary key.
+        // Only the properties of a node table say whether they are the primary key. A REL row
+        // starts with the FROM and TO keys, which are not properties.
         $keys = \array_key_exists('primary key', $properties[0] ?? []) ? 0 : 2;
 
+        $types = array_column($properties, 'type', 'name');
+        foreach ($columns ?? [] as $column) {
+            $this->assertColumnOf($table, $column, array_column($properties, 'name'));
+        }
+
         // Without a column list liblbug takes a value for every property but the SERIAL ones.
-        $columns ??= array_column(
-            array_filter($properties, static fn(array $property): bool => $property['type'] !== 'SERIAL'),
-            'name',
-        );
+        $columns ??= array_keys(array_filter($types, static fn(string $type): bool => $type !== 'SERIAL'));
+
+        $expected = $keys + \count($columns);
+        if ($width !== $expected) {
+            throw new InvalidArgumentException(\sprintf(
+                'Row 1 has %d values but table "%s" takes %d here: %s.%s',
+                $width,
+                $table,
+                $expected,
+                implode(', ', [...($keys === 0 ? [] : ['FROM key', 'TO key']), ...$columns]) ?: 'none',
+                $keyed && $keys !== 0 ? ' Keyed rows cannot carry the keys of a REL table: use positional rows.' : '',
+            ));
+        }
 
         foreach ($emptyStrings as $position => $row) {
+            // An empty FROM or TO key is found in a STRING key and fails the copy otherwise.
             if ($position < $keys) {
                 continue;
             }
 
-            $column = $columns[$position - $keys] ?? null;
-            if ($column === null) {
-                // liblbug ignores one extra empty field instead of refusing it.
-                throw new InvalidArgumentException(\sprintf(
-                    'Row %d has more values than table "%s" takes.',
+            $column = $columns[$position - $keys];
+            if ($types[$column] !== 'STRING') {
+                throw new TypeException(\sprintf(
+                    'Row %d, column "%s": cannot copy an empty string into %s, liblbug would store NULL. '
+                    . 'Pass null if that is what you mean, or insert this row with CREATE and parameters.',
                     $row,
-                    $table,
+                    $column,
+                    $types[$column],
                 ));
             }
+        }
+    }
 
-            foreach ($properties as $property) {
-                // An unknown name is left for liblbug to report.
-                if (strcasecmp($property['name'], $column) !== 0) {
-                    continue;
-                }
+    /**
+     * @param list<string> $names the columns of the table
+     */
+    private function assertColumnOf(string $table, string $column, array $names): void
+    {
+        if (\in_array($column, $names, true)) {
+            return;
+        }
 
-                if ($property['type'] !== 'STRING') {
-                    throw new TypeException(\sprintf(
-                        'Row %d, column "%s": cannot copy an empty string into %s, liblbug would store NULL. '
-                        . 'Pass null if that is what you mean, or insert this row with CREATE and parameters.',
-                        $row,
-                        $property['name'],
-                        $property['type'],
-                    ));
-                }
-
-                if ($property['name'] !== $column) {
-                    throw new InvalidArgumentException(\sprintf(
-                        'Row %d: write column "%s" as "%s". In another letter case liblbug stores NULL.',
-                        $row,
-                        $column,
-                        $property['name'],
-                    ));
-                }
+        foreach ($names as $name) {
+            if (strcasecmp($name, $column) === 0) {
+                throw new InvalidArgumentException(\sprintf(
+                    'Write column "%s" as "%s". In another letter case liblbug stores NULL.',
+                    $column,
+                    $name,
+                ));
             }
         }
+
+        throw new InvalidArgumentException(\sprintf(
+            'Table "%s" has no column "%s". Its columns: %s.',
+            $table,
+            $column,
+            implode(', ', $names),
+        ));
     }
 
     /**
@@ -382,27 +413,6 @@ final class Connection
         }
 
         return $names !== 0;
-    }
-
-    /**
-     * A positional row carries one value per listed column, plus the FROM and TO keys in a
-     * REL table. Telling the two kinds of table apart costs a query, so both widths pass here
-     * and liblbug rejects the one that does not fit its table.
-     *
-     * @param list<string> $columns
-     */
-    private function assertWidth(int $width, array $columns): void
-    {
-        $count = \count($columns);
-        if ($width !== $count && $width !== $count + 2) {
-            throw new InvalidArgumentException(\sprintf(
-                'Row 1 has %d values but %d were expected (%s), or %d for a REL table.',
-                $width,
-                $count,
-                implode(', ', $columns),
-                $count + 2,
-            ));
-        }
     }
 
     /**

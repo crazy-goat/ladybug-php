@@ -28,7 +28,7 @@ final class CsvSpoolTest extends TestCase
     /** @return iterable<string, array{list<mixed>, string}> */
     public static function rows(): iterable
     {
-        yield 'null is an empty field' => [[null], "\n"];
+        yield 'null is an empty field' => [[null, null], ",\n"];
         yield 'booleans are words' => [[true, false], "true,false\n"];
         yield 'integers' => [[0, -42, PHP_INT_MAX], '0,-42,' . PHP_INT_MAX . "\n"];
         yield 'text is always quoted' => [['Ada'], "\"Ada\"\n"];
@@ -67,6 +67,14 @@ final class CsvSpoolTest extends TestCase
             file_get_contents($spool->path),
         );
         self::assertSame([1 => 2, 0 => 3, 2 => 3], $spool->emptyStrings());
+    }
+
+    public function testARowThatWouldBeAnEmptyLineIsRefused(): void
+    {
+        $this->expectException(TypeException::class);
+        $this->expectExceptionMessage('Row 1');
+
+        $this->write([null]);
     }
 
     public function testAStringWithANulByteIsRefused(): void

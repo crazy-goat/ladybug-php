@@ -629,7 +629,7 @@ ZEND_FUNCTION(ladybug_database_open)
     system_config = lbug_default_system_config();
 
     if (config != NULL) {
-        /* NOLINTNEXTLINE(clang-analyzer-security.ArrayBound): zend_string val[1] is the struct hack. */
+        /* NOLINTNEXTLINE(clang-analyzer-security.ArrayBound): PHP macro steps over Bucket[], in bounds. */
         ZEND_HASH_FOREACH_STR_KEY_VAL(config, key, value) {
             if (key == NULL) {
                 continue;
@@ -911,7 +911,7 @@ ZEND_FUNCTION(ladybug_execute)
     if (parameters != NULL) {
         bool bind_failed = false;
 
-        /* NOLINTNEXTLINE(clang-analyzer-security.ArrayBound): zend_string val[1] is the struct hack. */
+        /* NOLINTNEXTLINE(clang-analyzer-security.ArrayBound): PHP macro steps over Bucket[], in bounds. */
         ZEND_HASH_FOREACH_KEY_VAL(parameters, index, key, value) {
             /* $0 and $1 are valid Cypher names, and PHP turns the key '1' into the integer 1,
              * so an integer key is bound as its decimal name. */

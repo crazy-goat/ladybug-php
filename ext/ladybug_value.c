@@ -742,7 +742,7 @@ static zval *ladybug_path_field(HashTable *fields, const char *name)
     zend_string *key;
     zval *entry;
 
-    /* NOLINTNEXTLINE(clang-analyzer-security.ArrayBound): zend_string val[1] is the struct hack. */
+    /* NOLINTNEXTLINE(clang-analyzer-security.ArrayBound): PHP macro steps over Bucket[], in bounds. */
     ZEND_HASH_FOREACH_STR_KEY_VAL(fields, key, entry) {
         if (key != NULL &&
             zend_binary_strcasecmp(ZSTR_VAL(key), ZSTR_LEN(key), name, strlen(name)) == 0) {

@@ -237,6 +237,91 @@ final class BulkCopyTest extends IntegrationTestCase
         );
     }
 
+    /**
+     * Text the CSV reader could mistake for something else: whitespace it might trim, a
+     * character it might take for the delimiter or the quote, a value that looks like NULL,
+     * a list or a quoted field, or a first line that looks like a header.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function awkwardTexts(): iterable
+    {
+        $texts = [
+            'space' => ' ', 'two spaces' => '  ', 'tab' => "\t", 'form feed' => "\f", 'vertical tab' => "\v",
+            'carriage return' => "\r", 'line feed' => "\n", 'CRLF' => "\r\n", 'mixed whitespace' => " \t ",
+            'no-break space' => "\u{a0}", 'ideographic space' => "\u{3000}",
+            'leading space' => ' a', 'trailing space' => 'a ', 'leading tab' => "\ta", 'trailing tab' => "a\t",
+            'leading form feed' => "\fa", 'trailing form feed' => "a\f",
+            'leading vertical tab' => "\va", 'trailing vertical tab' => "a\v",
+            'leading CR' => "\ra", 'trailing CR' => "a\r", 'leading LF' => "\na", 'trailing LF' => "a\n",
+            'inner tab' => "a\tb", 'pipe' => 'a|b', 'semicolon' => 'a;b', 'comma' => 'a,b',
+            'list' => '[1,2]', 'struct' => '{a: 1}', 'open bracket' => '[',
+            'double quoted' => '"a"', 'padded quoted' => ' "a" ', 'single quoted' => "'a'",
+            'two double quotes' => '""', 'two single quotes' => "''", 'one quote' => '"',
+            'backslash quote' => 'a\\"b', 'backslash' => '\\', 'NULL word' => 'NULL', '\\N' => '\\N',
+            'byte order mark' => "\u{feff}", 'column name' => 's', 'hash' => '#a',
+        ];
+
+        foreach ($texts as $name => $text) {
+            yield $name => [$text];
+        }
+    }
+
+    #[DataProvider('awkwardTexts')]
+    public function testTextReadsBackUnchanged(string $text): void
+    {
+        // Both column positions, and both entry points: the reader treated a first and a last
+        // field differently, and could drop a whole row without an error.
+        $this->connection->run('CREATE NODE TABLE Text(id INT64, s STRING, PRIMARY KEY(id))');
+
+        self::assertSame(1, $this->connection->copyInto('Text', [['id' => 1, 's' => $text]]));
+        self::assertSame(1, $this->connection->copyInto('Text', [['s' => $this->stringableReturning($text), 'id' => 2]]));
+
+        self::assertSame(
+            [$text, $text],
+            $this->connection->query('MATCH (t:Text) RETURN t.s ORDER BY t.id')->fetchColumn('t.s'),
+        );
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function textsWithANulByte(): iterable
+    {
+        yield 'alone' => ["\0"];
+        yield 'start' => ["\0ab"];
+        yield 'middle' => ["a\0b"];
+        yield 'end' => ["ab\0"];
+    }
+
+    #[DataProvider('textsWithANulByte')]
+    public function testTextWithANulByteIsRefused(string $text): void
+    {
+        // liblbug cuts such a value at the NUL or fails on the file, quoted or not.
+        $this->connection->run('CREATE NODE TABLE Text(id INT64, s STRING, PRIMARY KEY(id))');
+
+        foreach ([$text, $this->stringableReturning($text)] as $value) {
+            try {
+                $this->connection->copyInto('Text', [[1, $value]]);
+                self::fail('Expected a TypeException.');
+            } catch (TypeException $e) {
+                self::assertStringContainsString('NUL byte', $e->getMessage());
+            }
+        }
+
+        self::assertSame(0, $this->connection->query('MATCH (t:Text) RETURN count(*)')->fetchOne());
+    }
+
+    public function testNumbersAndListsGivenAsTextStillLoadTypedColumns(): void
+    {
+        $this->connection->run('CREATE NODE TABLE Typed(id INT64, l INT64[], d DATE, PRIMARY KEY(id))');
+
+        $this->connection->copyInto('Typed', [['1', '[1,2]', '2020-01-02']]);
+
+        $row = $this->connection->query('MATCH (t:Typed) RETURN t.id, t.l, t.d')->fetchAll()[0];
+        self::assertSame(1, $row['t.id']);
+        self::assertSame([1, 2], $row['t.l']);
+        self::assertSame('2020-01-02', $row['t.d']?->format('Y-m-d'));
+    }
+
     public function testAnUnsupportedValueIsRejectedBeforeTheDatabaseSeesIt(): void
     {
         $this->createPeople();

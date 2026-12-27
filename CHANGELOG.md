@@ -30,6 +30,9 @@ Supports liblbug 0.24.x. liblbug 0.19.x is refused.
   - `CASE NULL WHEN NULL` does not match.
   - `COPY FROM` reads a quoted `""` as an empty string, not `NULL`. `copyInto()` still refuses
     an empty string.
+- The FFI connector reads `DATE` values and timestamps without a fraction of a second faster, and
+  allocates fewer temporary objects for `DATE` and `TIMESTAMP*` values. The returned values do not
+  change. (#39)
 
 ### Fixed
 
@@ -37,6 +40,21 @@ Supports liblbug 0.24.x. liblbug 0.19.x is refused.
   the 0.24.0 extensions. (#157)
 - The release check of the static build runs `LOAD` again, and each result that it cannot
   verify creates a CI warning. (#157)
+- `Connection::copyInto()` no longer changes or drops string values without an error. A tab-only
+  string, a byte order mark or two single quotes could be stored as something else, and a `|`, `;`
+  or tab could be taken for the delimiter, which split the value or lost the row. Text is now
+  always quoted in the copy file, and `COPY FROM` gets a fixed CSV dialect instead of guessing
+  one. A string with a NUL byte cannot be carried and now raises a `TypeException`. The same
+  applies to `Stringable` values. (#152)
+- A `Config::$libraryPath` or `LADYBUG_LIBRARY` that does not exist is now an error on the FFI
+  connector, instead of silently loading another liblbug. `FfiConnector::isAvailable()` and
+  `ConnectorFactory::diagnostics()` no longer report FFI as ready when no liblbug file is
+  found and the loader cannot open the bare library name. (#26)
+- A negative value for `Connection::setMaxThreads()` or `setQueryTimeout()` now raises a
+  `ConnectorException` on both connectors. The FFI connector passed it to liblbug as a huge
+  unsigned number and accepted it. A negative `bufferPoolSize`, `maxThreads`, `maxDbSize` or
+  `checkpointThreshold` in `Config` now raises an `InvalidArgumentException`; both connectors
+  wrapped it the same way. (#25)
 - The FFI connector no longer needs `ext-bcmath` to read `INT128`. Without it, every negative
   value (even `-1`) and every value of 2^64 or more threw `TypeException`, while the extension
   returned the number. Both connectors now return the same numeric string with no bcmath, and

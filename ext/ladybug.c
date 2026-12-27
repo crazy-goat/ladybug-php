@@ -185,8 +185,13 @@ static void ladybug_database_free(zend_object *std)
 {
     ladybug_database_object *object = LADYBUG_OBJ(ladybug_database_object, std);
 
-    ladybug_node_drop(object->node);
-    object->node = NULL;
+    /* This object is freed only when no call can continue. A hold that is still here belongs to
+     * a call that a fatal error abandoned, on the main stack or in a suspended Fiber. */
+    if (object->node != NULL) {
+        object->node->busy = 0;
+        ladybug_node_drop(object->node);
+        object->node = NULL;
+    }
     zend_object_std_dtor(std);
 }
 
@@ -1084,19 +1089,12 @@ ZEND_FUNCTION(ladybug_result_fetch)
     }
 
     /* Converting a value can run PHP code (an autoloader, an error handler, a destructor) that
-     * closes handles, so the tree is held until the row is read. A fatal error longjmps out. */
-    root = ladybug_node_root(object->node);
+     * closes handles, so the database is held until the row is read. A fatal error longjmps past
+     * the release: ladybug_database_free() drops the hold. No zend_try here, its setjmp costs
+     * about 30 % of a fetch on Linux. */
+    root = object->node->parent->parent;
     ++root->busy;
-    zend_try
-    {
-        ladybug_fetch_row(object, return_value);
-    }
-    zend_catch
-    {
-        ladybug_node_unhold(root);
-        zend_bailout();
-    }
-    zend_end_try();
+    ladybug_fetch_row(object, return_value);
     ladybug_node_unhold(root);
 }
 

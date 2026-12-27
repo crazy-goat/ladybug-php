@@ -13,6 +13,11 @@ $result = ladybug_query($conn, 'MATCH (t:T) RETURN t');
 register_shutdown_function(function () use ($db, $conn, $result): void {
     ladybug_result_close($result);
     ladybug_database_close($db);
+    try {
+        ladybug_query($conn, 'RETURN 1');
+    } catch (Ladybug\Ext\Exception $e) {
+        echo $e->getMessage(), "\n";
+    }
     echo "closed\n";
 });
 spl_autoload_register(function (): void {
@@ -24,4 +29,5 @@ ladybug_result_fetch($result);
 ?>
 --EXPECTF--
 Fatal error: Cannot redeclare %s
+This connection handle is unusable: the database it belongs to was closed.
 closed

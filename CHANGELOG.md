@@ -20,9 +20,16 @@ requirement the package refuses to run without — see
   a part of the work stayed in the database. Inside `transaction()`, `query()` and `run()` now
   also throw the error of a later statement of a `;` chain. A manual `BEGIN TRANSACTION` is not
   covered. (#224)
+- **Breaking:** on Linux and other systems except macOS, `--enable-ladybug-static` now stops
+  `./configure` with an error when the linker refuses `ext/ladybug.map`. Before, it built an
+  extension that re-exported the C++ runtime and could crash PHP. (#74)
 
 ### Fixed
 
+- `count()` on a result throws `QueryException` when the row count does not fit in a PHP `int`.
+  It no longer reports such a result as empty. (#81)
+- `fetchColumn()` and `fetchAllKeyedBy()` accept the `#2`, `#3` names that `fetchRow()` gives to
+  duplicate columns. The "No column named" error lists these names. (#220)
 - `tools/fetch-liblbug.sh` accepts `--static` in any position, so `--static` alone no longer
   downloads version "--static". It prints its usage for any other argument. When `lib/` holds
   another version, or does not record its version, the script removes the old `lbug.h*` and

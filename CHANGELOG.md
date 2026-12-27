@@ -11,6 +11,12 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Fixed
+
+- The FFI connector no longer leaks native memory when a result or a prepared statement is
+  closed after its connection or database: it now frees the liblbug object, as the extension
+  does. (#27)
+
 ## [0.6.0] - 2026-12-27
 
 Supports liblbug 0.19.x. Fixes from the full code review after 0.5.0: handles, parameters and

@@ -8,6 +8,7 @@ use Ladybug\Bulk\CsvSpool;
 use Ladybug\Connector\Connector;
 use Ladybug\Connector\Handle;
 use Ladybug\Exception\ConnectionException;
+use Ladybug\Exception\ConnectorException;
 use Ladybug\Exception\InvalidArgumentException;
 use Ladybug\Exception\TypeException;
 
@@ -190,7 +191,8 @@ final class Connection
      * @throws InvalidArgumentException on an unusable table or column name, or a row whose
      *                                  shape does not match the columns
      * @throws TypeException            on a value CSV cannot carry — a list, a map, NAN, or an
-     *                                  empty string, which liblbug would read back as NULL
+     *                                  empty string, which liblbug would read back as NULL, or a
+     *                                  string with a NUL byte
      */
     public function copyInto(string $table, iterable $rows, ?array $columns = null): int
     {
@@ -232,7 +234,7 @@ final class Connection
         // file_format is explicit because liblbug otherwise infers it from the extension, and
         // a temporary file has none. Serial reads only when a value carried a newline: the
         // parallel CSV reader rejects those, and disabling it always would cost throughput.
-        $options = ["file_format='csv'"];
+        $options = ["file_format='csv'", CsvSpool::DIALECT];
         if ($spool->needsSerialRead()) {
             $options[] = 'parallel=false';
         }
@@ -334,17 +336,27 @@ final class Connection
         }
     }
 
+    /**
+     * @param int $threads 0 lets liblbug decide
+     *
+     * @throws ConnectorException if the count is negative or liblbug refuses it
+     */
     public function setMaxThreads(int $threads): self
     {
         $this->assertOpen();
+        self::assertNotNegative('thread count', $threads);
         $this->connector->setMaxThreads($this->handle, $threads);
 
         return $this;
     }
 
+    /**
+     * @throws ConnectorException if the timeout is negative or liblbug refuses it
+     */
     public function setQueryTimeout(int $timeoutMs): self
     {
         $this->assertOpen();
+        self::assertNotNegative('query timeout', $timeoutMs);
         $this->connector->setQueryTimeout($this->handle, $timeoutMs);
 
         return $this;
@@ -387,6 +399,14 @@ final class Connection
     public function __destruct()
     {
         $this->close();
+    }
+
+    /** liblbug takes these as uint64_t, so a negative int would wrap to a huge value. */
+    private static function assertNotNegative(string $setting, int $value): void
+    {
+        if ($value < 0) {
+            throw new ConnectorException("The {$setting} cannot be negative, got {$value}.");
+        }
     }
 
     private function assertOpen(): void

@@ -14,7 +14,7 @@ use Ladybug\Type\DataType;
  * layers work against any implementation of Connector — and to let the factory rules be
  * tested without a database.
  */
-final class FakeConnector implements Connector
+class FakeConnector implements Connector
 {
     public static bool $available = true;
 

@@ -30,7 +30,16 @@ final class ValueReader
     /** @var array<string, CData> one reusable out parameter per C type, see out() */
     private array $outs = [];
 
-    public function __construct(private readonly \FFI $ffi) {}
+    private readonly \DateTimeZone $utc;
+
+    /** Base of every DATE and whole-second timestamp. Never handed out: setTimestamp() returns a new instance. */
+    private readonly \DateTimeImmutable $epoch;
+
+    public function __construct(private readonly \FFI $ffi)
+    {
+        $this->utc = new \DateTimeZone('UTC');
+        $this->epoch = new \DateTimeImmutable('1970-01-01 00:00:00', $this->utc);
+    }
 
     /**
      * Every liblbug getter reports success through lbug_state, and on failure it leaves the
@@ -128,8 +137,8 @@ final class ValueReader
             DataType::RecursiveRel => $this->path($value),
             DataType::Node => $this->node($value),
             DataType::Rel => $this->rel($value),
-            // RECURSIVE_REL and anything the header gains later: keep the data reachable
-            // as a string rather than silently dropping the column.
+            // Anything the header gains later: keep the data reachable as a string rather
+            // than silently dropping the column.
             default => $this->toString($value),
         };
     }
@@ -176,7 +185,11 @@ final class ValueReader
         return $raw < 0 ? \sprintf('%u', $raw) : $raw;
     }
 
-    /** INT128 always comes back as a numeric string; bcmath does the assembly when present. */
+    /**
+     * INT128 always comes back as a numeric string. Like the extension, it is assembled by long
+     * division, so ext-bcmath is not needed. PHP has no 128-bit integer: the magnitude is split
+     * into four 32-bit limbs and divided by 10^9, which keeps every step inside a PHP int.
+     */
     private function int128(CData $value): string
     {
         $out = $this->out('lbug_int128_t');
@@ -184,21 +197,35 @@ final class ValueReader
             $this->ffi->lbug_value_get_int128(\FFI::addr($value), \FFI::addr($out)),
             'Could not read an INT128 value from the result.',
         );
-        /** @var numeric-string $low */
-        $low = $out->low < 0 ? \sprintf('%u', $out->low) : (string) $out->low;
-        /** @var numeric-string $high */
-        $high = (string) $out->high;
+        // FFI hands the unsigned low half over as a signed int; the masks below only see bits.
+        $high = $out->high;
+        $low = $out->low;
+        $negative = $high < 0;
+        $limbs = [($high >> 32) & 0xFFFFFFFF, $high & 0xFFFFFFFF, ($low >> 32) & 0xFFFFFFFF, $low & 0xFFFFFFFF];
 
-        if ($high === '0') {
-            return $low;
-        }
-        if (!\function_exists('bcadd')) {
-            throw new TypeException(
-                'Reading INT128 values outside the 64-bit range requires ext-bcmath. Cast the column to STRING in Cypher instead.',
-            );
+        if ($negative) {   // two's complement: invert every bit and add one
+            $carry = 1;
+            for ($i = 3; $i >= 0; --$i) {
+                $sum = ($limbs[$i] ^ 0xFFFFFFFF) + $carry;
+                $limbs[$i] = $sum & 0xFFFFFFFF;
+                $carry = $sum >> 32;
+            }
         }
 
-        return bcadd(bcmul($high, '18446744073709551616'), $low);
+        $digits = '';
+        do {
+            $remainder = 0;
+            foreach ($limbs as $i => $limb) {
+                $current = ($remainder << 32) | $limb;
+                $limbs[$i] = intdiv($current, 1_000_000_000);
+                $remainder = $current % 1_000_000_000;
+            }
+            $digits = \sprintf('%09d', $remainder) . $digits;
+        } while (array_filter($limbs) !== []);
+
+        $digits = ltrim($digits, '0');
+
+        return $digits === '' ? '0' : ($negative ? '-' : '') . $digits;
     }
 
     private function string(CData $value, string $getter): string
@@ -250,8 +277,8 @@ final class ValueReader
             'Could not read a DATE value from the result.',
         );
 
-        return (new \DateTimeImmutable('1970-01-01 00:00:00', new \DateTimeZone('UTC')))
-            ->modify(\sprintf('%+d days', $out->days));
+        // days is an int32, so the product fits a PHP int; a UTC day is always 86400 seconds.
+        return $this->epoch->setTimestamp($out->days * 86_400);
     }
 
     /**
@@ -278,15 +305,20 @@ final class ValueReader
             ? intdiv($fraction, intdiv($perSecond, 1_000_000))
             : $fraction * intdiv(1_000_000, $perSecond);
 
-        $utc = new \DateTimeZone('UTC');
-        $timestamp = \DateTimeImmutable::createFromFormat('U.u', \sprintf('%d.%06d', $seconds, $micros), $utc);
+        // A whole second needs one object and no parsing. Fractions keep createFromFormat():
+        // modify() would build one object too, but it was not faster.
+        if ($micros === 0) {
+            return $this->epoch->setTimestamp($seconds);
+        }
+
+        $timestamp = \DateTimeImmutable::createFromFormat('U.u', \sprintf('%d.%06d', $seconds, $micros), $this->utc);
         if ($timestamp === false) {
             throw new TypeException(\sprintf('Could not convert the timestamp value %d to a DateTimeImmutable.', $raw));
         }
 
         // createFromFormat('U.u') yields a +00:00 offset zone; name it UTC instead so
         // callers see a stable getTimezone()->getName().
-        return $timestamp->setTimezone($utc);
+        return $timestamp->setTimezone($this->utc);
     }
 
     private function interval(CData $value): \DateInterval

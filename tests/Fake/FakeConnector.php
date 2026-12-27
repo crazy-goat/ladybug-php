@@ -132,7 +132,7 @@ final class FakeConnector implements Connector
         return new FakeHandle('statement');
     }
 
-    /** @param array<string, mixed> $parameters */
+    /** @param array<array-key, mixed> $parameters */
     public function execute(Handle $connection, Handle $statement, array $parameters = []): Handle
     {
         $this->calls[] = 'execute(' . json_encode($parameters, JSON_THROW_ON_ERROR) . ')';

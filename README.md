@@ -406,6 +406,9 @@ Two things worth knowing about parameters: bound values are never parsed as Cyph
 is the point), and a parameter cannot be named after a Cypher keyword — `$when` fails in
 the parser before binding happens.
 
+Numeric names work too: a list such as `[5, 7]` binds `$0` and `$1`. A name that the query
+does not declare is ignored.
+
 ## Development
 
 ```bash

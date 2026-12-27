@@ -39,6 +39,8 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- The extension accepts integer parameter keys like the FFI connector, so `$0` and `$1` can be
+  bound. It used to throw a `QueryException`. (#4)
 - `make mirror-ext PUSH=vX.Y.Z` refuses to publish when the working tree has untracked files,
   not only modified or staged ones, and lists what is in the way. Only the `.phpt` files of
   `ext/tests/` go into the mirror, so ignored test output is no longer published. (#6)

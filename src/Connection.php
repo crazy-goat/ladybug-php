@@ -49,7 +49,7 @@ final class Connection
      * Runs a query and returns its result. With parameters it prepares (and caches) the
      * statement; without them it goes straight to liblbug's direct query path.
      *
-     * @param array<string, mixed> $parameters keyed without the leading '$'
+     * @param array<array-key, mixed> $parameters keyed without the leading '$'
      */
     public function query(string $cypher, array $parameters = []): QueryResult
     {
@@ -66,7 +66,7 @@ final class Connection
      * Runs a query whose rows you do not care about (DDL, writes) and returns the number
      * of rows the statement reported. Frees the result immediately.
      */
-    /** @param array<string, mixed> $parameters */
+    /** @param array<array-key, mixed> $parameters */
     public function run(string $cypher, array $parameters = []): int
     {
         $result = $this->query($cypher, $parameters);

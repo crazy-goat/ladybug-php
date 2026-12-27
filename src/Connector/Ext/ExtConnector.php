@@ -225,7 +225,7 @@ final class ExtConnector implements Connector
         ), $handle);
     }
 
-    /** @param array<string, mixed> $parameters */
+    /** @param array<array-key, mixed> $parameters */
     public function execute(Handle $connection, Handle $statement, array $parameters = []): Handle
     {
         $connectionHandle = $this->handle($connection, 'connection');
@@ -347,7 +347,7 @@ final class ExtConnector implements Connector
      *
      * @template T
      * @param \Closure(): T $operation
-     * @param array<string, mixed> $parameters
+     * @param array<array-key, mixed> $parameters
      * @return T
      */
     private function guard(

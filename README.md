@@ -305,6 +305,7 @@ get a `#2`, `#3` suffix. Use `fetchNumeric()` when positions matter.
 | `RECURSIVE_REL` | `Ladybug\Type\Path` |
 | `JSON` (json extension) | `string` — the JSON text |
 | `NULL` | `null` |
+| `ANY`, `POINTER` and a type that this client does not know | `string`: the text that liblbug makes |
 
 `TIMESTAMP_NS` is truncated to microseconds, PHP's finest resolution — read it as
 `CAST(col AS STRING)` when the extra digits matter.

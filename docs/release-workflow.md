@@ -151,6 +151,19 @@ Do these steps after the GitHub Release exists:
 The script stops if `HEAD` is not the commit of the tag. It also stops if the tag does not agree
 with `PHP_LADYBUG_VERSION` in `ext/php_ladybug.h`.
 
+Step 2 runs the script of the tag. Thus, these rules apply only to releases tagged after v0.7.0.
+An older script does not have these checks.
+
+The script pushes `main` and the tag atomically. You can run it again after a failure:
+
+- **The mirror does not have the tag**: the script publishes it.
+- **The mirror has the tag with the same content**: the script reports that there is nothing to do.
+- **The mirror has the tag with different content**: the script stops. A published tag never moves.
+  Make a new patch release.
+
+If the mirror has a tag with a higher version, the script pushes only the new tag. `main` stays on
+the content of the newer release.
+
 ## 7. Close the milestone
 
 ```bash

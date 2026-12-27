@@ -26,6 +26,8 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- Publishing the `ladybug-ext` mirror now pushes `main` and the tag atomically, can be run again,
+  never moves a published tag, and leaves `main` alone for a release older than the newest. (#55)
 - Both connectors no longer lose one microsecond on some `INTERVAL` fractions. Before, for example,
   249 microseconds gave a `DateInterval` with 248. (#188)
 - Keyed rows keep all values when the `#N` suffix of a duplicate column name is also a real

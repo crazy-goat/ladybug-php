@@ -15,6 +15,12 @@ requirement the package refuses to run without — see
 
 - On macOS, the FFI connector also skips the bare library name when PHP cannot look into the
   current directory, for example because `open_basedir` does not include it. (#189)
+- Both connectors refuse a NUL byte that liblbug would have cut off without an error. A bound
+  string or `Stringable` value throws `TypeException`; query text, a parameter name and a database
+  path throw `InvalidArgumentException`. Strings that are read back are still cut at the first NUL;
+  the README says so. (#62)
+- The README says that a database file is trusted input. Do not open a file from an untrusted
+  source. (#63)
 
 ### Added
 
@@ -40,6 +46,10 @@ requirement the package refuses to run without — see
   `Stringable`. (#50)
 - The README, the `./configure --help` text and the `ladybug-ext` package description now give
   all default liblbug search directories. (#47)
+- The FFI connector builds the error message of a failed value getter only when the getter fails.
+  Reading rows is faster, most for lists and other composite values. (#59)
+- The extension connector does not validate the result handle again for each row. Reading integer
+  rows one at a time with `fetchRow()` took about 40 to 47 % less time in our measurement. (#60)
 - `copyInto()` with `columns: []` now means the same as no `columns:`, so keyed rows are stored
   by name. Before, they were stored by position, whatever the keys said. (#54)
 
@@ -68,6 +78,10 @@ requirement the package refuses to run without — see
 - `FfiConnector::ffiIsUsable()` and `isAvailable()` now return false in a web SAPI where
   `ffi.enable=preload` forbids FFI because `opcache.preload` does not contain this library. Before,
   any non-empty `opcache.preload` made them return true, and opening the database then failed. (#154)
+- The native extension now throws `ConnectorException` when liblbug cannot read the label of a node
+  or a relationship, as the FFI connector does. Before, it returned an empty label. (#52)
+- The message of a failed database open now ends with ` Reason: ` and the error from liblbug, on
+  both connectors. (#53)
 
 ## [0.7.0] - 2026-12-27
 

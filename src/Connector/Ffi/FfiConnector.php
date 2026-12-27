@@ -11,6 +11,7 @@ use Ladybug\Config;
 use Ladybug\Connector\Connector;
 use Ladybug\Connector\Handle;
 use Ladybug\Connector\LibraryVersion;
+use Ladybug\Connector\OpenFailure;
 use Ladybug\Exception\ConnectorException;
 use Ladybug\Exception\DatabaseException;
 use Ladybug\Exception\QueryException;
@@ -95,9 +96,9 @@ final readonly class FfiConnector implements Connector
         $database = $this->alloc('lbug_database');
         $state = $this->ffi->lbug_database_init($path, $systemConfig, \FFI::addr($database));
         if ($state !== self::OK) {
-            throw new DatabaseException(
-                \sprintf('Could not open the database at "%s". Check the path is writable and not held by another process in read-write mode.', $path),
-            );
+            $reason = $this->takeString($this->ffi->lbug_get_last_error()) ?? 'unknown';
+
+            throw new DatabaseException(OpenFailure::message($path, $reason));
         }
 
         return new FfiHandle('database', $database);

@@ -11,20 +11,48 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Security
+
+- On macOS, the FFI connector no longer loads liblbug by its bare name when the current
+  directory has a file of that name. Before, if no liblbug was in `lib/` or a system directory, a
+  `liblbug.dylib` in the current directory was loaded. An explicit `Config::$libraryPath` or
+  `LADYBUG_LIBRARY` works as before; the README now describes what you must trust. (#43)
+
 ### Changed
 
+- The extension no longer formats and parses a date string for each `DATE` and `TIMESTAMP*`
+  value. Reading such values is about four times faster. (#38)
 - The FFI connector reads `DATE` values and timestamps without a fraction of a second faster, and
   allocates fewer temporary objects for `DATE` and `TIMESTAMP*` values. The returned values do not
   change. (#39)
 
 ### Fixed
 
+- With `session.auto_start=1`, reading a `NODE`, `REL` or path value while the session was
+  unserialized could use a class of the previous request, and fail. The extension now forgets
+  what it cached at the very end of each request. (#38)
+- The extension now returns the same `DateTimeImmutable` as the FFI connector for dates after
+  the year 9999. It threw from the year 10000, and it silently returned a date in the year 2000
+  for years such as 290000 or 294000. Closes #105.
+- The FFI connector no longer leaks native memory when a result or a prepared statement is
+  closed after its connection or database: it now frees the liblbug object, as the extension
+  does. (#27)
+- The results of a `queryMultiple()` or `nextResultSet()` chain are now all released, in any
+  close order and also when they are only dropped. Before, the FFI connector leaked the whole
+  chain unless it was closed from the last result to the first. (#27)
 - `Connection::copyInto()` no longer changes or drops string values without an error. A tab-only
   string, a byte order mark or two single quotes could be stored as something else, and a `|`, `;`
   or tab could be taken for the delimiter, which split the value or lost the row. Text is now
   always quoted in the copy file, and `COPY FROM` gets a fixed CSV dialect instead of guessing
   one. A string with a NUL byte cannot be carried and now raises a `TypeException`. The same
   applies to `Stringable` values. (#152)
+- A release with a failed or cancelled build now has a failed publish job instead of a skipped
+  one. Nothing is published until all twelve prebuilt binaries exist. (#30)
+- The release fails when the tag is not the `PHP_LADYBUG_VERSION` of the extension. (#31)
+- Release binaries are published only after a successful CI run on `main` for the tagged
+  commit. (#32)
+- A re-run of the release never replaces a file of a published release, and `SHA256SUMS` always
+  describes the attached binaries. (#33)
 - A `Config::$libraryPath` or `LADYBUG_LIBRARY` that does not exist is now an error on the FFI
   connector, instead of silently loading another liblbug. `FfiConnector::isAvailable()` and
   `ConnectorFactory::diagnostics()` no longer report FFI as ready when no liblbug file is
@@ -46,6 +74,9 @@ requirement the package refuses to run without — see
   landed with `NULL` on both connectors. Text now reaches the copy file through a single encoder,
   whatever the caller passed, so the guard has no way around it. Non-empty `Stringable`s are
   written exactly as before. Closes #28.
+- The README and CONTRIBUTING now agree that `AsyncConnection`, user-defined functions and
+  Windows are out of scope, and CONTRIBUTING no longer says that liblbug exposes the first two.
+  (#36)
 
 ## [0.6.0] - 2026-12-27
 

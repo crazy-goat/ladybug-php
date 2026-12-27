@@ -134,6 +134,9 @@ final readonly class FfiConnector implements Connector
     public function closeConnection(Handle $connection): void
     {
         $handle = $this->handle($connection, 'connection');
+        // A deliberate leak: unlike results and statements, liblbug's connection destructor
+        // uses the database (it rolls back an open transaction), so after closeDatabase()
+        // destroying it can be a use-after-free. Database::close() closes connections first.
         if (!$handle->isOpen()) {
             $handle->markClosed();
 
@@ -221,15 +224,9 @@ final readonly class FfiConnector implements Connector
 
     public function closeStatement(Handle $statement): void
     {
-        $handle = $this->handle($statement, 'statement');
-        if (!$handle->isOpen()) {
-            $handle->markClosed();
-
-            return;
-        }
-
-        $data = $handle->data();
-        if ($handle->markClosed()) {
+        // Safe after the connection and the database: a statement owns all of its memory.
+        $data = $this->handle($statement, 'statement')->release();
+        if ($data instanceof CData) {
             $this->ffi->lbug_prepared_statement_destroy(\FFI::addr($data));
         }
     }
@@ -406,15 +403,10 @@ final readonly class FfiConnector implements Connector
 
     public function closeResult(Handle $result): void
     {
-        $handle = $this->handle($result, 'result');
-        if (!$handle->isOpen()) {
-            $handle->markClosed();
-
-            return;
-        }
-
-        $data = $handle->data();
-        if ($handle->markClosed()) {
+        // Safe after the connection and the database: liblbug's result destructor checks
+        // whether the database is gone and then leaves its buffers alone.
+        $data = $this->handle($result, 'result')->release();
+        if ($data instanceof CData) {
             $this->ffi->lbug_query_result_destroy(\FFI::addr($data));
         }
     }

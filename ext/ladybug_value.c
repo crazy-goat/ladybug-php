@@ -12,6 +12,7 @@
 #include "php_ladybug.h"
 #include "zend_exceptions.h"
 #include "zend_interfaces.h"
+#include "ext/date/php_date.h"
 #include "ext/standard/php_string.h"
 
 #include <time.h>
@@ -190,21 +191,34 @@ static int ladybug_to_string_zval(lbug_value *value, zval *out)
 /* -- temporal ------------------------------------------------------------------------ */
 
 /*
- * All temporal values land on DateTimeImmutable in UTC. The instance is built from a
- * formatted string with an explicit "UTC" suffix rather than from a Unix timestamp,
- * because "@0"-style construction yields a +00:00 offset zone whose getName() is "+00:00"
- * — and the FFI connector (which calls setTimezone) reports "UTC".
+ * All temporal values land on DateTimeImmutable in UTC. One epoch object per request is built
+ * through the constructor, which gives it the named "UTC" zone the FFI connector reports
+ * ("@0" would give "+00:00"). Each value is a clone of it with the clock fields set directly:
+ * no date string is formatted or parsed, so years beyond 9999 work too.
  */
 static int ladybug_datetime_to_zval(int64_t seconds, int32_t micros, zval *out)
 {
-    zend_class_entry *ce = ladybug_lookup_class(&LADYBUG_G(datetime_ce), "DateTimeImmutable");
+    zval *epoch = &LADYBUG_G(utc_epoch);
     time_t timestamp = (time_t) seconds;
     struct tm parts;
-    zval argument;
-    int status;
+    timelib_time *time;
+    zend_object *clone;
 
-    if (ce == NULL) {
-        return FAILURE;
+    if (Z_ISUNDEF_P(epoch)) {
+        zend_class_entry *ce = ladybug_lookup_class(&LADYBUG_G(datetime_ce), "DateTimeImmutable");
+        zval argument;
+        int status;
+
+        if (ce == NULL) {
+            return FAILURE;
+        }
+        ZVAL_STRING(&argument, "1970-01-01 00:00:00 UTC");
+        status = ladybug_new_instance(ce, epoch, 1, &argument);
+        zval_ptr_dtor(&argument);
+        if (status != SUCCESS) {
+            ZVAL_UNDEF(epoch);
+            return FAILURE;
+        }
     }
     if (gmtime_r(&timestamp, &parts) == NULL) {
         ladybug_throw(
@@ -215,25 +229,20 @@ static int ladybug_datetime_to_zval(int64_t seconds, int32_t micros, zval *out)
         return FAILURE;
     }
 
-    ZVAL_STR(
-        &argument,
-        strpprintf(
-            0,
-            "%04d-%02d-%02d %02d:%02d:%02d.%06d UTC",
-            parts.tm_year + 1900,
-            parts.tm_mon + 1,
-            parts.tm_mday,
-            parts.tm_hour,
-            parts.tm_min,
-            parts.tm_sec,
-            micros
-        )
-    );
+    clone = Z_OBJ_HT_P(epoch)->clone_obj(Z_OBJ_P(epoch));
+    ZVAL_OBJ(out, clone);
 
-    status = ladybug_new_instance(ce, out, 1, &argument);
-    zval_ptr_dtor(&argument);
+    time = php_date_obj_from_obj(clone)->time;
+    time->y = (timelib_sll) parts.tm_year + 1900;
+    time->m = parts.tm_mon + 1;
+    time->d = parts.tm_mday;
+    time->h = parts.tm_hour;
+    time->i = parts.tm_min;
+    time->s = parts.tm_sec;
+    time->us = micros;
+    time->sse = seconds;
 
-    return status;
+    return SUCCESS;
 }
 
 /* Splits a raw count into whole seconds plus a positive microsecond remainder. */

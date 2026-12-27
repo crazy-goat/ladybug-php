@@ -202,12 +202,18 @@ final class CsvSpool
      */
     private function temporal(\DateTimeInterface $value, bool $isDate): string
     {
-        // For a DATE only a plain copy, so that no format() of a subclass is called either.
-        $value = $isDate ? \DateTimeImmutable::createFromInterface($value) : Utc::of($value);
+        // A plain copy of a subclass, so that none of its methods is called.
+        if ($value::class !== \DateTimeImmutable::class && $value::class !== \DateTime::class) {
+            $value = \DateTimeImmutable::createFromInterface($value);
+        }
 
-        return $value->format('H:i:s.u') === '00:00:00.000000'
-            ? $value->format('Y-m-d')
-            : $value->format('Y-m-d H:i:s.u');
+        // Z is the offset in seconds. One format() tells it and writes the text of a UTC value.
+        [$text, $offset] = explode('|', $value->format('Y-m-d H:i:s.u|Z'));
+        if (!$isDate && $offset !== '0') {
+            $text = Utc::of($value)->format('Y-m-d H:i:s.u');
+        }
+
+        return str_ends_with($text, ' 00:00:00.000000') ? substr($text, 0, -16) : $text;
     }
 
     /**

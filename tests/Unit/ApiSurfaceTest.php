@@ -33,12 +33,12 @@ use Ladybug\Exception\TypeException;
 use Ladybug\PreparedStatement;
 use Ladybug\QueryResult;
 use Ladybug\TransactionState;
-use Ladybug\Utc;
 use Ladybug\Type\DataType;
 use Ladybug\Type\InternalId;
 use Ladybug\Type\Node;
 use Ladybug\Type\Path;
 use Ladybug\Type\Rel;
+use Ladybug\Utc;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\TestCase;
 

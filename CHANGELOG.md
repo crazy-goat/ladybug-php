@@ -11,6 +11,16 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Changed
+
+- A query error inside `transaction()` now fails the whole transaction, also when the callback
+  catches it. Later queries and statement executions on that connection throw a `QueryException`,
+  and `transaction()` rolls back and throws, with the query error as the previous exception.
+  Before, liblbug could already have rolled back, so later writes were committed one by one and
+  a part of the work stayed in the database. Inside `transaction()`, `query()` and `run()` now
+  also throw the error of a later statement of a `;` chain. A manual `BEGIN TRANSACTION` is not
+  covered. (#224)
+
 ### Fixed
 
 - `tools/fetch-liblbug.sh` accepts `--static` in any position, so `--static` alone no longer

@@ -13,6 +13,12 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- `Connection::copyInto()` no longer changes or drops string values without an error. A tab-only
+  string, a byte order mark or two single quotes could be stored as something else, and a `|`, `;`
+  or tab could be taken for the delimiter, which split the value or lost the row. Text is now
+  always quoted in the copy file, and `COPY FROM` gets a fixed CSV dialect instead of guessing
+  one. A string with a NUL byte cannot be carried and now raises a `TypeException`. The same
+  applies to `Stringable` values. (#152)
 - A `Config::$libraryPath` or `LADYBUG_LIBRARY` that does not exist is now an error on the FFI
   connector, instead of silently loading another liblbug. `FfiConnector::isAvailable()` and
   `ConnectorFactory::diagnostics()` no longer report FFI as ready when no liblbug file is

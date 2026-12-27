@@ -15,8 +15,8 @@ requirement the package refuses to run without — see
 
 - A `Config::$libraryPath` or `LADYBUG_LIBRARY` that does not exist is now an error on the FFI
   connector, instead of silently loading another liblbug. `FfiConnector::isAvailable()` and
-  `ConnectorFactory::diagnostics()` no longer report FFI as ready when no liblbug can be
-  loaded. (#26)
+  `ConnectorFactory::diagnostics()` no longer report FFI as ready when no liblbug file is
+  found and the loader cannot open the bare library name. (#26)
 
 ## [0.6.0] - 2026-12-27
 

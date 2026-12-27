@@ -66,8 +66,8 @@ final class ConnectorFactory
             try {
                 return self::instantiate($id, $config);
             } catch (ConnectorException $e) {
-                // isAvailable() said yes but construction failed (e.g. a library that is
-                // present but unloadable). Fall through to the next candidate.
+                // A candidate can still fail to construct (e.g. a library that is present
+                // but unloadable, or a wrong libraryPath). Fall through to the next one.
                 $failures .= "\n{$id}: {$e->getMessage()}";
             }
         }
@@ -89,7 +89,7 @@ final class ConnectorFactory
 
         try {
             $class = self::$registry[$id];
-            if (!$class::isAvailable() && !self::bringsOwnLibrary($id, $config)) {
+            if (!self::bringsOwnLibrary($id, $config) && !$class::isAvailable()) {
                 throw new ConnectorException(self::diagnostics()[$id]['detail']);
             }
 
@@ -127,22 +127,29 @@ final class ConnectorFactory
     /** @return list<string> available backends, best first */
     public static function availableIds(): array
     {
-        return self::candidateIds(null);
+        return iterator_to_array(self::candidateIds(null), false);
     }
 
-    /** @return list<string> */
-    private static function candidateIds(?Config $config): array
+    /**
+     * Lazy, best first: the FFI availability check can load liblbug, which must not happen
+     * in a process where a better backend (with its own copy of liblbug) wins.
+     *
+     * @return \Generator<int, string>
+     */
+    private static function candidateIds(?Config $config): \Generator
     {
-        $available = [];
+        $priorities = [];
         foreach (self::$registry as $id => $class) {
-            if ($class::isAvailable() || self::bringsOwnLibrary($id, $config)) {
-                $available[$id] = $class::priority();
-            }
+            $priorities[$id] = $class::priority();
         }
 
-        arsort($available);
+        arsort($priorities);
 
-        return array_keys($available);
+        foreach (array_keys($priorities) as $id) {
+            if (self::bringsOwnLibrary($id, $config) || self::$registry[$id]::isAvailable()) {
+                yield $id;
+            }
+        }
     }
 
     /**

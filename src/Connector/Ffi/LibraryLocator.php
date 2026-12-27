@@ -69,8 +69,9 @@ final class LibraryLocator
     {
         foreach (self::candidates($explicit) as $path) {
             if (!str_contains($path, '/') && !str_contains($path, '\\')) {
-                // A bare soname cannot be stat'ed, so ask the loader.
-                if (LibraryLoader::canLoad($path)) {
+                // A bare soname cannot be stat'ed, so ask the loader. If FFI itself is
+                // unusable we cannot ask: hand the name on, so that loading it reports why.
+                if (!FfiConnector::ffiIsUsable() || LibraryLoader::canLoad($path)) {
                     return $path;
                 }
 

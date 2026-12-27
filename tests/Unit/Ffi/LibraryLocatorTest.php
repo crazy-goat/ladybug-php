@@ -93,6 +93,21 @@ final class LibraryLocatorTest extends TestCase
         self::assertNull(LibraryLocator::find('liblbug-definitely-not-here.so'));
     }
 
+    public function testDisabledFfiIsNotReportedAsAMissingLibrary(): void
+    {
+        if (!\extension_loaded('FFI')) {
+            self::markTestSkipped('needs ext-ffi');
+        }
+
+        // ffi.enable cannot be changed at runtime, hence the second process.
+        $code = 'require ' . var_export(\dirname(__DIR__, 3) . '/vendor/autoload.php', true) . ';'
+            . 'try { new ' . FfiConnector::class . '("liblbug-definitely-not-here.so"); }'
+            . 'catch (\Throwable $e) { echo $e->getMessage(); }';
+        $output = shell_exec(escapeshellarg(PHP_BINARY) . ' -d ffi.enable=0 -r ' . escapeshellarg($code));
+
+        self::assertStringContainsString('FFI API is restricted', (string) $output);
+    }
+
     public function testFailureListsEveryPathTried(): void
     {
         // The message is the whole value of this failure mode: "not found" without the

@@ -11,6 +11,12 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Fixed
+
+- `FfiConnector::ffiIsUsable()` and `isAvailable()` now return false in a web SAPI where
+  `ffi.enable=preload` forbids FFI because `opcache.preload` does not contain this library. Before,
+  any non-empty `opcache.preload` made them return true, and opening the database then failed. (#154)
+
 ## [0.7.0] - 2026-12-27
 
 Supports liblbug 0.24.x. liblbug 0.19.x is refused.

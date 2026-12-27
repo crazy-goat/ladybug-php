@@ -20,12 +20,20 @@ requirement the package refuses to run without — see
 
 ### Changed
 
+- The extension no longer formats and parses a date string for each `DATE` and `TIMESTAMP*`
+  value. Reading such values is about four times faster. (#38)
 - The FFI connector reads `DATE` values and timestamps without a fraction of a second faster, and
   allocates fewer temporary objects for `DATE` and `TIMESTAMP*` values. The returned values do not
   change. (#39)
 
 ### Fixed
 
+- With `session.auto_start=1`, reading a `NODE`, `REL` or path value while the session was
+  unserialized could use a class of the previous request, and fail. The extension now forgets
+  what it cached at the very end of each request. (#38)
+- The extension now returns the same `DateTimeImmutable` as the FFI connector for dates after
+  the year 9999. It threw from the year 10000, and it silently returned a date in the year 2000
+  for years such as 290000 or 294000. Closes #105.
 - The FFI connector no longer leaks native memory when a result or a prepared statement is
   closed after its connection or database: it now frees the liblbug object, as the extension
   does. (#27)

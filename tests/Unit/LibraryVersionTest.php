@@ -13,12 +13,6 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(LibraryVersion::class)]
 final class LibraryVersionTest extends TestCase
 {
-    protected function setUp(): void
-    {
-        // The override is reported once per process; every test starts unreported.
-        (new \ReflectionProperty(LibraryVersion::class, 'overrideReported'))->setValue(null, false);
-    }
-
     protected function tearDown(): void
     {
         putenv(LibraryVersion::OVERRIDE_ENV);
@@ -117,7 +111,7 @@ final class LibraryVersionTest extends TestCase
         self::assertStringContainsString('0.20.0', $warning);
     }
 
-    public function testTheOverrideWarnsOncePerProcessAndSaysThatItIsInEffect(): void
+    public function testTheOverrideWarnsOnEveryCallAndSaysThatItIsInEffect(): void
     {
         putenv(LibraryVersion::OVERRIDE_ENV . '=1');
 
@@ -135,8 +129,9 @@ final class LibraryVersionTest extends TestCase
             restore_error_handler();
         }
 
-        self::assertCount(1, $warnings);
+        self::assertCount(2, $warnings);
         self::assertStringContainsString(LibraryVersion::OVERRIDE_ENV . ' is in effect', $warnings[0]);
+        self::assertStringNotContainsString(LibraryVersion::OVERRIDE_ENV . '=1', $warnings[0]);
     }
 
     /**

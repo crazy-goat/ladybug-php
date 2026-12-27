@@ -36,8 +36,7 @@ requirement the package refuses to run without — see
 ### Fixed
 
 - When `LADYBUG_ALLOW_ANY_LIBRARY` lets an unsupported liblbug through, the warning on both
-  connectors now says that the override is in effect. The FFI connector raises it once per
-  process instead of on every new connector. (#21)
+  connectors now says that the override is in effect, and no longer tells you to set it. (#21)
 - A `QueryException` from a failed prepared-statement execution (and so from `Connection::query()`
   with parameters) or from a later statement of `queryMultiple()` now carries the Cypher text, on both connectors. It was `null`. (#134)
 - `tools/fetch-liblbug.sh` verifies the archive against a pinned SHA-256 before unpacking it, and

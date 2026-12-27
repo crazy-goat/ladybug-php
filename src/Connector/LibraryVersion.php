@@ -41,8 +41,6 @@ final class LibraryVersion
      */
     public const OVERRIDE_ENV = 'LADYBUG_ALLOW_ANY_LIBRARY';
 
-    private static bool $overrideReported = false;
-
     /**
      * The major.minor part of a version string, ignoring any suffix such as
      * "0.20.0-rc.1" or trailing build metadata.
@@ -83,11 +81,7 @@ final class LibraryVersion
             throw new IncompatibleLibraryException($message);
         }
 
-        // Once per process (under PHP-FPM statics live for one request, so once per request).
-        if (!self::$overrideReported) {
-            self::$overrideReported = true;
-            trigger_error(self::OVERRIDE_ENV . ' is in effect, the version check is overridden: ' . $message, E_USER_WARNING);
-        }
+        trigger_error(self::OVERRIDE_ENV . ' is in effect, the version check is overridden: ' . $message, E_USER_WARNING);
     }
 
     public static function message(string $runtime, string $connector): string
@@ -95,16 +89,21 @@ final class LibraryVersion
         $supported = implode(', ', array_map(static fn(string $s): string => "{$s}.x", self::SUPPORTED_SERIES));
         $found = $runtime === '' ? '(unreadable)' : $runtime;
 
+        $advice = 'Install a supported liblbug (see tools/fetch-liblbug.sh)';
+
+        if (!self::overridden()) {
+            $advice .= ', or set ' . self::OVERRIDE_ENV . '=1 to downgrade this to a warning at your own risk';
+        }
+
         return \sprintf(
             'liblbug %s is not supported by the %s connector, which needs %s (verified against %s). '
             . 'Struct layouts differ between liblbug minor releases, so continuing would risk wrong '
-            . 'results or a crash rather than an error. Install a supported liblbug (see '
-            . 'tools/fetch-liblbug.sh), or set %s=1 to downgrade this to a warning at your own risk.',
+            . 'results or a crash rather than an error. %s.',
             $found,
             $connector,
             $supported,
             self::VERIFIED,
-            self::OVERRIDE_ENV,
+            $advice,
         );
     }
 }

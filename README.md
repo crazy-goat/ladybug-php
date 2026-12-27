@@ -498,8 +498,7 @@ not an error you can catch.
 While the override is in effect (the variable is set *and* the library is unsupported), the
 warning says `LADYBUG_ALLOW_ANY_LIBRARY is in effect`, so you can search your logs for it:
 
-- FFI raises one `E_USER_WARNING` per process (under PHP-FPM, one per request that opens a
-  database). Your `error_reporting` and error handler apply to it.
+- FFI raises an `E_USER_WARNING` every time it constructs a connector. Your `error_reporting` and error handler apply to it.
 - The extension raises one `E_CORE_WARNING` when the module starts. Under PHP-FPM, look in
   the log of the master process start, not in the request logs.
 

@@ -13,6 +13,8 @@ requirement the package refuses to run without — see
 
 ### Security
 
+- On macOS, the FFI connector also skips the bare library name when PHP cannot look into the
+  current directory, for example because `open_basedir` does not include it. (#189)
 - Both connectors refuse a NUL byte that liblbug would have cut off without an error. A bound
   string or `Stringable` value throws `TypeException`; query text, a parameter name and a database
   path throw `InvalidArgumentException`. Strings that are read back are still cut at the first NUL;
@@ -22,12 +24,21 @@ requirement the package refuses to run without — see
 
 ### Added
 
+- `ConnectorFactory::diagnostics()` accepts an optional `Config` and reports on its
+  `libraryPath`. (#189)
 - A release also carries prebuilt extension binaries for PHP 8.6 on `linux-x86_64`,
   `linux-aarch64` and `macos-arm64`, so it has 15 archives and `SHA256SUMS`. The binaries are for
   NTS PHP; the official `php:8.6-cli` image is ZTS and cannot load them. (#187)
 
 ### Changed
 
+- A non-empty `Config::$libraryPath` now selects the FFI connector, also when the extension is
+  loaded or a registered custom connector has a higher priority. Before, they ignored the path.
+  If the path does not work, nothing else is tried.
+  A path together with `connector: 'ext'` or `LADYBUG_CONNECTOR=ext` is now a
+  `ConnectorException`. Remove the path if you want the extension. (#189)
+- In a selection failure message, a backend that was tried and failed now shows `[skip]` with its
+  error. (#189)
 - `copyInto()` stores an empty string (or an empty `Stringable`) in a `STRING` column. For a
   column of another type it still throws `TypeException`, now with the row and column, because
   liblbug would store `NULL`. (#170)
@@ -44,6 +55,10 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- On Linux, the FFI connector now refuses, with a `ConnectorException`, a second and different
+  liblbug file next to one that it sees as loaded, for example the one of a dynamically linked
+  extension. This holds for a path from `libraryPath`, `LADYBUG_LIBRARY` or the default search.
+  Before, such a process could segfault, for example on a query or on `INSTALL`. (#189)
 - `copyInto()` checks the shape of every row against the first one, also with `columns:`. A
   batch that mixed keyed and positional rows could store values in the wrong columns; it now
   throws `InvalidArgumentException` with the row number, as does a positional row with another

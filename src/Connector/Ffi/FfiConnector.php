@@ -53,7 +53,9 @@ final readonly class FfiConnector implements Connector
 
     public static function isAvailable(): bool
     {
-        return self::ffiIsUsable() && LibraryLocator::find() !== null;
+        return self::ffiIsUsable()
+            && ($path = LibraryLocator::find()) !== null
+            && LibraryLoader::refusal($path) === null;
     }
 
     /**

@@ -25,8 +25,7 @@ requirement the package refuses to run without — see
 - The native extension now throws `ConnectorException` when liblbug cannot read the label of a node
   or a relationship, as the FFI connector does. Before, it returned an empty label. (#52)
 - The message of a failed database open now ends with ` Reason: ` and the error from liblbug, on
-  both connectors. The reason names the database by the path that you gave, not by the resolved
-  path. (#53)
+  both connectors. (#53)
 
 ## [0.7.0] - 2026-12-27
 

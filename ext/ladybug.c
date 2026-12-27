@@ -1193,6 +1193,9 @@ PHP_RINIT_FUNCTION(ladybug)
     LADYBUG_G(path_ce) = NULL;
     LADYBUG_G(datetime_ce) = NULL;
     LADYBUG_G(dateinterval_ce) = NULL;
+    /* Code that runs after RSHUTDOWN (a session save handler) can fill this again. The engine
+     * frees that object with the request, so forget it: a destructor call would free it twice. */
+    ZVAL_UNDEF(&LADYBUG_G(utc_epoch));
 
     return SUCCESS;
 }

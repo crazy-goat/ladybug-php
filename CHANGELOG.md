@@ -17,6 +17,15 @@ requirement the package refuses to run without — see
   `./configure` with an error when the linker refuses `ext/ladybug.map`. Before, it built an
   extension that re-exported the C++ runtime and could crash PHP. (#74)
 
+### Fixed
+
+- `tools/fetch-liblbug.sh` accepts `--static` in any position, so `--static` alone no longer
+  downloads version "--static". It prints its usage for any other argument. When `lib/` holds
+  another version, or does not record its version, the script removes the old `lbug.h*` and
+  `liblbug*` files before it unpacks, and it prints their names. It stops without a change when
+  one of these names is a directory. It stops with an error when it cannot move a file into
+  `lib/`. (#82)
+
 ## [0.8.0] - 2026-12-27
 
 Supports liblbug 0.24.x. liblbug 0.19.x is refused.

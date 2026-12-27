@@ -55,6 +55,10 @@ final class PreparedStatement
             throw new QueryException('This prepared statement is closed.', $this->cypher);
         }
 
+        // A value can be a reference to a variable of the caller. This copy has none: nothing
+        // here writes into that variable, and the result and the exception keep what was sent.
+        $parameters = array_map(static fn(mixed $value): mixed => $value, $parameters);
+
         $this->transaction->assertUsable($this->cypher, $parameters);
 
         // Before anything changes: a refused call leaves the statement as it was.

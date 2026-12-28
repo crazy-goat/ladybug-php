@@ -443,7 +443,7 @@ string; `null` stays `NULL`. Some limits remain:
 - **A string with a NUL byte is refused.** liblbug cuts a string at the NUL when it returns it.
 - **Only scalars, `null`, `DateTimeInterface` and `Stringable`.** `copyInto()` copies a
   `Stringable` object as its string. PHP arrays have no CSV spelling and are refused; use `CREATE`
-  with parameters for lists, structs and maps.
+  with parameters for lists, structs and maps. It also refuses a plain `DateInterval`.
 
 ### QueryResult
 
@@ -527,6 +527,15 @@ and a write to such a column round down, also before 1970: `1969-07-20 20:17:40.
 A `DateInterval` with a fraction can lose one microsecond in `serialize()`/`unserialize()` or
 `var_export()`: 249 microseconds come back as 248. PHP does this when it restores the object.
 `clone` and `format()` on the original object are exact.
+
+You can pass a `DateInterval` as a query parameter. It binds an `INTERVAL`, so a value that you
+read writes back unchanged. The months are `y * 12 + m`, the days are `d`, and the time is `h`,
+`i`, `s` and `f`. `invert` makes all three negative. The total `days` of `diff()` is not used.
+The parameter throws a `TypeException` for:
+
+- an interval from `DateInterval::createFromDateString()`, which has no fields;
+- an object that the `DateInterval` constructor did not initialise;
+- months or days outside 32 bits, or microseconds outside 64 bits.
 
 ### Time zones
 

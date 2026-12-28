@@ -234,6 +234,20 @@ final class CsvSpoolTest extends TestCase
         self::assertSame('0600', substr(\sprintf('%o', fileperms($spool->path)), -4));
     }
 
+    public function testRowsOfSeveralBlocksAreAllWritten(): void
+    {
+        $spool = CsvSpool::create();
+        $this->spool = $spool;
+        $expected = '';
+        for ($i = 0; $i < 20000; ++$i) {
+            $spool->writeRow([$i, 'name']);
+            $expected .= "{$i},\"name\"\n";
+        }
+        $spool->close();
+
+        self::assertSame($expected, file_get_contents($spool->path));
+    }
+
     /** @param list<mixed> $values */
     private function write(array $values): string
     {

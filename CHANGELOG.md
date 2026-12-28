@@ -21,6 +21,7 @@ promise.
   code that catches it for this case must change. Direct `Connector` calls do not change. (#279)
 - README now states what a 1.x minor release can change, such as the liblbug series and the PHP
   versions. It no longer says that `ARRAY` and `UNION` will get a new mapping. (#278)
+
 ### Fixed
 
 - `copyInto()` could store wrong data without an error when the disk of the temporary directory

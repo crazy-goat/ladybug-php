@@ -19,6 +19,8 @@ promise.
 - **Breaking:** `Connection::setMaxThreads()` and `Connection::setQueryTimeout()` now throw an
   `InvalidArgumentException` for a negative value. Before, they threw a `ConnectorException`, so
   code that catches it for this case must change. Direct `Connector` calls do not change. (#279)
+- **Breaking:** `ConnectorFactory::register()` now throws an `InvalidArgumentException` for a class
+  that does not implement `Connector`. Before, it threw a `ConnectorException`. (#284)
 - README now states what a 1.x minor release can change, such as the liblbug series and the PHP
   versions. It no longer says that `ARRAY` and `UNION` will get a new mapping. (#278)
 

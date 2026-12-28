@@ -11,6 +11,7 @@ use Ladybug\Connector\Ffi\LibraryLoader;
 use Ladybug\Connector\Ffi\LibraryLocator;
 use Ladybug\Exception\ConnectorException;
 use Ladybug\Exception\IncompatibleLibraryException;
+use Ladybug\Exception\InvalidArgumentException;
 
 /**
  * Picks a connector. In order of precedence:
@@ -43,12 +44,12 @@ final class ConnectorFactory
     /**
      * @param class-string<Connector> $class
      *
-     * @throws ConnectorException if $class does not implement Connector
+     * @throws InvalidArgumentException if $class does not implement Connector
      */
     public static function register(string $id, string $class): void
     {
         if (!is_a($class, Connector::class, true)) {
-            throw new ConnectorException("{$class} does not implement " . Connector::class . '.');
+            throw new InvalidArgumentException("{$class} does not implement " . Connector::class . '.');
         }
 
         self::$registry[$id] = $class;

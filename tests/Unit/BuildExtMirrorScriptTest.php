@@ -116,6 +116,28 @@ final class BuildExtMirrorScriptTest extends TestCase
         self::assertSame("tests/001-load.phpt\n", $published);
     }
 
+    public function testPublishingShipsTheGitignoreAndEverySource(): void
+    {
+        $this->succeed($this->publishCommand());
+
+        self::assertSame(
+            [
+                '.gitignore',
+                'LICENSE',
+                'README.md',
+                'composer.json',
+                'config.m4',
+                'ladybug.c',
+                'ladybug.map',
+                'ladybug_arginfo.h',
+                'ladybug_value.c',
+                'php_ladybug.h',
+                'tests/001-load.phpt',
+            ],
+            explode("\n", trim($this->mirrorGit('ls-tree', '-r', '--name-only', 'main'))),
+        );
+    }
+
     public function testPublishingRefusesACommitAfterTheTag(): void
     {
         $this->succeed(['git', 'commit', '--quiet', '--allow-empty', '-m', 'after the release']);

@@ -80,10 +80,11 @@ jobs:
 
       # Both variants: the static archive is what gets linked in, and the shared library is what
       # the FFI half of the suite needs — verify-static-so.sh runs both connectors.
+      # The static archive comes last, so its headers win: the extension links liblbug.a.
       - name: Fetch liblbug
         run: |
-          bash tools/fetch-liblbug.sh "$LIBLBUG_VERSION" --static
           bash tools/fetch-liblbug.sh "$LIBLBUG_VERSION"
+          bash tools/fetch-liblbug.sh "$LIBLBUG_VERSION" --static
 
       - name: Build with --enable-ladybug-static
         run: make ext-static

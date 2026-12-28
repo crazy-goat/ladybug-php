@@ -414,14 +414,17 @@ final readonly class FfiConnector implements Connector
                 $row = [];
                 // One handle for every column; local, so another open result cannot touch it.
                 $value = $this->alloc('lbug_value');
+                // Taken once: an address is a new CData, and every column would make three.
+                $tupleAddress = \FFI::addr($tuple);
+                $valueAddress = \FFI::addr($value);
                 foreach ($types as $i => $type) {
-                    if ($this->ffi->lbug_flat_tuple_get_value(\FFI::addr($tuple), $i, \FFI::addr($value)) !== self::OK) {
+                    if ($this->ffi->lbug_flat_tuple_get_value($tupleAddress, $i, $valueAddress) !== self::OK) {
                         throw new QueryException("Failed to read column {$i} of a row from the query result.");
                     }
                     try {
                         $row[] = $this->reader->read($value, $type);
                     } finally {
-                        $this->ffi->lbug_value_destroy(\FFI::addr($value));
+                        $this->ffi->lbug_value_destroy($valueAddress);
                     }
                 }
 

@@ -693,12 +693,16 @@ final class Connection
 
         // liblbug answers with "N tuples have been copied to the T table."; its count is
         // authoritative, and the spooled count is the fallback if the wording ever changes.
-        $reported = $result->fetchOne();
-        if (\is_string($reported) && preg_match('/^(\d+) tuple/', $reported, $match) === 1) {
-            return (int) $match[1];
-        }
+        try {
+            $reported = $result->fetchOne();
+            if (\is_string($reported) && preg_match('/^(\d+) tuple/', $reported, $match) === 1) {
+                return (int) $match[1];
+            }
 
-        return $spool->rows();
+            return $spool->rows();
+        } finally {
+            $result->close();
+        }
     }
 
     /**

@@ -7,8 +7,9 @@ namespace Ladybug;
 use Ladybug\Exception\InvalidArgumentException;
 
 /**
- * Refuses a database path that is too long for the file system. liblbug 0.24.1 does not return
- * an error for it: a C++ exception leaves its C API and the process stops.
+ * Refuses a database path that the file system cannot follow: a path that is too long, or one with
+ * too many symbolic links, such as a link loop. liblbug 0.24.1 does not return an error for it: a
+ * C++ exception leaves its C API and the process stops.
  *
  * macOS counts a name in UTF-16 units and Linux counts it in bytes. Both count the whole path
  * in bytes.
@@ -30,8 +31,9 @@ final class PathLimit
     private const READ_ONLY_SUFFIX = 23;
 
     /**
-     * @throws InvalidArgumentException if a name in the path, or the whole path, is too long, or
-     *                                  if a relative path has no working directory to start at
+     * @throws InvalidArgumentException if a name in the path or in a link target, or the whole
+     *                                  path, is too long, if the path has too many symbolic
+     *                                  links, or if a relative path has no working directory
      */
     public static function check(string $path, bool $readOnly): void
     {
@@ -46,15 +48,14 @@ final class PathLimit
 
         foreach ($names as $index => $name) {
             $limit = $index === $last ? self::NAME_MAX - $suffix : self::NAME_MAX;
-            $unit = \PHP_OS_FAMILY === 'Darwin' ? 'UTF-16 units' : 'bytes';
-            $length = \PHP_OS_FAMILY === 'Darwin' ? self::utf16Length($name) : \strlen($name);
+            $length = self::nameLength($name);
 
             if ($length > $limit) {
                 throw new InvalidArgumentException(\sprintf(
                     'Cannot open the database: %s in the path is %d %s long and the limit is %d.',
                     $index === $last ? 'the file name' : 'a directory name',
                     $length,
-                    $unit,
+                    self::nameUnit(),
                     $limit,
                 ));
             }
@@ -87,6 +88,8 @@ final class PathLimit
                 $limit,
             ));
         }
+
+        self::checkLinks($full);
     }
 
     /**
@@ -150,6 +153,71 @@ final class PathLimit
         }
 
         return '/' . implode('/', $names);
+    }
+
+    /**
+     * Follows the symbolic links of the path as the kernel does, and stops at the limit that the
+     * kernel has for one path. A target that does not exist is not an error: liblbug creates it.
+     */
+    private static function checkLinks(string $full): void
+    {
+        $limit = \PHP_OS_FAMILY === 'Darwin' ? 32 : 40;
+        $links = 0;
+        $done = '';
+        // A stack: the next name is at the end.
+        $names = array_reverse(explode('/', $full));
+
+        while ($names !== []) {
+            $name = array_pop($names);
+
+            if ($name === '' || $name === '.') {
+                continue;
+            }
+            if ($name === '..') {
+                $done = substr($done, 0, (int) strrpos($done, '/'));
+                continue;
+            }
+
+            // The names of the path are checked already, so only a link target can fail here.
+            $length = self::nameLength($name);
+            if ($length > self::NAME_MAX) {
+                throw new InvalidArgumentException(\sprintf(
+                    'Cannot open the database: a name in the target of a symbolic link is %d %s long and the limit is %d.',
+                    $length,
+                    self::nameUnit(),
+                    self::NAME_MAX,
+                ));
+            }
+
+            // Silenced: it warns for each name that is not a link, and also outside open_basedir,
+            // where the open then decides.
+            $target = @readlink($done . '/' . $name);
+
+            if ($target === false) {
+                $done .= '/' . $name;
+                continue;
+            }
+            if (++$links > $limit) {
+                throw new InvalidArgumentException(\sprintf(
+                    'Cannot open the database: the path has a symbolic link loop or more than %d symbolic links.',
+                    $limit,
+                ));
+            }
+            if (str_starts_with($target, '/')) {
+                $done = '';
+            }
+            array_push($names, ...array_reverse(explode('/', $target)));
+        }
+    }
+
+    private static function nameLength(string $name): int
+    {
+        return \PHP_OS_FAMILY === 'Darwin' ? self::utf16Length($name) : \strlen($name);
+    }
+
+    private static function nameUnit(): string
+    {
+        return \PHP_OS_FAMILY === 'Darwin' ? 'UTF-16 units' : 'bytes';
     }
 
     /** One unit for each character, and two for a character of four bytes. */

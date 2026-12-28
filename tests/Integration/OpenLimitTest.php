@@ -19,7 +19,12 @@ final class OpenLimitTest extends IntegrationTestCase
     /** Seconds. A missing check can also make the open hang. */
     private const TIMEOUT = 30;
 
+    private const LOOP = 'the path has a symbolic link loop or more than %d symbolic links.';
+
     private string $directory;
+
+    /** @var list<string> */
+    private array $links = [];
 
     protected function setUp(): void
     {
@@ -31,6 +36,12 @@ final class OpenLimitTest extends IntegrationTestCase
 
     protected function tearDown(): void
     {
+        // Before the parent: the directory iterator of PHP 8.2 and 8.3 cannot remove a link loop.
+        foreach ($this->links as $link) {
+            unlink($link);
+        }
+        $this->links = [];
+
         // Not with PHP: the directory iterator of PHP 8.3 on macOS cuts a name after 255 bytes, and
         // 240 characters need up to 720.
         if (($this->directory ?? '') !== '') {
@@ -168,6 +179,83 @@ final class OpenLimitTest extends IntegrationTestCase
         );
     }
 
+    public function testASymbolicLinkLoopIsRefused(): void
+    {
+        $directory = $this->limitsDirectory();
+        $this->link('self', $directory . '/self');
+        $this->link('second', $directory . '/first');
+        $this->link('first', $directory . '/second');
+        $this->link($directory . '/absolute', $directory . '/absolute');
+
+        $message = \sprintf(self::LOOP, self::linkLimit());
+        foreach (['self', 'self/db', 'self/', 'first', 'second/db', 'absolute'] as $name) {
+            self::assertStringContainsString($message, $this->openInChild($directory . '/' . $name), $name);
+        }
+        self::assertStringContainsString($message, $this->openInChild('self', $directory));
+        self::assertStringContainsString($message, $this->openInChild('~/self', home: $directory));
+    }
+
+    /** The kernel counts the links of the whole path, not of one name. */
+    public function testTheLongestLinkChainWorksAndOneMoreLinkIsRefused(): void
+    {
+        $directory = $this->limitsDirectory();
+        $limit = self::linkLimit();
+        $message = \sprintf(self::LOOP, $limit);
+        mkdir($directory . '/target');
+        $files = $this->chain($directory . '/file', 'target/db', $limit + 1);
+        $directories = $this->chain($directory . '/dir', 'target', $limit + 1);
+
+        self::assertSame('opened', $this->openInChild($files[$limit - 1]));
+        self::assertStringContainsString($message, $this->openInChild($files[$limit]));
+        self::assertSame('opened', $this->openInChild($directories[$limit - 1] . '/db'));
+        self::assertStringContainsString($message, $this->openInChild($directories[$limit] . '/db'));
+
+        // Two names share the count: a relative link to a directory, then links to the file.
+        $inner = $this->chain($directory . '/target/inner', 'db', 13);
+        self::assertSame('opened', $this->openInChild($directories[$limit - 14] . '/' . basename($inner[12])));
+        self::assertStringContainsString(
+            $message,
+            $this->openInChild($directories[$limit - 13] . '/' . basename($inner[12])),
+        );
+    }
+
+    public function testALinkTargetWithDotsFollowsTheLinkBeforeIt(): void
+    {
+        $directory = $this->limitsDirectory();
+        mkdir($directory . '/a/b', 0o777, true);
+        $this->link('a/b', $directory . '/deep');
+        // "deep/.." is "a" and not the directory of "deep", so this is not a loop.
+        $this->link('deep/../db', $directory . '/db');
+        // The same text in the path: liblbug removes "deep/.." before it follows a link.
+        $this->link('loop', $directory . '/loop');
+
+        self::assertSame('opened', $this->openInChild($directory . '/db'));
+        self::assertFileExists($directory . '/a/db');
+        self::assertSame('opened', $this->openInChild($directory . '/loop/../c'));
+    }
+
+    public function testADanglingSymbolicLinkStillOpens(): void
+    {
+        $directory = $this->limitsDirectory();
+        $this->link('new', $directory . '/dangling');
+
+        self::assertSame('opened', $this->openInChild($directory . '/dangling'));
+        self::assertFileExists($directory . '/new');
+    }
+
+    public function testALongNameInALinkTargetIsRefused(): void
+    {
+        $directory = $this->limitsDirectory();
+        $this->link(str_repeat('a', 255), $directory . '/long');
+        $this->link(str_repeat('a', 256), $directory . '/longer');
+        $message = 'a name in the target of a symbolic link is 256 '
+            . (\PHP_OS_FAMILY === 'Darwin' ? 'UTF-16 units' : 'bytes') . ' long and the limit is 255.';
+
+        self::assertSame('opened', $this->openInChild($directory . '/long'));
+        self::assertStringContainsString($message, $this->openInChild($directory . '/longer'));
+        self::assertStringContainsString($message, $this->openInChild($directory . '/longer/db'));
+    }
+
     /**
      * Small values: ConfigTest checks the limits themselves, without the memory and the threads
      * that a value at its limit takes. liblbug takes any checkpointThreshold.
@@ -260,6 +348,37 @@ final class OpenLimitTest extends IntegrationTestCase
         self::assertSame(0, $status['exitcode'], $output);
 
         return $output;
+    }
+
+    private static function linkLimit(): int
+    {
+        return \PHP_OS_FAMILY === 'Darwin' ? 32 : 40;
+    }
+
+    private function link(string $target, string $link): void
+    {
+        if (!@symlink($target, $link)) {
+            self::markTestSkipped('This system cannot make a symbolic link.');
+        }
+        $this->links[] = $link;
+    }
+
+    /**
+     * Relative links $prefix1 to $prefix$length: the first one points to $target and each other one
+     * to the link before it.
+     *
+     * @return list<string> the paths of the links, so that the item n goes through n + 1 links
+     */
+    private function chain(string $prefix, string $target, int $length): array
+    {
+        $links = [];
+        for ($i = 1; $i <= $length; ++$i) {
+            $this->link($target, $prefix . $i);
+            $links[] = $prefix . $i;
+            $target = basename($prefix) . $i;
+        }
+
+        return $links;
     }
 
     private function limitsDirectory(): string

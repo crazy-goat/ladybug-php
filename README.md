@@ -1052,7 +1052,7 @@ Docker image `php:8.6-cli` is ZTS and cannot load them. On a ZTS PHP, do one of 
 - build from source (option 3)
 
 ```bash
-V=0.13.0; PHP=$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')
+V=0.13.1; PHP=$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')
 curl -sLO "https://github.com/crazy-goat/ladybug-php/releases/download/v$V/ladybug-$V-php$PHP-linux-x86_64.tar.gz"
 tar xzf "ladybug-$V-php$PHP-linux-x86_64.tar.gz"
 cp "ladybug-$V-php$PHP-linux-x86_64/ladybug.so" "$(php-config --extension-dir)/"
@@ -1118,7 +1118,7 @@ You do not need a checkout of this repository. Run these commands in an empty di
 ```bash
 # Download the script of this release, read it, then run it.
 curl -fsSL --create-dirs -o tools/fetch-liblbug.sh \
-  https://raw.githubusercontent.com/crazy-goat/ladybug-php/v0.13.0/tools/fetch-liblbug.sh
+  https://raw.githubusercontent.com/crazy-goat/ladybug-php/v0.13.1/tools/fetch-liblbug.sh
 less tools/fetch-liblbug.sh
 bash tools/fetch-liblbug.sh 0.24.1 --static   # unpacks into ./lib
 pie install crazy-goat/ladybug-ext --enable-ladybug-static --with-liblbug="$PWD/lib"

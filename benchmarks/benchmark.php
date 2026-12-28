@@ -72,6 +72,20 @@ $scenarios = [
             return count($c->query('MATCH (p:Person) RETURN p.id, p.name, p.score')->fetchAll());
         },
     ],
+    'iterate scalars' => [
+        'unit' => 'rows',
+        'count' => $rows,
+        // The same query without an array of all rows, so the peak memory does not grow with it.
+        'prepare' => static fn(\Ladybug\Connection $c): null => null,
+        'run' => static function (\Ladybug\Connection $c): int {
+            $count = 0;
+            foreach ($c->query('MATCH (p:Person) RETURN p.id, p.name, p.score') as $row) {
+                ++$count;
+            }
+
+            return $count;
+        },
+    ],
     'fetch nodes' => [
         'unit' => 'nodes',
         'count' => $rows,

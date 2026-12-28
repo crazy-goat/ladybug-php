@@ -14,6 +14,17 @@ promise.
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** `ConnectorFactory::register()` now throws an `InvalidArgumentException` for a class
+  that does not implement `Connector`. Before, it threw a `ConnectorException`. (#284)
+- `copyInto()` writes a row of 64 KiB or more without one more copy of it in memory. (#285)
+
+### Fixed
+
+- **Breaking:** a node of an `ANY` graph now has its first label in `Node::$label`. Before, it had
+  the text `Array` and PHP raised a warning. Update the extension too. (#283)
+
 ## [0.12.0] - 2026-12-28
 
 Supports liblbug 0.24.x. liblbug 0.19.x is refused.
@@ -23,16 +34,11 @@ Supports liblbug 0.24.x. liblbug 0.19.x is refused.
 - **Breaking:** `Connection::setMaxThreads()` and `Connection::setQueryTimeout()` now throw an
   `InvalidArgumentException` for a negative value. Before, they threw a `ConnectorException`, so
   code that catches it for this case must change. Direct `Connector` calls do not change. (#279)
-- **Breaking:** `ConnectorFactory::register()` now throws an `InvalidArgumentException` for a class
-  that does not implement `Connector`. Before, it threw a `ConnectorException`. (#284)
-- `copyInto()` writes a row of 64 KiB or more without one more copy of it in memory. (#285)
 - README now states what a 1.x minor release can change, such as the liblbug series and the PHP
   versions. It no longer says that `ARRAY` and `UNION` will get a new mapping. (#278)
 
 ### Fixed
 
-- **Breaking:** a node of an `ANY` graph now has its first label in `Node::$label`. Before, it had
-  the text `Array` and PHP raised a warning. Update the extension too. (#283)
 - `copyInto()` could store wrong data without an error when the disk of the temporary directory
   was full, or a file size limit was reached. The write of the temporary file was cut, and
   `COPY FROM` read the cut last row. A number or a date could load as another value, or a field as

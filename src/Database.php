@@ -9,6 +9,7 @@ use Ladybug\Connector\ConnectorFactory;
 use Ladybug\Connector\Handle;
 use Ladybug\Exception\ConnectorException;
 use Ladybug\Exception\DatabaseException;
+use Ladybug\Exception\IncompatibleLibraryException;
 use Ladybug\Exception\InvalidArgumentException;
 
 /**
@@ -39,12 +40,11 @@ final class Database
     private \WeakMap $connections;
 
     /**
-     * @throws InvalidArgumentException on a path with a NUL byte, on a path that is too long, or on a
-     *                                  relative path when the working directory cannot be read
-     * @throws ConnectorException       if no connector is usable. For a liblbug version that is not
-     *                                  supported, a requested connector has IncompatibleLibraryException
-     *                                  as the previous exception.
-     * @throws DatabaseException        if liblbug cannot open the database
+     * @throws InvalidArgumentException     on a path with a NUL byte, on a path that is too long, or on
+     *                                      a relative path when the working directory cannot be read
+     * @throws IncompatibleLibraryException if no connector is usable because of the liblbug version
+     * @throws ConnectorException           if no connector is usable
+     * @throws DatabaseException            if liblbug cannot open the database
      */
     public function __construct(
         public readonly string $path,
@@ -63,12 +63,16 @@ final class Database
         $this->handle = $this->connector->openDatabase(PathLimit::forConnector($path), $config);
     }
 
+    /** A clone would share the native handle. */
+    private function __clone() {}
+
     /**
      * An in-memory database, discarded when the process ends. Handy for tests and for
      * one-off graph computations.
      *
-     * @throws ConnectorException if no connector is usable, as for the constructor
-     * @throws DatabaseException  if liblbug cannot open the database
+     * @throws IncompatibleLibraryException as for the constructor
+     * @throws ConnectorException           if no connector is usable, as for the constructor
+     * @throws DatabaseException            if liblbug cannot open the database
      */
     public static function inMemory(Config $config = new Config(), ?Connector $connector = null): self
     {

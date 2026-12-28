@@ -50,6 +50,39 @@ final class ConnectionTest extends TestCase
         self::assertSame($queries[0], $queries[2]);
     }
 
+    public function testACopyClosesItsResultBeforeItReturns(): void
+    {
+        // The destructor would close the result too; only the stack tells the two apart.
+        $connector = new class extends FakeConnector {
+            public ?Handle $copy = null;
+
+            public bool $closedByDestructor = false;
+
+            public function query(Handle $connection, string $cypher): Handle
+            {
+                $result = parent::query($connection, $cypher);
+
+                return str_starts_with($cypher, 'COPY ') ? $this->copy = $result : $result;
+            }
+
+            public function closeResult(Handle $result): void
+            {
+                if ($result === $this->copy) {
+                    $this->closedByDestructor = \in_array('__destruct', array_column(debug_backtrace(), 'function'), true);
+                }
+                parent::closeResult($result);
+            }
+        };
+        $connector->willReturn([['s', 'STRING', true]], ['name', 'type', 'primary key']);
+        $database = new Database(':memory:', connector: $connector);
+
+        $database->connect()->copyInto('T', [['a']]);
+
+        self::assertContains($connector->copy, $connector->closedResults);
+        self::assertFalse($connector->closedByDestructor);
+        $database->close();
+    }
+
     public function testACopyOfNothingRunsNoQuery(): void
     {
         $this->connection->copyInto('T', [], ['a']);

@@ -45,6 +45,8 @@ done
 mkdir "$OUT/tests"
 cp "$ROOT"/ext/tests/*.phpt "$OUT/tests/"
 cp "$ROOT/LICENSE" "$OUT/LICENSE"
+# For a person who clones the mirror and builds there.
+cp "$ROOT/ext/.gitignore" "$OUT/.gitignore"
 
 version="$(sed -n 's/#define PHP_LADYBUG_VERSION "\([^"]*\)".*/\1/p' "$ROOT/ext/php_ladybug.h")"
 liblbug="$(sed -n 's/#define LADYBUG_LIBLBUG_VERIFIED *"\([^"]*\)".*/\1/p' "$ROOT/ext/php_ladybug.h")"
@@ -103,7 +105,7 @@ ls -1 "$OUT"
 
 # A version script that never made it into the archive would leave the static build silently
 # re-exporting liblbug's libstdc++ symbols — the check is cheap and the failure is quiet.
-for required in config.m4 composer.json ladybug.map LICENSE README.md; do
+for required in config.m4 composer.json ladybug.map LICENSE README.md .gitignore; do
     test -s "$OUT/$required" || { echo "mirror is missing $required" >&2; exit 1; }
 done
 

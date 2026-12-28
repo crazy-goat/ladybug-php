@@ -18,6 +18,13 @@ requirement the package refuses to run without — see
 - PHP warnings of the library no longer reach the handler of `set_error_handler()`. With
   `open_basedir` set and a handler that throws, `new Database()`, `LibraryLocator::find()` and
   `ConnectorFactory::diagnostics()` threw an `ErrorException`. (#266)
+- A direct call of `ladybug_database_open()` now throws a `Ladybug\Ext\Exception` for a negative
+  `bufferPoolSize`, `maxThreads`, `maxDbSize` or `checkpointThreshold`. Before, a negative
+  `bufferPoolSize` or `maxThreads` stopped the PHP process. This also applies to a float of -1.0 or
+  less, such as `-INF`, and to a value that PHP converts to a negative integer, such as `'-1'`.
+  The library classes do not change. (#118)
+- The `ladybug-ext` mirror has a `.gitignore`, so a build in a clone of it leaves
+  `git status` clean. (#109)
 
 ## [0.10.0] - 2026-12-28
 

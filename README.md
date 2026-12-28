@@ -281,6 +281,10 @@ is also the largest size that the database can then grow to.
 how much memory a query uses. A damaged or hostile file can use all the memory of the process.
 Do not open a database file from a source that you do not trust.
 
+**PHP's `open_basedir` does not limit liblbug.** liblbug opens the files itself. Thus the
+database path and the paths in Cypher, for example in `COPY`, can point outside of
+`open_basedir`, with either connector. Do not build them from untrusted input.
+
 **Open the database after `pcntl_fork()`, in the process that uses it.** liblbug starts threads,
 and a forked child gets only the thread that called `fork`. If a database is open at the fork,
 with either connector:

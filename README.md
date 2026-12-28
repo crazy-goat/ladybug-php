@@ -930,8 +930,17 @@ MATCH (u:User)-[:Sees]->(d:Doc) WHERE d.id > 1 AND (d.year > 2020 OR u.admin) RE
 ```
 
 The safe way is a query without `OR`. For the first query, leave the year condition out when
-`$year` is `null`. For the second, join two queries with `UNION`, one for each side of the `OR`
-(`UNION` also removes equal rows, so return a key). For the first query,
+`$year` is `null`. For the second, join two queries with `UNION`, one for each side of the `OR`:
+
+```cypher
+MATCH (u:User)-[r:Sees]->(d:Doc) WHERE d.id > 1 AND d.year > 2020 RETURN u.id, d.id, id(r)
+UNION
+MATCH (u:User)-[r:Sees]->(d:Doc) WHERE d.id > 1 AND u.admin RETURN u.id, d.id, id(r)
+```
+
+`UNION` removes equal rows. So each side of a relationship match must also return `id(r)`: the two
+node keys are not enough when two relationships join the same pair. `UNION` does not help a
+`DELETE` with this filter. Run one `DELETE` for each side, in one transaction. For the first query,
 `(CAST($year AS INT64) IS NULL OR d.year = CAST($year AS INT64))` and
 `coalesce(d.year = $year, $year IS NULL)` also gave correct rows. With the two sides of the `CAST`
 form in the other order, the rows were wrong. A change of the order did not fix the second query.

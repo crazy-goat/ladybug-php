@@ -49,12 +49,30 @@ final class MultiWritesTest extends IntegrationTestCase
         }
     }
 
-    /** Null and true leave the outcome of overlapping writers to liblbug, so only the open is checked. */
-    #[TestWith([null])]
-    #[TestWith([true])]
-    public function testTheOtherValuesOpenADatabaseThatWrites(?bool $enableMultiWrites): void
+    /** The keys differ, so this depends on the setting only, not on how liblbug checks keys. */
+    public function testWithMultiWritesASecondWriteTransactionStarts(): void
     {
-        $database = Database::inMemory(new Config(enableMultiWrites: $enableMultiWrites), self::connectorUnderTest());
+        $database = Database::inMemory(new Config(enableMultiWrites: true), self::connectorUnderTest());
+        $first = $database->connect();
+        $second = $database->connect();
+        $first->run('CREATE NODE TABLE T(id INT64 PRIMARY KEY)');
+
+        $first->run('BEGIN TRANSACTION');
+        $first->run('CREATE (:T {id: 1})');
+        $second->run('BEGIN TRANSACTION');
+        $second->run('CREATE (:T {id: 2})');
+        $first->run('COMMIT');
+        $second->run('COMMIT');
+
+        self::assertSame(2, $first->query('MATCH (t:T) RETURN count(*)')->fetchOne());
+
+        $database->close();
+    }
+
+    /** Null is the default of liblbug, which can change, so only the open is checked. */
+    public function testNullOpensADatabaseThatWrites(): void
+    {
+        $database = Database::inMemory(new Config(), self::connectorUnderTest());
         $connection = $database->connect();
         $connection->run('CREATE NODE TABLE T(id INT64 PRIMARY KEY)');
 

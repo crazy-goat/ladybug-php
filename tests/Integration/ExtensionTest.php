@@ -17,7 +17,7 @@ use Ladybug\Type\DataType;
  * own accessors cannot decompose.
  *
  * `INSTALL` downloads from the internet into ~/.lbdb, so these tests skip when the server
- * cannot be reached rather than failing an offline checkout — and when `INSTALL` would crash
+ * is unavailable rather than failing an offline checkout — and when `INSTALL` would crash
  * the process. See load() for the details of that.
  */
 final class ExtensionTest extends IntegrationTestCase
@@ -180,10 +180,12 @@ final class ExtensionTest extends IntegrationTestCase
         try {
             $this->connection->run("INSTALL {$name}");
         } catch (QueryException $e) {
-            // Only an offline checkout is excused: liblbug's wording for "no HTTP response came
-            // back". An HTTP status is an answer from the server, and fails the test.
-            $offline = '/Failed to download extension: .*\(ERROR: (Could not establish connection|Connection timed out)\)/';
-            if (preg_match($offline, $e->getMessage()) !== 1) {
+            // Only an unavailable server is excused: liblbug's wording for "no HTTP response came
+            // back", or a 5xx. Any other HTTP status is a real answer, and fails the test.
+            // tools/verify-static-so.sh matches the same two messages.
+            $unavailable = '/Failed to download extension: .*\(ERROR: (Could not establish connection|Connection timed out)\)'
+                . '|HTTP Returns: 5\d\d, Failed to download extension/';
+            if (preg_match($unavailable, $e->getMessage()) !== 1) {
                 throw $e;
             }
 

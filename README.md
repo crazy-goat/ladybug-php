@@ -36,7 +36,7 @@ Ladybug\Database, Connection, QueryResult      ergonomics — the API you write 
 Ladybug\Connector\ConnectorFactory             selection — which backend, and why
 Ladybug\Connector\Connector (interface)        1:1 with the liblbug C API, handle-based
    ├── Connector\Ext\ExtConnector              native extension (ext-ladybug)
-   └── Connector\Ffi\FfiConnector              FFI over liblbug.so / .dylib / .dll
+   └── Connector\Ffi\FfiConnector              FFI over liblbug.so / .dylib / lbug_shared.dll
 ```
 
 The low-level interface is one PHP method per meaningful C call, passing opaque `Handle`
@@ -461,7 +461,11 @@ string; `null` stays `NULL`. Some limits remain:
 - **A string with a NUL byte is refused.** liblbug cuts a string at the NUL when it returns it.
 - **Only scalars, `null`, `DateTimeInterface` and `Stringable`.** `copyInto()` copies a
   `Stringable` object as its string. PHP arrays have no CSV spelling and are refused; use `CREATE`
-  with parameters for lists, structs and maps. It also refuses a plain `DateInterval`.
+  with parameters for lists, structs and maps. It also refuses a `DateInterval`, also a
+  `Stringable` subclass such as `CarbonInterval`, as a value and as a FROM or TO key. Use `CREATE`
+  with a parameter for an `INTERVAL`. For a `STRING` column, pass `(string) $interval` only for a
+  `Stringable` interval, such as `CarbonInterval`. For a plain `DateInterval`, pass
+  `$interval->format(...)`.
 
 ### QueryResult
 
@@ -1032,6 +1036,6 @@ pie install crazy-goat/ladybug-ext --enable-ladybug-static --with-liblbug="$PWD/
 It still compiles, so it needs the toolchain and liblbug on disk like option 3 — what it saves is
 knowing phpize, configure and where the INI goes. `make mirror-ext` builds that package here.
 
-## Licence
+## License
 
 MIT, matching LadybugDB.

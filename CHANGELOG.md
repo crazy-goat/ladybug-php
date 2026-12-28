@@ -11,6 +11,12 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** `copyInto()` now throws a `TypeException` for a `Stringable` subclass of
+  `DateInterval`, such as `CarbonInterval`, also as a FROM or TO key. Before, it copied the
+  string of the object. For a `STRING` column, pass `(string) $interval`. (#267)
+
 ### Fixed
 
 - A database path through a directory without search permission throws an
@@ -470,7 +476,7 @@ now written down, and enforced by a test rather than by good intentions.
 - A **compatibility matrix** — which liblbug series each release accepts, and why a liblbug minor
   release requires a release here — and a **platform table** stating that Windows is unsupported
   rather than merely untested.
-- `tests/Unit/ConfigTest`, which had no unit coverage of its own.
+- `tests/Unit/ConfigTest` for `Config`, which had no unit coverage of its own.
 
 ### Changed
 

@@ -131,6 +131,21 @@ final class CsvSpoolTest extends TestCase
         $this->write([$value]);
     }
 
+    public function testAStringableDateIntervalIsRefused(): void
+    {
+        $interval = new class ('P1D') extends \DateInterval implements \Stringable {
+            public function __toString(): string
+            {
+                return '1 day';
+            }
+        };
+        $this->spool = CsvSpool::create();
+
+        $this->expectException(TypeException::class);
+        $this->expectExceptionMessage('DateInterval@anonymous');
+        $this->spool->writeRow([$interval]);
+    }
+
     public function testStringableIsAccepted(): void
     {
         $value = new class implements \Stringable {

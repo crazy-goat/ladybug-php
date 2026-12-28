@@ -549,6 +549,26 @@ that column.
 | `NULL` | `null` |
 | `ANY`, `POINTER` and a type that this client does not know | `string`: the text that liblbug makes |
 
+In an `ANY` graph (`CREATE GRAPH g ANY`), `Node::$label` is the first label, as Cypher `label(n)`
+gives it. Return `labels(n)` to get all labels. A node without a label has the label `_nodes`. If
+the label list is empty or `NULL`, or its first item is `NULL`, `Node::$label` is `''`. The user
+properties are JSON text in `properties['data']`.
+
+In a variable-length match such as `[*1..3]`, liblbug 0.24.1 gives each rel the label `_edges` and
+puts the type in `properties['label']`. It gives each node in the middle of the path the label
+`_nodes`, and puts the list of its labels in `properties['label']`. The first and the last node
+have their label in `Node::$label`. All these nodes also have `id` and `label` entries in
+`properties`, which the graph did not store. A pattern of fixed length, such as
+`(a)-[r]->(b)-[s]->(c)`, gives the labels of all nodes and the types of all rels.
+
+liblbug 0.24.1 does not keep the value of a node property named `id`, or of a node property named
+`label` with a text value: `data` has `null` for it. Rel properties with these names keep their
+values.
+
+`CREATE GRAPH g ANY` also writes a file. A file database gets a second file beside it, with the graph
+name before the extension: `graph.lbdb` gives `graph.g.lbdb`. An in-memory database writes a file
+`:g` into the current directory.
+
 `TIMESTAMP_NS` is truncated to microseconds, PHP's finest resolution — read it as
 `CAST(col AS STRING)` when the extra digits matter.
 

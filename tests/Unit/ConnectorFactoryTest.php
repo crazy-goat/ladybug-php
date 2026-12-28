@@ -12,6 +12,7 @@ use Ladybug\Connector\Ffi\LibraryLocator;
 use Ladybug\Database;
 use Ladybug\Exception\ConnectorException;
 use Ladybug\Exception\IncompatibleLibraryException;
+use Ladybug\Exception\InvalidArgumentException;
 use Ladybug\Tests\Fake\FakeConnector;
 use Ladybug\Tests\Fake\IncompatibleConnector;
 use Ladybug\Tests\Fake\ProbeSpyConnector;
@@ -285,7 +286,7 @@ final class ConnectorFactoryTest extends TestCase
 
     public function testRejectsARegistrationThatIsNotAConnector(): void
     {
-        $this->expectException(ConnectorException::class);
+        $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessageMatches('/does not implement/');
 
         /** @phpstan-ignore argument.type (deliberately wrong, that is the point) */

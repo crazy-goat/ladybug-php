@@ -14,6 +14,17 @@ promise.
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** `ConnectorFactory::register()` now throws an `InvalidArgumentException` for a class
+  that does not implement `Connector`. Before, it threw a `ConnectorException`. (#284)
+- `copyInto()` writes a row of 64 KiB or more without one more copy of it in memory. (#285)
+
+### Fixed
+
+- **Breaking:** a node of an `ANY` graph now has its first label in `Node::$label`. Before, it had
+  the text `Array` and PHP raised a warning. Update the extension too. (#283)
+
 ## [0.12.0] - 2026-12-28
 
 Supports liblbug 0.24.x. liblbug 0.19.x is refused.

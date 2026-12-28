@@ -236,6 +236,7 @@ $database = new Database('/path/graph.lbdb', new Config(
     bufferPoolSize: 512 * 1024 * 1024,
     maxThreads: 4,
     readOnly: false,
+    enableMultiWrites: false,
 ));
 
 $database = Database::inMemory();          // discarded when the process ends
@@ -250,6 +251,13 @@ Every `Config` field defaults to `null`, meaning "leave liblbug's own default al
 only what you set is overwritten. A negative size or thread count throws an
 `InvalidArgumentException`, and so does a `bufferPoolSize` above 8796093022208 (8 TiB) or a
 `maxThreads` above 4096.
+
+`enableMultiWrites: false` allows only one write transaction at a time in the database. A second
+writer does not wait: its `BEGIN TRANSACTION` or write fails at once with a `QueryException`
+(`Only one write transaction at a time is allowed in the system.`). Read-only transactions and
+reads still work. liblbug 0.24.1 allows more writers by default, see
+[Known issues](#known-issues-of-liblbug-0241). The ext connector needs ext-ladybug 0.14.0 or
+later for this field. An older build refuses it with a `ConnectorException`; other fields work.
 
 These limits do not cover all machines. At open, liblbug 0.24.1 takes about 1/512 of
 `bufferPoolSize` as memory and starts `maxThreads` threads. When the system cannot give that,
@@ -932,8 +940,11 @@ These results are for the tested queries only. Compare the rows of your own quer
 **Two connections can both commit the same primary key**
 ([LadybugDB#2042](https://github.com/LadybugDB/ladybug/issues/2042)). This happens when the write
 transactions of two connections of one database overlap, also when one of the two writes is a
-single query without `BEGIN`. Both rows stay after the database is opened again. Until a fix, do
-all writes of one database through one `Connection`.
+single query without `BEGIN`. Both rows stay after the database is opened again. Until a fix, open
+the database with `new Config(enableMultiWrites: false)`. The second writer then fails at once
+and only one row stays, also with `copyInto()` and after the database is opened again. Do not
+ignore a failed `BEGIN TRANSACTION`: a later write on that connection runs without a
+transaction. Without the option, do all writes of one database through one `Connection`.
 
 ### Platforms
 

@@ -14,7 +14,14 @@ promise.
 
 ## [Unreleased]
 
-### Documentation
+### Added
+
+- `Config::$enableMultiWrites`. With `false`, a second write transaction fails instead of running
+  next to the first one. The default does not change. The extension ABI version stays 1. To use
+  this field with the ext connector, update ext-ladybug: an older build refuses it with a
+  `ConnectorException`. (#293)
+
+### Known issues
 
 - README lists two known issues of liblbug 0.24.1 that give wrong data without an error: a filter
   with `OR` can return wrong rows, and two connections can commit the same primary key. (#292)

@@ -766,6 +766,8 @@ ZEND_FUNCTION(ladybug_database_open)
                 if (!ladybug_read_unsigned(key, value, &system_config.checkpoint_threshold)) {
                     RETURN_THROWS();
                 }
+            } else if (zend_string_equals_literal(key, "enableMultiWrites")) {
+                system_config.enable_multi_writes = zend_is_true(value);
             } else {
                 ladybug_throw(
                     ladybug_exception_ce, "Unknown configuration key \"%s\".", ZSTR_VAL(key)

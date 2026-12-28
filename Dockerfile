@@ -66,11 +66,16 @@ WORKDIR /app
 #
 # composer.lock is deliberately not copied: it is gitignored, CI resolves per PHP version,
 # and a lock resolved on a PHP 8.5 host pulls dev packages that refuse to install on 8.3.
-ARG PHPUNIT_MAJOR=11
+# A full version and the SHA-256 of its phar, so that two builds use the same PHPUnit. Change
+# both together.
+ARG PHPUNIT_VERSION=11.5.58
+ARG PHPUNIT_SHA256=9d488cd5e62b8eea20dd50ea1e2b65ff6e3837183922f152c7264407f82c368e
 COPY composer.json ./
+# hadolint ignore=DL4006
 RUN composer install --no-dev --no-interaction --no-progress --no-scripts \
     && mkdir -p vendor/bin \
-    && curl -fsSL -o vendor/bin/phpunit "https://phar.phpunit.de/phpunit-${PHPUNIT_MAJOR}.phar" \
+    && curl -fsSL -o vendor/bin/phpunit "https://phar.phpunit.de/phpunit-${PHPUNIT_VERSION}.phar" \
+    && echo "${PHPUNIT_SHA256}  vendor/bin/phpunit" | sha256sum -c - \
     && chmod +x vendor/bin/phpunit \
     && vendor/bin/phpunit --version
 

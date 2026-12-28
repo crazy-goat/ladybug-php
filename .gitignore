@@ -9,6 +9,8 @@ composer.lock
 # deadlocked the next release — the script refuses to publish from a dirty tree, and its own
 # output was what made the tree dirty.
 /build/
+# The release workflow's Package step writes its archives here.
+/dist/
 # Worktree process files (bin/worktree.sh)
 /findings.md
 /review.md

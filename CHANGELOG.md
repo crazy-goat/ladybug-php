@@ -48,6 +48,8 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- The `ladybug-ext` mirror has a `.gitignore`, so a build in a clone of it leaves
+  `git status` clean. (#109)
 - `new Database()` now throws an `InvalidArgumentException` for a path with a symbolic link loop,
   with more than 32 symbolic links on macOS or 40 on Linux, or with a link target that has a name
   above 255. Before, such a path stopped the PHP process. (#259)

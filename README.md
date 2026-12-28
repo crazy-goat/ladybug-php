@@ -593,6 +593,10 @@ $node['name'];               // array access
 $node->get('name', 'default');
 ```
 
+`isset()` and `??` use the PHP rule: a property with a `null` value counts as not set, and
+`get()` returns the default for it. To test that a property exists, use
+`array_key_exists('name', $node->properties)`.
+
 A `Path` (from `MATCH p = (a)-[:Knows*1..3]->(b)`) carries the same fully converted `Node` and
 `Rel` objects every other query returns:
 

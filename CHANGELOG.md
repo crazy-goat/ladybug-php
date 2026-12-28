@@ -100,6 +100,8 @@ requirement the package refuses to run without — see
   one of these names is a directory. It stops with an error when it cannot move a file into
   `lib/`. (#82)
 - `make ext-clean` removes all generated files also when `distclean` fails. (#92)
+- `make test-asan` says that the extension is not built when there is no `.so` file. Before, it
+  said that the file is not instrumented. (#93)
 
 ## [0.8.0] - 2026-12-27
 

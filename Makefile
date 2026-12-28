@@ -114,6 +114,8 @@ test-both: test-ffi test-ext
 # RUNNER wraps the php invocation only, never make: on macOS the sanitizer cannot be inserted
 # into Apple-signed binaries ("Sanitizer load violates platform policy").
 test-asan:
+	@test -f $(EXT_SO) \
+		|| { echo "test-asan: $(EXT_SO) is not built. Run 'make ext-asan' first." >&2; exit 1; }
 	@nm $(EXT_SO) 2>/dev/null | grep -q __asan \
 		|| { echo "test-asan: $(EXT_SO) is not instrumented — run 'make ext-asan' first." >&2; exit 1; }
 	$(MAKE) test-ext RUNNER="bash $(CURDIR)/tools/run-asan.sh"

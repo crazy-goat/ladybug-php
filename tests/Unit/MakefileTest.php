@@ -111,6 +111,25 @@ final class MakefileTest extends TestCase
         }
     }
 
+    public function testTheSanitizerRunSaysThatTheExtensionIsNotBuilt(): void
+    {
+        [$status, $output] = $this->make('test-asan');
+
+        self::assertNotSame(0, $status, $output);
+        self::assertStringContainsString("ladybug.so is not built. Run 'make ext-asan' first.", $output);
+    }
+
+    public function testTheSanitizerRunSaysThatTheExtensionIsNotInstrumented(): void
+    {
+        mkdir($this->root . '/ext/modules');
+        file_put_contents($this->root . '/ext/modules/ladybug.so', 'plain');
+
+        [$status, $output] = $this->make('test-asan');
+
+        self::assertNotSame(0, $status, $output);
+        self::assertStringContainsString('ladybug.so is not instrumented', $output);
+    }
+
     public function testTheInstallReproRunsWithoutABuildDirectory(): void
     {
         [$status, $output] = $this->make('docker-repro-install');

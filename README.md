@@ -36,7 +36,7 @@ Ladybug\Database, Connection, QueryResult      ergonomics — the API you write 
 Ladybug\Connector\ConnectorFactory             selection — which backend, and why
 Ladybug\Connector\Connector (interface)        1:1 with the liblbug C API, handle-based
    ├── Connector\Ext\ExtConnector              native extension (ext-ladybug)
-   └── Connector\Ffi\FfiConnector              FFI over liblbug.so / .dylib / .dll
+   └── Connector\Ffi\FfiConnector              FFI over liblbug.so / .dylib / lbug_shared.dll
 ```
 
 The low-level interface is one PHP method per meaningful C call, passing opaque `Handle`

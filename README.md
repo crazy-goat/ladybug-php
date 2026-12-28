@@ -389,7 +389,13 @@ $connection->copyInto('Person', [
 
 $connection->copyInto('Person', $rows, columns: ['name', 'age']);   // positional rows
 $connection->copyInto('Knows', [['Ada', 'Alan', 2001]]);            // REL: from, to, props
+$connection->copyInto('Likes', [['Ada', 'PHP']], from: 'Person', to: 'Language');  // one pair
 ```
+
+A relationship table with several `FROM`/`TO` pairs needs `from:` and `to:`. They name the node
+tables of one pair, in any letter case. Pass both or neither. `copyInto()` throws an
+`InvalidArgumentException` for a missing or unknown pair, and for a pair with a node table. A
+table with one pair does not need them.
 
 Rows may be associative (the first row's keys name the columns) or lists (the table's own
 order; for a REL table, the FROM and TO primary keys first). An `iterable` is enough — a
@@ -406,7 +412,9 @@ dot as a database name.
 Every row must have the shape of the first one: keyed rows the same columns, positional rows the
 same number of values. A row that mixes names and positions is refused.
 
-`copyInto()` also reads the table's columns, one extra query per call, and refuses before `COPY`:
+`copyInto()` also reads the table's columns, one extra query per call. For a REL table it reads
+the pairs too, and for a `DateTimeInterface` key the columns of the two node tables. It refuses
+before `COPY`:
 
 - a column name that the table does not have, or has in another letter case;
 - a row with another number of values than one per column. Without `columns:` this is every
@@ -521,10 +529,9 @@ subclass, so an overridden `format()` has no effect. Values in UTC stay the same
 - A `STRING` column also gets the time in UTC.
 - liblbug does not accept a date parameter in `SET`. Write `SET n.at = CAST($at AS TIMESTAMP)`.
 - A parameter with a `DateTimeInterface` cannot fill a `DATE`. Pass `$value->format('Y-m-d')`.
-- In `copyInto()`, a `DATE` column keeps the calendar day of the zone of the value. The time
-  must be midnight in that zone.
-- The FROM and TO keys of `copyInto()` are converted to UTC, also when the key is a `DATE`.
-  For a `DATE` key, pass midnight in UTC.
+- In `copyInto()`, a `DATE` column and a `DATE` FROM or TO key keep the calendar day of the
+  zone of the value. The time must be midnight in that zone. Other FROM and TO keys are
+  converted to UTC.
 - `Connector::execute()` does not convert. Use it only with values in UTC.
 
 **Data from older versions.** Version 0.8.0 and older stored the local time of the value and

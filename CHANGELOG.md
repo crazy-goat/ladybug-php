@@ -11,8 +11,15 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Added
+
+- `copyInto()` takes `from:` and `to:`, so it can load a relationship table that has several
+  `FROM`/`TO` pairs. (#221)
+
 ### Changed
 
+- `copyInto()` keeps the calendar day of the zone of the value for a `DATE` FROM or TO key, as
+  for a `DATE` column. Before, such a key was converted to UTC. (#221)
 - The Composer package and the source archives no longer contain the Docker files, the
   benchmarks, the PHPStan stubs, `CONTRIBUTING.md`, `.clang-tidy`, `ext/.gitignore` and the
   development scripts in `tools/`. The `Makefile` and `tools/fetch-liblbug.sh` stay. (#89)

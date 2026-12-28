@@ -10,6 +10,7 @@ use Ladybug\Connector\Ext\ExtHandle;
 use Ladybug\Database;
 use Ladybug\Exception\ConnectionException;
 use Ladybug\Exception\ConnectorException;
+use Ladybug\Exception\InvalidArgumentException;
 use Ladybug\Exception\QueryException;
 use Ladybug\Ext\Result;
 use Ladybug\Tests\Fake\FakeHandle;
@@ -175,7 +176,7 @@ final class LifecycleTest extends IntegrationTestCase
     #[TestWith(['setQueryTimeout', 'The query timeout cannot be negative, got -1.'])]
     public function testANegativeConnectionSettingIsRefused(string $setter, string $message): void
     {
-        $this->expectException(ConnectorException::class);
+        $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage($message);
 
         $this->connection->{$setter}(-1);

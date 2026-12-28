@@ -339,7 +339,8 @@ $connection->setMaxThreads(4)->setQueryTimeout(30_000);
 $connection->interrupt();
 ```
 
-A negative value for `setMaxThreads()` or `setQueryTimeout()` throws a `ConnectorException`.
+A negative value for `setMaxThreads()` or `setQueryTimeout()` throws an
+`InvalidArgumentException`.
 
 `query()` without parameters uses liblbug's direct path; with parameters it prepares and
 caches the statement, so a loop over bound values re-plans nothing. Each execution sees only

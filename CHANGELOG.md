@@ -13,6 +13,9 @@ requirement the package refuses to run without — see
 
 ### Changed
 
+- **Breaking:** `Connection::setMaxThreads()` and `Connection::setQueryTimeout()` now throw an
+  `InvalidArgumentException` for a negative value. Before, they threw a `ConnectorException`, so
+  code that catches it for this case must change. Direct `Connector` calls do not change. (#279)
 - **Breaking:** `copyInto()` now throws a `TypeException` for a `Stringable` subclass of
   `DateInterval`, such as `CarbonInterval`, also as a FROM or TO key. Before, it copied the
   string of the object. For a `STRING` column, pass `(string) $interval`. (#267)

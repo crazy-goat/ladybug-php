@@ -8,7 +8,7 @@ use Ladybug\Connection;
 use Ladybug\Connector\Handle;
 use Ladybug\Database;
 use Ladybug\Exception\ConnectionException;
-use Ladybug\Exception\ConnectorException;
+use Ladybug\Exception\InvalidArgumentException;
 use Ladybug\Exception\QueryException;
 use Ladybug\Tests\Fake\FakeConnector;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -333,7 +333,7 @@ final class ConnectionTest extends TestCase
         try {
             $this->connection->{$setter}(-1);
             self::fail('a negative value should not be accepted');
-        } catch (ConnectorException $e) {
+        } catch (InvalidArgumentException $e) {
             self::assertSame($message, $e->getMessage());
         }
 

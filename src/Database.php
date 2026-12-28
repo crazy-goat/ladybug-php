@@ -60,7 +60,7 @@ final class Database
 
         $this->connections = new \WeakMap();
         $this->connector = $connector ?? ConnectorFactory::create($config);
-        $this->handle = $this->connector->openDatabase($path, $config);
+        $this->handle = $this->connector->openDatabase(PathLimit::forConnector($path), $config);
     }
 
     /**

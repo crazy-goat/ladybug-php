@@ -49,6 +49,10 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- On a thread safe (ZTS) PHP, a relative database path now starts at the working directory that
+  `chdir()` set. Before, it started at the directory of the process. A working directory that is
+  gone is refused there, as on NTS. Paths inside Cypher, for example in `COPY ... FROM`, still
+  start at the directory of the process. (#219)
 - `copyInto()` works for a table or column name that is a reserved word, such as `Order`, and for
   a name with a space, a dash, non-ASCII letters or a leading digit. It refuses a name that is
   empty, is not UTF-8, or has a backtick, quote, backslash or control character. Before, it also

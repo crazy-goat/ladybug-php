@@ -261,6 +261,12 @@ liblbug stops the process for it:
 The full path is the path after `~`, the working directory, `.` and `..` are applied. On macOS,
 the path with the symbolic links of its directory resolved also counts. There, the library can
 refuse a path that liblbug would open: a path near the limit with a relative symbolic link.
+A relative path starts at the working directory that `getcwd()` returns, also after `chdir()` on a
+thread safe (ZTS) PHP. There, the library puts that directory before the path that it gives to
+liblbug; `Database::$path` stays as you passed it. A path inside a Cypher statement, for example
+in `COPY ... FROM`, is different: on a ZTS PHP it starts at the directory of the process, which
+`chdir()` does not move. Use an absolute path there.
+
 A relative path needs a working directory that PHP can read. A file name above 232 opens read-write and writes, but
 `CHECKPOINT` fails with an error. A file system with shorter names than these has no check.
 

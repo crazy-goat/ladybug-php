@@ -18,6 +18,9 @@ requirement the package refuses to run without — see
 
 ### Changed
 
+- **Breaking:** `Database`, `Connection`, `PreparedStatement` and `QueryResult` cannot be cloned.
+  `clone` throws an `Error`. Before, the clone shared the native handle and closed it for the
+  original. (#256)
 - **Breaking:** `Config::with()` now throws an `InvalidArgumentException` for a value of the wrong
   type, with the `TypeError` as the previous exception. Before, the `TypeError` came through, and
   `catch (LadybugException)` did not catch it. Code that catches `TypeError` from `with()` must

@@ -38,6 +38,9 @@ final class PreparedStatement
         private readonly TransactionState $transaction = new TransactionState(),
     ) {}
 
+    /** A clone would share the native handle. */
+    private function __clone() {}
+
     /**
      * Every execution sees only the parameters passed to it, exactly like a freshly prepared
      * statement: a parameter bound by an earlier execution and omitted now fails with

@@ -221,6 +221,8 @@ process too.
 
 ## API
 
+`Database`, `Connection`, `PreparedStatement` and `QueryResult` cannot be cloned.
+
 ### Database
 
 ```php

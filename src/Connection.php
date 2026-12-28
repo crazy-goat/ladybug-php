@@ -50,6 +50,9 @@ final class Connection
         $this->transaction = new TransactionState();
     }
 
+    /** A clone would share the native handle. */
+    private function __clone() {}
+
     /**
      * Runs a query and returns its result. With parameters it prepares (and caches) the
      * statement; without them it goes straight to liblbug's direct query path.

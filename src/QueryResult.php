@@ -74,6 +74,9 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
         private readonly ?object $owner = null,  // @phpstan-ignore property.onlyWritten
     ) {}
 
+    /** A clone would share the native handle. */
+    private function __clone() {}
+
     // -- metadata ---------------------------------------------------------------------
 
     /**

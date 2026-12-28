@@ -11,6 +11,18 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Changed
+
+- The Composer package and the source archives no longer contain the Docker files, the
+  benchmarks, the PHPStan stubs, `CONTRIBUTING.md`, `.clang-tidy`, `ext/.gitignore` and the
+  development scripts in `tools/`. The `Makefile` and `tools/fetch-liblbug.sh` stay. (#89)
+
+### Fixed
+
+- `make ext-clean` removes all generated files also when `distclean` fails. (#92)
+- `make test-asan` says that the extension is not built when there is no `.so` file. Before, it
+  said that the file is not instrumented. (#93)
+
 ## [0.9.0] - 2026-12-28
 
 Supports liblbug 0.24.x. liblbug 0.19.x is refused.

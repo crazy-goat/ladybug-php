@@ -931,7 +931,7 @@ once per connector on each — plus a job that builds against the static archive
 of CI: the test suite and AddressSanitizer are run by hand on a Mac before a release.
 
 Releases carry a built extension (NTS) for each of PHP 8.2–8.6 on `linux-x86_64` and `linux-aarch64`.
-The prebuilt macOS archives end with release 0.13.0. Every binary is
+The prebuilt macOS archives end with release 0.11.0. Every binary is
 verified before it is attached: the export set is checked against
 [`ext/ladybug.map`](ext/ladybug.map), both suites run with `intl` loaded — the condition that
 crashes a dynamically linked liblbug — and a clean-room step queries through the extension with
@@ -1065,7 +1065,8 @@ so nothing else is needed on the machine; they are ~20 MB for that reason, and b
 static linkage avoids the `INSTALL` crash](#ladybugdb-extensions). Debug builds of PHP are not
 covered.
 
-The prebuilt macOS archives (`macos-arm64`) end with release 0.13.0. macOS stays supported. To
+The prebuilt macOS archives (`macos-arm64`) end with release 0.11.0. Releases 0.12.0 and
+0.13.0 have no prebuilt archives at all. macOS stays supported. To
 install the extension on macOS, use [PIE](#pie), or
 [build it from source](#3-from-source):
 

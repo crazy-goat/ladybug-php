@@ -17,7 +17,8 @@ promise.
 ### Removed
 
 - Releases no longer have a prebuilt `macos-arm64` archive. A release has 10 archives, for
-  `linux-x86_64` and `linux-aarch64`. The prebuilt macOS archives end with 0.13.0. macOS stays
+  `linux-x86_64` and `linux-aarch64`. The prebuilt macOS archives end with 0.11.0. The tags
+  0.12.0 and 0.13.0 have no prebuilt archives, because no macOS runner was free. macOS stays
   supported: the FFI connector, PIE and a build from source work as before. If you used the
   prebuilt binary on macOS, build the extension with PIE or `make ext-static`. (#289)
 

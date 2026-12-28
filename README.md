@@ -985,8 +985,8 @@ These rules describe 1.x. They do not limit 0.x: until 1.0.0, a minor release ca
   or `get('id')`.
 - **JSON of `Node` and `Rel`.** `json_encode()` of a `Node` gives `_id`, `_label` and then the
   properties. A `Rel` gives `_id`, `_label`, `_src`, `_dst` and then the properties. These keys
-  hold the graph values. A user property with the same lowercase name is not in the JSON. Only
-  `ALTER TABLE` can create such a property. Read it from `->properties`.
+  hold the graph values. A user property with the same lowercase name is not in the JSON.
+  Read it from `->properties`.
 
 ## Installing
 

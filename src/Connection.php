@@ -55,15 +55,18 @@ final class Connection
 
     /**
      * Runs a query and returns its result. With parameters it prepares (and caches) the
-     * statement; without them it goes straight to liblbug's direct query path.
+     * statement; without them it goes straight to liblbug's direct query path. Several
+     * statements separated by ';' give the result of the first one, and nextResultSet() gives
+     * the next ones.
      *
      * @param array<array-key, mixed> $parameters keyed without the leading '$'
      *
      * An exception from __toString() of a Stringable parameter passes through.
      *
      * @throws ConnectionException      if the connection is closed
-     * @throws QueryException           if liblbug refuses the statement, if a parameter has a type that
-     *                                  cannot be bound, or if the transaction() of this connection failed
+     * @throws QueryException           if liblbug refuses a statement, also a later one, if a parameter has
+     *                                  a type that cannot be bound, or if the transaction() of this
+     *                                  connection failed
      * @throws InvalidArgumentException on a query text or a parameter name with a NUL byte
      * @throws TypeException            on a string or Stringable parameter with a NUL byte
      */
@@ -78,10 +81,8 @@ final class Connection
             $result = $this->directQuery($cypher);
 
             // liblbug reports a failed later statement only when its result set is asked
-            // for, and it has rolled the transaction back by then.
-            if ($this->transaction->isActive()) {
-                $this->transaction->watch($result->readAhead(...));
-            }
+            // for. It has run all the statements by then.
+            $this->transaction->watch($result->readAhead(...));
 
             return $result;
         }
@@ -91,15 +92,17 @@ final class Connection
 
     /**
      * Runs a query whose rows you do not care about (DDL, writes) and returns the number
-     * of rows the statement reported. Frees the result immediately.
+     * of rows the statement reported. Frees the result immediately. For several statements
+     * separated by ';' the number is that of the first one; an error of any of them is thrown.
      *
      * An exception from __toString() of a Stringable parameter passes through.
      *
      * @param array<array-key, mixed> $parameters
      *
      * @throws ConnectionException      if the connection is closed
-     * @throws QueryException           if liblbug refuses the statement, if a parameter has a type that
-     *                                  cannot be bound, or if the transaction() of this connection failed
+     * @throws QueryException           if liblbug refuses a statement, also a later one, if a parameter has
+     *                                  a type that cannot be bound, or if the transaction() of this
+     *                                  connection failed
      * @throws InvalidArgumentException on a query text or a parameter name with a NUL byte
      * @throws TypeException            on a string or Stringable parameter with a NUL byte
      */

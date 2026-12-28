@@ -317,6 +317,23 @@ $connection->interrupt();
 
 A negative value for `setMaxThreads()` or `setQueryTimeout()` throws a `ConnectorException`.
 
+`query()` without parameters uses liblbug's direct path; with parameters it prepares and
+caches the statement, so a loop over bound values re-plans nothing. Each execution sees only
+the parameters passed to it: leaving out one that an earlier call bound fails with
+`Parameter … not found.`, as on a fresh statement (the statement is then prepared again).
+
+Two things worth knowing about parameters: bound values are never parsed as Cypher (that
+is the point), and a parameter cannot be named after a Cypher keyword — `$when` fails in
+the parser before binding happens.
+
+Numeric names work too: a list such as `[5, 7]` binds `$0` and `$1`. A name that the query
+does not declare is ignored.
+
+The cache never hands out a dead statement. A statement you `close()` is prepared again on the
+next `prepare()` or `query()` with the same text. When the 65th statement pushes the oldest out
+of the cache, that one is not closed: whoever still holds it (or a result from it) can keep
+using it, and it is freed when nothing refers to it any more, or when the connection closes.
+
 ### Transactions
 
 `transaction()` sends `BEGIN TRANSACTION`, calls your function, and sends `COMMIT`. When the
@@ -358,23 +375,6 @@ anything, or to an error on another connection.
 The protection covers `transaction()` only. After a manual `BEGIN TRANSACTION`, a failed query
 can roll the transaction back, and later writes are then committed one by one. For the same
 reason, do not send `BEGIN`, `COMMIT` or `ROLLBACK` inside `transaction()`.
-
-`query()` without parameters uses liblbug's direct path; with parameters it prepares and
-caches the statement, so a loop over bound values re-plans nothing. Each execution sees only
-the parameters passed to it: leaving out one that an earlier call bound fails with
-`Parameter … not found.`, as on a fresh statement (the statement is then prepared again).
-
-Two things worth knowing about parameters: bound values are never parsed as Cypher (that
-is the point), and a parameter cannot be named after a Cypher keyword — `$when` fails in
-the parser before binding happens.
-
-Numeric names work too: a list such as `[5, 7]` binds `$0` and `$1`. A name that the query
-does not declare is ignored.
-
-The cache never hands out a dead statement. A statement you `close()` is prepared again on the
-next `prepare()` or `query()` with the same text. When the 65th statement pushes the oldest out
-of the cache, that one is not closed: whoever still holds it (or a result from it) can keep
-using it, and it is freed when nothing refers to it any more, or when the connection closes.
 
 ### NUL bytes
 

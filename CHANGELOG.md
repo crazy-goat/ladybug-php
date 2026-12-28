@@ -46,6 +46,9 @@ requirement the package refuses to run without — see
   extension that re-exported the C++ runtime and could crash PHP. (#74)
 - **Breaking:** `(string) $result` shows all rows, not only the remaining ones, and no longer
   consumes them: the cursor stays where it was. (#68)
+- The Composer package and the source archives no longer contain the Docker files, the
+  benchmarks, the PHPStan stubs, `CONTRIBUTING.md`, `.clang-tidy`, `ext/.gitignore` and the
+  development scripts in `tools/`. The `Makefile` and `tools/fetch-liblbug.sh` stay. (#89)
 
 ### Fixed
 

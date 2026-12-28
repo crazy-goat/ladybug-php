@@ -15,6 +15,18 @@
 /docs               export-ignore
 /.clang-format      export-ignore
 /.hadolint.yaml     export-ignore
+/.clang-tidy        export-ignore
+/.dockerignore      export-ignore
+/Dockerfile         export-ignore
+/CONTRIBUTING.md    export-ignore
+/benchmarks         export-ignore
+/stubs              export-ignore
+/ext/.gitignore     export-ignore
+
+# The Makefile and tools/fetch-liblbug.sh are shipped on purpose: the README tells the user
+# to run them.
+/tools/*                  export-ignore
+/tools/fetch-liblbug.sh   -export-ignore
 
 # Line endings: the .phpt format is whitespace-sensitive.
 *.phpt              -text

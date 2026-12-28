@@ -55,6 +55,14 @@ final class Connection
      * statement; without them it goes straight to liblbug's direct query path.
      *
      * @param array<array-key, mixed> $parameters keyed without the leading '$'
+     *
+     * An exception from __toString() of a Stringable parameter passes through.
+     *
+     * @throws ConnectionException      if the connection is closed
+     * @throws QueryException           if liblbug refuses the statement, if a parameter has a type that
+     *                                  cannot be bound, or if the transaction() of this connection failed
+     * @throws InvalidArgumentException on a query text or a parameter name with a NUL byte
+     * @throws TypeException            on a string or Stringable parameter with a NUL byte
      */
     public function query(string $cypher, array $parameters = []): QueryResult
     {
@@ -81,8 +89,17 @@ final class Connection
     /**
      * Runs a query whose rows you do not care about (DDL, writes) and returns the number
      * of rows the statement reported. Frees the result immediately.
+     *
+     * An exception from __toString() of a Stringable parameter passes through.
+     *
+     * @param array<array-key, mixed> $parameters
+     *
+     * @throws ConnectionException      if the connection is closed
+     * @throws QueryException           if liblbug refuses the statement, if a parameter has a type that
+     *                                  cannot be bound, or if the transaction() of this connection failed
+     * @throws InvalidArgumentException on a query text or a parameter name with a NUL byte
+     * @throws TypeException            on a string or Stringable parameter with a NUL byte
      */
-    /** @param array<array-key, mixed> $parameters */
     public function run(string $cypher, array $parameters = []): int
     {
         $result = $this->query($cypher, $parameters);
@@ -98,6 +115,11 @@ final class Connection
      * schema migrations, where a whole file is executed in one call.
      *
      * @return list<QueryResult>
+     *
+     * @throws ConnectionException      if the connection is closed
+     * @throws QueryException           if a statement fails, or if the transaction() of this connection
+     *                                  failed
+     * @throws InvalidArgumentException on a query text with a NUL byte
      */
     public function queryMultiple(string $cypher): array
     {
@@ -116,6 +138,11 @@ final class Connection
         return $results;
     }
 
+    /**
+     * @throws ConnectionException      if the connection is closed
+     * @throws QueryException           if liblbug cannot prepare the statement
+     * @throws InvalidArgumentException on a query text with a NUL byte
+     */
     public function prepare(string $cypher): PreparedStatement
     {
         $this->assertOpen();
@@ -175,9 +202,12 @@ final class Connection
      * @param callable(self): T $work
      * @return T
      *
-     * @throws QueryException on a nested call; if the transaction failed and $work returned
-     *                        normally (the query error is its previous exception); or if
-     *                        COMMIT fails
+     * @throws ConnectionException if the connection is closed, also when $work closed it and
+     *                             returned
+     * @throws QueryException      if BEGIN or COMMIT fails; on a nested call; or if the transaction
+     *                             failed and $work returned normally (the query error is its
+     *                             previous exception)
+     * @throws \Throwable          whatever $work throws, after the ROLLBACK
      */
     public function transaction(callable $work, bool $readOnly = false): mixed
     {
@@ -272,14 +302,19 @@ final class Connection
      * @param iterable<array<string, mixed>|list<mixed>> $rows
      * @param list<string>|null                          $columns overrides the columns to copy
      *
-     * @throws InvalidArgumentException on an unusable or unknown table or column name, or a row
-     *                                  whose shape does not match the columns or the table
+     * @throws ConnectionException      if the connection is closed
+     * @throws InvalidArgumentException on an unusable or unknown table or column name, a row whose
+     *                                  shape does not match the columns or the table, or if the
+     *                                  temporary file cannot be created or written
      * @throws TypeException            on a value CSV cannot carry (a list, a map, NAN or a string
      *                                  with a NUL byte), on an empty string for a column that is not
      *                                  STRING (liblbug would store NULL), and on a row that is a
      *                                  single null or has no value (liblbug would skip it)
      * @throws QueryException           if liblbug refuses a statement, such as for a table that does
-     *                                  not exist
+     *                                  not exist, or if the transaction() of this connection failed
+     *                                  and there are rows to copy
+     * @throws \Throwable               whatever the iteration of $rows, or __toString() of a row value,
+     *                                  throws
      */
     public function copyInto(string $table, iterable $rows, ?array $columns = null): int
     {
@@ -657,7 +692,8 @@ final class Connection
     /**
      * @param int $threads 0 lets liblbug decide
      *
-     * @throws ConnectorException if the count is negative or liblbug refuses it
+     * @throws ConnectionException if the connection is closed
+     * @throws ConnectorException  if the count is negative or liblbug refuses it
      */
     public function setMaxThreads(int $threads): self
     {
@@ -669,7 +705,8 @@ final class Connection
     }
 
     /**
-     * @throws ConnectorException if the timeout is negative or liblbug refuses it
+     * @throws ConnectionException if the connection is closed
+     * @throws ConnectorException  if the timeout is negative or liblbug refuses it
      */
     public function setQueryTimeout(int $timeoutMs): self
     {
@@ -680,7 +717,11 @@ final class Connection
         return $this;
     }
 
-    /** Aborts whatever query is running on this connection. */
+    /**
+     * Aborts whatever query is running on this connection.
+     *
+     * @throws ConnectionException if the connection is closed
+     */
     public function interrupt(): void
     {
         $this->assertOpen();

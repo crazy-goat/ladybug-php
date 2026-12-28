@@ -39,7 +39,11 @@ final class ConnectorFactory
     /** @var array<string, Connector> */
     private static array $instances = [];
 
-    /** @param class-string<Connector> $class */
+    /**
+     * @param class-string<Connector> $class
+     *
+     * @throws ConnectorException if $class does not implement Connector
+     */
     public static function register(string $id, string $class): void
     {
         if (!is_a($class, Connector::class, true)) {
@@ -53,6 +57,10 @@ final class ConnectorFactory
     /**
      * Connectors are stateless with respect to databases, so one instance per backend is
      * reused for the lifetime of the process — this also means liblbug is dlopen'ed once.
+     *
+     * @throws ConnectorException if the requested connector is unknown or unusable, or none is available.
+     *                            IncompatibleLibraryException is not thrown from here: it is the
+     *                            previous exception when a requested connector refuses liblbug.
      */
     public static function create(?Config $config = null): Connector
     {

@@ -7,6 +7,7 @@ namespace Ladybug;
 use Ladybug\Connector\Connector;
 use Ladybug\Connector\ConnectorFactory;
 use Ladybug\Connector\Handle;
+use Ladybug\Exception\ConnectorException;
 use Ladybug\Exception\DatabaseException;
 use Ladybug\Exception\InvalidArgumentException;
 
@@ -38,7 +39,12 @@ final class Database
     private \WeakMap $connections;
 
     /**
-     * @throws InvalidArgumentException on a path with a NUL byte, or on a path that is too long
+     * @throws InvalidArgumentException on a path with a NUL byte, on a path that is too long, or on a
+     *                                  relative path when the working directory cannot be read
+     * @throws ConnectorException       if no connector is usable. For a liblbug version that is not
+     *                                  supported, a requested connector has IncompatibleLibraryException
+     *                                  as the previous exception.
+     * @throws DatabaseException        if liblbug cannot open the database
      */
     public function __construct(
         public readonly string $path,
@@ -60,12 +66,18 @@ final class Database
     /**
      * An in-memory database, discarded when the process ends. Handy for tests and for
      * one-off graph computations.
+     *
+     * @throws ConnectorException if no connector is usable, as for the constructor
+     * @throws DatabaseException  if liblbug cannot open the database
      */
     public static function inMemory(Config $config = new Config(), ?Connector $connector = null): self
     {
         return new self('', $config, $connector);
     }
 
+    /**
+     * @throws DatabaseException if the database is closed or liblbug cannot open a connection
+     */
     public function connect(): Connection
     {
         $this->assertOpen();

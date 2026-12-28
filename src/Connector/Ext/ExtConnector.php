@@ -70,6 +70,9 @@ final class ExtConnector implements Connector
     /** Code of the Ladybug\Ext\Exception thrown when the parent connection of a handle was closed. */
     private const CODE_CONNECTION_CLOSED = 1;
 
+    /**
+     * @throws ConnectorException if the extension is not loaded or has another ABI version
+     */
     public function __construct()
     {
         if (!self::isAvailable()) {

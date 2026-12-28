@@ -10,6 +10,7 @@ use Ladybug\Exception\QueryException;
 use Ladybug\QueryResult;
 use Ladybug\Tests\Support\ResidentMemory;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 
 /** Several statements in one call: no error and no result set may get lost. */
 final class MultiStatementTest extends IntegrationTestCase
@@ -45,6 +46,20 @@ final class MultiStatementTest extends IntegrationTestCase
             [1, 2],
             $this->connection->query('MATCH (t:T) RETURN t.id ORDER BY t.id')->fetchColumn(),
         );
+    }
+
+    /** @param list<int> $stored */
+    #[TestWith(['RETURN (', []])]
+    #[TestWith(['MATCH (x:Nope) RETURN x', [1, 2]])]
+    public function testOnlyASyntaxErrorStopsTheEarlierStatements(string $last, array $stored): void
+    {
+        try {
+            $this->connection->run('CREATE (:T {id: 1}); CREATE (:T {id: 2}); ' . $last);
+            self::fail('no exception');
+        } catch (QueryException) {
+        }
+
+        self::assertSame($stored, $this->connection->query('MATCH (t:T) RETURN t.id ORDER BY t.id')->fetchColumn());
     }
 
     public function testAStatementThatTimesOutAfterTheFirstOneThrows(): void

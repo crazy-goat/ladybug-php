@@ -81,7 +81,8 @@ final class Connection
             $result = $this->directQuery($cypher);
 
             // liblbug reports a failed later statement only when its result set is asked
-            // for. It has run all the statements by then.
+            // for. By then it has run the statements up to the first failed one; after a
+            // syntax error it has run none, and directQuery() has thrown.
             $this->transaction->watch($result->readAhead(...));
 
             return $result;

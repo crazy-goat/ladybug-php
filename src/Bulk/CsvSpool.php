@@ -6,6 +6,7 @@ namespace Ladybug\Bulk;
 
 use Ladybug\Exception\InvalidArgumentException;
 use Ladybug\Exception\TypeException;
+use Ladybug\Silence;
 use Ladybug\Utc;
 
 /**
@@ -51,7 +52,7 @@ final class CsvSpool
 
     private function __construct(public readonly string $path)
     {
-        $handle = fopen($this->path, 'wb');
+        $handle = Silence::call(fn() => fopen($this->path, 'wb'));
         if ($handle === false) {
             throw new InvalidArgumentException("Could not open the temporary copy file {$this->path} for writing.");
         }
@@ -61,13 +62,13 @@ final class CsvSpool
 
     public static function create(): self
     {
-        $path = tempnam(sys_get_temp_dir(), 'ladybug-copy-');
+        $path = Silence::call(static fn(): string|false => tempnam(sys_get_temp_dir(), 'ladybug-copy-'));
         if ($path === false) {
             throw new InvalidArgumentException('Could not create a temporary file for COPY FROM.');
         }
 
         // The database reads this file back; nothing else has any business in it.
-        @chmod($path, 0o600);
+        Silence::call(static fn(): bool => chmod($path, 0o600));
 
         return new self($path);
     }
@@ -141,7 +142,7 @@ final class CsvSpool
     public function discard(): void
     {
         $this->close();
-        @unlink($this->path);
+        Silence::call(fn(): bool => unlink($this->path));
     }
 
     private function encode(mixed $value, bool $isDate): string

@@ -274,9 +274,8 @@ final class OpenLimitTest extends IntegrationTestCase
         $refused = $this->openInChild($directory . '/self', errorHandler: $handler);
         self::assertStringContainsString(\sprintf(self::LOOP, self::linkLimit()), $refused);
         self::assertStringEndsWith($untouched, $refused);
-        // Each name of these paths is outside open_basedir, so PHP warns for it. /proc stays inside:
-        // the FFI library loader reads it on Linux.
-        $basedir = \dirname(__DIR__, 2) . PATH_SEPARATOR . '/proc';
+        // Each name of these paths is outside open_basedir, so PHP warns for it.
+        $basedir = \dirname(__DIR__, 2);
         foreach (['/db', '/link'] as $name) {
             self::assertSame(
                 'opened' . $untouched,

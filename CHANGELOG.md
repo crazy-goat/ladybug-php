@@ -15,6 +15,9 @@ requirement the package refuses to run without — see
 
 - A database path through a directory without search permission throws an
   `InvalidArgumentException`. Before, liblbug stopped the process. (#265)
+- PHP warnings of the library no longer reach the handler of `set_error_handler()`. With
+  `open_basedir` set and a handler that throws, `new Database()`, `LibraryLocator::find()` and
+  `ConnectorFactory::diagnostics()` threw an `ErrorException`. (#266)
 
 ## [0.10.0] - 2026-12-28
 

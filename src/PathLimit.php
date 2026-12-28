@@ -75,7 +75,7 @@ final class PathLimit
             do {
                 $directory = substr($directory, 0, (int) strrpos($directory, '/'));
                 // Quietly: open_basedir makes realpath() warn, and the open then decides.
-                $real = $directory === '' ? false : self::quietly(static fn(): string|false => realpath($directory));
+                $real = $directory === '' ? false : Silence::call(static fn(): string|false => realpath($directory));
             } while ($real === false && $directory !== '');
 
             if ($real !== false) {
@@ -93,7 +93,7 @@ final class PathLimit
 
         // One handler for the whole walk: readlink() warns for each name that is not a link.
         $warning = '';
-        self::quietly(static function () use ($full, &$warning): void {
+        Silence::call(static function () use ($full, &$warning): void {
             self::checkLinks($full, $warning);
         }, $warning);
     }
@@ -232,38 +232,15 @@ final class PathLimit
         }
     }
 
-    /** Whether a warning ends with the text of EACCES, which setlocale() can translate. */
+    /**
+     * Whether a warning ends with the text of EACCES, which setlocale() can translate.
+     *
+     * @phpstan-impure the error handler changes the warning between two calls
+     */
     private static function isDenied(string $warning): bool
     {
         return str_ends_with($warning, 'Permission denied')
             || (\function_exists('posix_strerror') && str_ends_with($warning, posix_strerror(13)));
-    }
-
-    /**
-     * Calls $call without its warnings. "@" is not enough: PHP still calls the handler of
-     * set_error_handler(), which can throw. A handler that returns true also keeps
-     * error_get_last() as it was.
-     *
-     * @template T
-     *
-     * @param \Closure(): T $call
-     * @param string        $warning gets the message of the last warning
-     *
-     * @return T
-     */
-    private static function quietly(\Closure $call, string &$warning = ''): mixed
-    {
-        set_error_handler(static function (int $level, string $message) use (&$warning): bool {
-            $warning = $message;
-
-            return true;
-        });
-
-        try {
-            return $call();
-        } finally {
-            restore_error_handler();
-        }
     }
 
     private static function nameLength(string $name): int

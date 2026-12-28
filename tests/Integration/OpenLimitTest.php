@@ -19,7 +19,12 @@ final class OpenLimitTest extends IntegrationTestCase
     /** Seconds. A missing check can also make the open hang. */
     private const TIMEOUT = 30;
 
+    private const LOOP = 'the path has a symbolic link loop or more than %d symbolic links.';
+
     private string $directory;
+
+    /** @var list<string> */
+    private array $links = [];
 
     protected function setUp(): void
     {
@@ -31,6 +36,12 @@ final class OpenLimitTest extends IntegrationTestCase
 
     protected function tearDown(): void
     {
+        // Before the parent: the directory iterator of PHP 8.2 and 8.3 cannot remove a link loop.
+        foreach ($this->links as $link) {
+            unlink($link);
+        }
+        $this->links = [];
+
         // Not with PHP: the directory iterator of PHP 8.3 on macOS cuts a name after 255 bytes, and
         // 240 characters need up to 720.
         if (($this->directory ?? '') !== '') {
@@ -168,6 +179,114 @@ final class OpenLimitTest extends IntegrationTestCase
         );
     }
 
+    public function testASymbolicLinkLoopIsRefused(): void
+    {
+        $directory = $this->limitsDirectory();
+        $this->link('self', $directory . '/self');
+        $this->link('second', $directory . '/first');
+        $this->link('first', $directory . '/second');
+        $this->link($directory . '/absolute', $directory . '/absolute');
+
+        $message = \sprintf(self::LOOP, self::linkLimit());
+        foreach (['self', 'self/db', 'self/', 'first', 'second/db', 'absolute'] as $name) {
+            self::assertStringContainsString($message, $this->openInChild($directory . '/' . $name), $name);
+        }
+        self::assertStringContainsString($message, $this->openInChild('self', $directory));
+        self::assertStringContainsString($message, $this->openInChild('~/self', home: $directory));
+    }
+
+    /** The kernel counts the links of the whole path, not of one name. */
+    public function testTheLongestLinkChainWorksAndOneMoreLinkIsRefused(): void
+    {
+        $directory = $this->limitsDirectory();
+        $limit = self::linkLimit();
+        $message = \sprintf(self::LOOP, $limit);
+        mkdir($directory . '/target');
+        $files = $this->chain($directory . '/file', 'target/db', $limit + 1);
+        $directories = $this->chain($directory . '/dir', 'target', $limit + 1);
+
+        self::assertSame('opened', $this->openInChild($files[$limit - 1]));
+        self::assertStringContainsString($message, $this->openInChild($files[$limit]));
+        self::assertSame('opened', $this->openInChild($directories[$limit - 1] . '/db'));
+        self::assertStringContainsString($message, $this->openInChild($directories[$limit] . '/db'));
+
+        // Two names share the count: a relative link to a directory, then links to the file.
+        $inner = $this->chain($directory . '/target/inner', 'db', 13);
+        self::assertSame('opened', $this->openInChild($directories[$limit - 14] . '/' . basename($inner[12])));
+        self::assertStringContainsString(
+            $message,
+            $this->openInChild($directories[$limit - 13] . '/' . basename($inner[12])),
+        );
+    }
+
+    public function testALinkTargetWithDotsFollowsTheLinkBeforeIt(): void
+    {
+        $directory = $this->limitsDirectory();
+        mkdir($directory . '/a/b', 0o777, true);
+        $this->link('a/b', $directory . '/deep');
+        // "deep/.." is "a" and not the directory of "deep", so this is not a loop.
+        $this->link('deep/../db', $directory . '/db');
+        // The same text in the path: liblbug removes "deep/.." before it follows a link.
+        $this->link('loop', $directory . '/loop');
+
+        self::assertSame('opened', $this->openInChild($directory . '/db'));
+        self::assertFileExists($directory . '/a/db');
+        self::assertSame('opened', $this->openInChild($directory . '/loop/../c'));
+    }
+
+    public function testADanglingSymbolicLinkStillOpens(): void
+    {
+        $directory = $this->limitsDirectory();
+        $this->link('new', $directory . '/dangling');
+
+        self::assertSame('opened', $this->openInChild($directory . '/dangling'));
+        self::assertFileExists($directory . '/new');
+
+        // liblbug does not make a directory, and returns an error.
+        $this->link('missing/new', $directory . '/nowhere');
+        self::assertStringContainsString('Could not open the database', $this->openInChild($directory . '/nowhere'));
+    }
+
+    /** "@" does not keep a warning from the handler of set_error_handler(). */
+    #[TestWith(['throws'])]
+    #[TestWith(['counts'])]
+    #[TestWith(['none'])]
+    public function testTheCheckLeavesTheErrorStateOfTheCallerAlone(string $handler): void
+    {
+        $directory = $this->limitsDirectory();
+        $this->link('new', $directory . '/link');
+        $this->link('self', $directory . '/self');
+        $untouched = ' calls=0 last=before handler=kept';
+
+        self::assertSame('opened' . $untouched, $this->openInChild($directory . '/db', errorHandler: $handler));
+        self::assertSame('opened' . $untouched, $this->openInChild($directory . '/link', errorHandler: $handler));
+        $refused = $this->openInChild($directory . '/self', errorHandler: $handler);
+        self::assertStringContainsString(\sprintf(self::LOOP, self::linkLimit()), $refused);
+        self::assertStringEndsWith($untouched, $refused);
+        // Each name of these paths is outside open_basedir, so PHP warns for it. /proc stays inside:
+        // the FFI library loader reads it on Linux.
+        $basedir = \dirname(__DIR__, 2) . PATH_SEPARATOR . '/proc';
+        foreach (['/db', '/link'] as $name) {
+            self::assertSame(
+                'opened' . $untouched,
+                $this->openInChild($directory . $name, errorHandler: $handler, openBasedir: $basedir),
+            );
+        }
+    }
+
+    public function testALongNameInALinkTargetIsRefused(): void
+    {
+        $directory = $this->limitsDirectory();
+        $this->link(str_repeat('a', 255), $directory . '/long');
+        $this->link(str_repeat('a', 256), $directory . '/longer');
+        $message = 'a name in the target of a symbolic link is 256 '
+            . (\PHP_OS_FAMILY === 'Darwin' ? 'UTF-16 units' : 'bytes') . ' long and the limit is 255.';
+
+        self::assertSame('opened', $this->openInChild($directory . '/long'));
+        self::assertStringContainsString($message, $this->openInChild($directory . '/longer'));
+        self::assertStringContainsString($message, $this->openInChild($directory . '/longer/db'));
+    }
+
     /**
      * Small values: ConfigTest checks the limits themselves, without the memory and the threads
      * that a value at its limit takes. liblbug takes any checkpointThreshold.
@@ -194,6 +313,10 @@ final class OpenLimitTest extends IntegrationTestCase
      *
      * @param array<string, int> $config
      *
+     * With $errorHandler, the answer also says what the open did to the errors of the caller: how
+     * often it called the handler, the message of error_get_last() and whether the handler of the
+     * caller is still active. "none" sets no handler.
+     *
      * @return string "opened", or the message of the library's exception
      */
     private function openInChild(
@@ -203,14 +326,29 @@ final class OpenLimitTest extends IntegrationTestCase
         array $config = [],
         bool $readOnly = false,
         bool $removeCwd = false,
+        ?string $errorHandler = null,
+        ?string $openBasedir = null,
     ): string {
         $code = <<<'PHP'
             require $argv[1];
-            [$path, $config, $connector, $readOnly, $removeCwd] = json_decode($argv[2], true);
+            [$path, $config, $connector, $readOnly, $removeCwd, $errorHandler] = json_decode($argv[2], true);
             // Loaded before the working directory goes away.
             class_exists(Ladybug\Database::class);
             if ($removeCwd) {
                 rmdir(getcwd());
+            }
+            $calls = 0;
+            $handler = null;
+            if ($errorHandler !== null) {
+                @trigger_error('before');
+                if ($errorHandler !== 'none') {
+                    $handler = static function (int $level, string $message) use (&$calls, $errorHandler): bool {
+                        ++$calls;
+
+                        return $errorHandler === 'throws' ? throw new ErrorException($message) : true;
+                    };
+                    set_error_handler($handler);
+                }
             }
             try {
                 $database = new Ladybug\Database($path, new Ladybug\Config(...$config, readOnly: $readOnly, connector: $connector));
@@ -219,6 +357,10 @@ final class OpenLimitTest extends IntegrationTestCase
                 echo 'opened';
             } catch (Ladybug\Exception\LadybugException $e) {
                 echo $e->getMessage();
+            }
+            if ($errorHandler !== null) {
+                $kept = set_error_handler(null) === $handler ? 'kept' : 'lost';
+                echo " calls={$calls} last=", error_get_last()['message'] ?? '', " handler={$kept}";
             }
             PHP;
 
@@ -230,6 +372,9 @@ final class OpenLimitTest extends IntegrationTestCase
         $connector = self::connectorUnderTest()->id();
         $built = \dirname(__DIR__, 2) . '/ext/modules/ladybug.so';
         $load = $connector === 'ext' && is_file($built) ? ['-d', "extension={$built}"] : [];
+        if ($openBasedir !== null) {
+            array_push($load, '-d', "open_basedir={$openBasedir}");
+        }
         $log = $this->directory . '/child.log';
         file_put_contents($log, '');
 
@@ -237,7 +382,7 @@ final class OpenLimitTest extends IntegrationTestCase
             [
                 PHP_BINARY, ...$load, '-r', $code, '--',
                 \dirname(__DIR__, 2) . '/vendor/autoload.php',
-                json_encode([$path, $config, $connector, $readOnly, $removeCwd], JSON_THROW_ON_ERROR),
+                json_encode([$path, $config, $connector, $readOnly, $removeCwd, $errorHandler], JSON_THROW_ON_ERROR),
             ],
             [1 => ['file', $log, 'a'], 2 => ['file', $log, 'a']],
             $pipes,
@@ -260,6 +405,37 @@ final class OpenLimitTest extends IntegrationTestCase
         self::assertSame(0, $status['exitcode'], $output);
 
         return $output;
+    }
+
+    private static function linkLimit(): int
+    {
+        return \PHP_OS_FAMILY === 'Darwin' ? 32 : 40;
+    }
+
+    private function link(string $target, string $link): void
+    {
+        if (!@symlink($target, $link)) {
+            self::markTestSkipped('This system cannot make a symbolic link.');
+        }
+        $this->links[] = $link;
+    }
+
+    /**
+     * Relative links $prefix1 to $prefix$length: the first one points to $target and each other one
+     * to the link before it.
+     *
+     * @return list<string> the paths of the links, so that the item n goes through n + 1 links
+     */
+    private function chain(string $prefix, string $target, int $length): array
+    {
+        $links = [];
+        for ($i = 1; $i <= $length; ++$i) {
+            $this->link($target, $prefix . $i);
+            $links[] = $prefix . $i;
+            $target = basename($prefix) . $i;
+        }
+
+        return $links;
     }
 
     private function limitsDirectory(): string

@@ -268,6 +268,15 @@ A relative path needs a working directory that PHP can read. A file name above 2
 read-write and writes, but `CHECKPOINT` fails with an error. A file system with shorter names
 than these has no check.
 
+The same exception comes for a path with a symbolic link loop, or with more symbolic links than
+the system follows: 32 on macOS and 40 on Linux, counted over the whole path. A name in a link
+target also has the limit of 255. A link whose target does not exist opens when the parent
+directory of the target exists; otherwise the open throws a `DatabaseException`. Two cases have no
+check, and they also stop the process: on macOS, a link with a very long target text, and a link
+loop at a file that liblbug puts next to the database (`<database>.wal`, `.shadow` or `.tmp`).
+With `open_basedir` set, PHP does not let the library read a link loop or a too long chain of
+links, so these also stop the process.
+
 A relative path starts at the working directory that `getcwd()` returns, also after `chdir()` on a
 thread safe (ZTS) PHP. There, the library puts that directory before the path that it gives to
 liblbug; `Database::$path` stays as you passed it. A path inside a Cypher statement, for example

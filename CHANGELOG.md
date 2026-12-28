@@ -48,6 +48,9 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- `new Database()` now throws an `InvalidArgumentException` for a path with a symbolic link loop,
+  with more than 32 symbolic links on macOS or 40 on Linux, or with a link target that has a name
+  above 255. Before, such a path stopped the PHP process. (#259)
 - `new Database()` now throws an `IncompatibleLibraryException` when the version of liblbug is
   why no connector works. Before, it threw a plain `ConnectorException`. (#258)
 - The extension no longer has undefined behaviour in C when it reads the INT128 minimum. The

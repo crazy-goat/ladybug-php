@@ -33,7 +33,7 @@ final class OpenLimitTest extends IntegrationTestCase
     {
         // Not with PHP: the directory iterator of PHP 8.3 on macOS cuts a name after 255 bytes, and
         // 240 characters need up to 720.
-        if (isset($this->directory)) {
+        if (($this->directory ?? '') !== '') {
             exec('rm -rf ' . escapeshellarg($this->directory . '/limits'));
         }
 
@@ -156,21 +156,16 @@ final class OpenLimitTest extends IntegrationTestCase
         $link = $this->limitsDirectory() . '/link';
         symlink($directory, $link);
 
-        try {
-            self::assertSame('opened', $this->openInChild($link . '/' . $name));
-            self::assertStringContainsString(
-                'the full path is',
-                $this->openInChild($link . '/' . $name . 'n'),
-            );
-            // A missing directory behind the link, which realpath() cannot resolve.
-            self::assertStringContainsString(
-                'the full path is',
-                $this->openInChild($link . '/' . str_repeat('m', 100) . '/db'),
-            );
-        } finally {
-            // tearDown() would follow the link.
-            unlink($link);
-        }
+        self::assertSame('opened', $this->openInChild($link . '/' . $name));
+        self::assertStringContainsString(
+            'the full path is',
+            $this->openInChild($link . '/' . $name . 'n'),
+        );
+        // A missing directory behind the link, which realpath() cannot resolve.
+        self::assertStringContainsString(
+            'the full path is',
+            $this->openInChild($link . '/' . str_repeat('m', 100) . '/db'),
+        );
     }
 
     /**

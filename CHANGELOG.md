@@ -11,12 +11,6 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
-### Changed
-
-- **Breaking:** `copyInto()` now throws a `TypeException` for a `Stringable` subclass of
-  `DateInterval`, such as `CarbonInterval`, also as a FROM or TO key. Before, it copied the
-  string of the object. For a `STRING` column, pass `(string) $interval`. (#267)
-
 ### Fixed
 
 - `copyInto()` could store wrong data without an error when the disk of the temporary directory
@@ -25,6 +19,19 @@ requirement the package refuses to run without — see
   `NULL`. All versions from 0.3.0 to 0.11.0 are affected. Check rows that you copied while the
   disk was full. Now `copyInto()` throws an `InvalidArgumentException` and copies no row. It
   writes the file in blocks, so it is also faster. (#272)
+
+## [0.11.0] - 2026-12-28
+
+Supports liblbug 0.24.x. liblbug 0.19.x is refused.
+
+### Changed
+
+- **Breaking:** `copyInto()` now throws a `TypeException` for a `Stringable` subclass of
+  `DateInterval`, such as `CarbonInterval`, also as a FROM or TO key. Before, it copied the
+  string of the object. For a `STRING` column, pass `(string) $interval`. (#267)
+
+### Fixed
+
 - A database path through a directory without search permission throws an
   `InvalidArgumentException`. Before, liblbug stopped the process. (#265)
 - PHP warnings of the library no longer reach the handler of `set_error_handler()`. With
@@ -740,7 +747,8 @@ First release. Two backends behind one API, held to the same integration suite.
 - PHP 8.2-8.5 on Linux and macOS in CI, integration suite once per backend, plus a
   static-linkage job.
 
-[Unreleased]: https://github.com/crazy-goat/ladybug-php/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/crazy-goat/ladybug-php/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/crazy-goat/ladybug-php/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/crazy-goat/ladybug-php/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/crazy-goat/ladybug-php/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/crazy-goat/ladybug-php/compare/v0.7.0...v0.8.0

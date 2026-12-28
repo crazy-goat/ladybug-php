@@ -67,27 +67,33 @@ same applies to `Handle`, which is public only because those signatures need a t
 | | ext-ladybug | FFI |
 |---|---|---|
 | Setup | `make ext` | drop in `liblbug` |
-| Row fetching | conversion in C | conversion in PHP, 3-6x slower |
+| Row fetching | conversion in C | conversion in PHP, about 8-10x slower |
 | Requirements | matching PHP ABI | `ext-ffi`, `ffi.enable` |
 | Priority | 100 | 10 |
 
 In a git checkout, `make bench` runs both backends in one process, so the numbers are
-comparable. On an M4 Pro,
-liblbug 0.19.1, PHP 8.5:
+comparable. Each cell is the median of three runs of
+`make bench BENCH_ARGS="--repeat=7 --scale=4"` (20,000 rows, 8,000 inserts, 4,000 queries) on an
+Apple M4 Pro (Mac16,8), macOS 27.3, PHP 8.4.28, liblbug 0.24.1:
 
 | scenario | unit | ext | ffi | ratio |
 |---|---|---|---|---|
-| fetch scalars | rows/s | 1,056,357 | 164,399 | 6.4x |
-| fetch nodes | nodes/s | 411,958 | 73,117 | 5.6x |
-| fetch temporal | rows/s | 513,081 | 169,262 | 3.0x |
-| insert prepared | inserts/s | 10,556 | 10,753 | 1.0x |
-| tiny queries | queries/s | 7,469 | 7,551 | 1.0x |
+| fetch scalars | rows/s | 3,511,878 | 371,299 | 9.5x |
+| iterate scalars | rows/s | 3,250,425 | 370,426 | 8.8x |
+| fetch nodes | nodes/s | 988,466 | 114,752 | 8.6x |
+| fetch temporal | rows/s | 2,823,712 | 347,216 | 8.1x |
+| insert prepared | inserts/s | 143,086 | 113,567 | 1.3x |
+| tiny queries | queries/s | 50,152 | 41,002 | 1.2x |
 
-Which says something more useful than "the extension is faster": the gap is entirely in value
-conversion. Writes and per-query overhead are bound by liblbug itself, so a write-heavy
-workload gains nothing from compiling the extension — and `DateTimeImmutable` construction
-narrows the gap to 3x even on a read path, because there PHP is doing real work rather than
-just copying scalars.
+The `fetch` rows build an array of all rows with `fetchAll()`. `iterate scalars` runs the query of
+`fetch scalars`, but only counts the rows in a `foreach`.
+
+Between the three runs, the highest and lowest value of a cell differed by at most 11 % of the
+median, except for the extension's `fetch scalars` (19 %).
+
+Which says something more useful than "the extension is faster": the large gap is in value
+conversion, on every path that reads rows. Writes and tiny queries are mostly liblbug's own work,
+so a write-heavy workload gains little from compiling the extension.
 
 Selection order:
 
@@ -679,12 +685,12 @@ Two things worth knowing:
 - **`INSTALL` segfaults when PHP loads liblbug with `RTLD_DEEPBIND`** and a system libstdc++
   is already in the process. A segfault, not an exception, so there is nothing to catch.
 
-  liblbug 0.24.1's prebuilt Linux `.so` statically links libstdc++ and exports its symbols —
-  132 of them with `STB_GNU_UNIQUE` binding, locale facet ids such as
-  `std::moneypunct<char>::id` and their init guards:
+  liblbug 0.24.1's prebuilt Linux `.so` statically links libstdc++ and exports its symbols. Some
+  have `STB_GNU_UNIQUE` binding, locale facet ids such as `std::moneypunct<char>::id` and their
+  init guards: 132 on aarch64, 131 on x86_64 (liblbug 0.24.1).
 
   ```bash
-  nm -D --defined-only lib/liblbug.so | grep -c '^[0-9a-f]* u '     # 132
+  nm -D --defined-only lib/liblbug.so | grep -c '^[0-9a-f]* u '     # 132 aarch64, 131 x86_64
   ```
 
   glibc binds `STB_GNU_UNIQUE` symbols process-wide and **ignores `RTLD_DEEPBIND` for them**,
@@ -728,13 +734,24 @@ Two things worth knowing:
 
   The real fix belongs upstream, and it is narrower than "export less". `-Wl,--exclude-libs,ALL`
   does stop the leak, and it also breaks `LOAD json`: LadybugDB's own extensions are downloaded
-  shared objects that resolve 91 `lbug::` C++ symbols from whoever loaded liblbug, so hiding
-  everything leaves them with undefined symbols. The line has to run between owners rather than
-  languages — keep `lbug_*` and anything mangled with a `lbug` type visible, hide the rest, and
-  compile with `-fno-gnu-unique`. [`ext/ladybug.map`](ext/ladybug.map) is that version script,
-  applied to our own static build, measured at 281 → 35 `std::` exports and 23 → 6
-  `STB_GNU_UNIQUE` with all three official extensions still loading. The macOS dylib exports
-  none of these symbols, so this is a Linux packaging difference rather than a design choice.
+  shared objects that import C++ symbols from whoever loaded liblbug (`json`, `fts` and `vector`
+  together import 300 distinct `lbug::` symbols), so hiding everything leaves them with undefined
+  symbols. The line has to run between owners rather than languages — keep `lbug_*` and anything
+  mangled with a `lbug` type visible, hide the rest, and compile with `-fno-gnu-unique`.
+  [`ext/ladybug.map`](ext/ladybug.map) is that version script, applied to our own static build,
+  with all three official extensions still loading. The macOS dylib exports none of these
+  symbols, so this is a Linux packaging difference rather than a design choice.
+
+  Measured on Linux aarch64 with liblbug 0.24.1, without and with the script: 111 → 98 `std::`
+  exports, and 0 → 0 `STB_GNU_UNIQUE` (the 0.24.1 static archive has none). All 98 name an
+  `lbug::` type. The commands, the last one after `INSTALL` of the three extensions:
+
+  ```bash
+  nm -DC --defined-only ext/modules/ladybug.so | grep -c '^[0-9a-f]* . std::'
+  nm -D --defined-only ext/modules/ladybug.so | grep -c '^[0-9a-f]* u '
+  find ~/.lbdb -name '*.lbug_extension' -exec nm -D --undefined-only {} + \
+    | awk '{print $NF}' | sort -u | c++filt | grep -c 'lbug::'
+  ```
 
   The tests detect the hazardous combination and skip; `LADYBUG_TEST_EXTENSIONS=1` overrides.
 
@@ -845,6 +862,7 @@ also when you run no write query, and 0.19 cannot open it after that. A read-onl
 
 | ladybug-php | liblbug | notes |
 |---|---|---|
+| 0.11.x | 0.24.x | verified against 0.24.1 |
 | 0.10.x | 0.24.x | verified against 0.24.1 |
 | 0.9.x | 0.24.x | verified against 0.24.1 |
 | 0.8.x | 0.24.x | verified against 0.24.1 |
@@ -975,7 +993,7 @@ Docker image `php:8.6-cli` is ZTS and cannot load them. On a ZTS PHP, do one of 
 - build from source (option 3)
 
 ```bash
-V=0.10.0; PHP=$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')
+V=0.11.0; PHP=$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')
 curl -sLO "https://github.com/crazy-goat/ladybug-php/releases/download/v$V/ladybug-$V-php$PHP-linux-x86_64.tar.gz"
 tar xzf "ladybug-$V-php$PHP-linux-x86_64.tar.gz"
 cp "ladybug-$V-php$PHP-linux-x86_64/ladybug.so" "$(php-config --extension-dir)/"
@@ -1027,7 +1045,7 @@ You do not need a checkout of this repository. Run these commands in an empty di
 ```bash
 # Download the script of this release, read it, then run it.
 curl -fsSL --create-dirs -o tools/fetch-liblbug.sh \
-  https://raw.githubusercontent.com/crazy-goat/ladybug-php/v0.10.0/tools/fetch-liblbug.sh
+  https://raw.githubusercontent.com/crazy-goat/ladybug-php/v0.11.0/tools/fetch-liblbug.sh
 less tools/fetch-liblbug.sh
 bash tools/fetch-liblbug.sh 0.24.1 --static   # unpacks into ./lib
 pie install crazy-goat/ladybug-ext --enable-ladybug-static --with-liblbug="$PWD/lib"

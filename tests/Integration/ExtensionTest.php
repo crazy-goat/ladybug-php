@@ -143,8 +143,10 @@ final class ExtensionTest extends IntegrationTestCase
      * `INSTALL` segfaults with liblbug 0.24.1 when a second C++ runtime is present in the
      * process, and a segfault cannot be caught — so the only safe response is to check first.
      *
-     * liblbug 0.24.1's Linux build exports its statically linked libstdc++, including 132
-     * STB_GNU_UNIQUE locale facet symbols. glibc binds those process-wide regardless of
+     * liblbug 0.24.1's Linux build exports its statically linked libstdc++, including
+     * STB_GNU_UNIQUE locale facet symbols: 132 on aarch64, 131 on x86_64 (liblbug 0.24.1),
+     * counted with `nm -D --defined-only lib/liblbug.so | grep -c '^[0-9a-f]* u '`.
+     * glibc binds those process-wide regardless of
      * RTLD_DEEPBIND, which Zend's DL_LOAD uses for every extension and for ext/ffi's dlopen —
      * so when a system libstdc++ is also loaded, liblbug's locale registry is split across two
      * runtimes and INSTALL dies compiling a std::regex. tools/repro-install-crash-dlopen.c

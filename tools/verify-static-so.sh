@@ -23,8 +23,9 @@
 # Checks 2 and 3 are the two ways to get the export set wrong, and they pull against each
 # other: glibc binds STB_GNU_UNIQUE symbols process-wide regardless of RTLD_DEEPBIND, so
 # re-exporting libstdc++'s locale facets hands the next library the split runtime that breaks
-# liblbug — while LadybugDB's downloaded extensions resolve 91 `lbug::` symbols from us and
-# fail to load without them. ext/ladybug.map draws the line; this checks it held.
+# liblbug — while LadybugDB's downloaded extensions resolve `lbug::` symbols from us (300
+# distinct ones for json, fts and vector, liblbug 0.24.1) and fail to load without them.
+# ext/ladybug.map draws the line; this checks it held.
 set -uo pipefail
 
 SO="${1:-ext/modules/ladybug.so}"
@@ -94,8 +95,8 @@ check_exports() {
     fi
 
     # The other direction: LadybugDB's downloaded extensions link against liblbug's C++ API, so
-    # hiding it turns `LOAD json` into an undefined-symbol error. 91 symbols are needed; the
-    # count here is in the thousands, and only its being non-trivial matters.
+    # hiding it turns `LOAD json` into an undefined-symbol error. The count here
+    # is in the thousands, far more than they need, and only its being non-trivial matters.
     lbug_cxx=$(printf '%s\n' "$exports" | grep -c '4lbug')
     if [ "$lbug_cxx" -gt 500 ]; then
         pass "exports liblbug's own symbols ($lbug_cxx), which its extensions resolve against"

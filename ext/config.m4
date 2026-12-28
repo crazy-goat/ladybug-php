@@ -95,10 +95,11 @@ Searched: $LBUG_SEARCH_DIRS])
         LDFLAGS="$LDFLAGS -lstdc++"
         AC_MSG_RESULT([libstdc++])
 
-        dnl A static link re-exports every global symbol taken out of the archive, including
-        dnl the STB_GNU_UNIQUE locale facet ids that glibc binds process-wide no matter what
+        dnl A static link re-exports every global symbol taken out of the archive. glibc binds
+        dnl a STB_GNU_UNIQUE one, such as a locale facet id, process-wide no matter what
         dnl RTLD_DEEPBIND says — which would make this extension the first half of the crash
-        dnl it exists to avoid. ladybug.map keeps liblbug's own symbols visible (its
+        dnl it exists to avoid. The liblbug 0.24.1 archive for Linux aarch64 has no such
+        dnl symbol, but another build of liblbug can have them. ladybug.map keeps liblbug's own symbols visible (its
         dnl downloaded extensions resolve against them) and hides the rest; the file explains
         dnl the split. --exclude-libs,ALL is the blunter alternative and breaks `LOAD json`.
         dnl It is therefore not optional: a linker that refuses it stops configure.

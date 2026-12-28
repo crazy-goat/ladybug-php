@@ -44,7 +44,7 @@ These are not ceremony — each one exists because something went wrong without 
 | `tests/Unit/LibraryVersionParityTest` | the seven places that name the supported liblbug version drifting apart. |
 | `make ext-asan && make test-asan` | use-after-free and buffer overflows in the extension. A close-ordering bug once surfaced as an 8 TB mmap failure in an unrelated test. Not run in CI: run it on a Mac (the `Makefile` says why Linux cannot). |
 | `tests/Integration/MemoryTest` | C resources that are never released. `memory_get_usage()` cannot see those. |
-| `make bench` | performance claims. The extension is about 5x faster at fetching scalars and 1.2x at writing; do not assume either. |
+| `make bench` | performance claims. The extension is about 9x faster at fetching scalars and 1.3x at writing; do not assume either. |
 
 On a macOS workstation, `make docker-test` runs the unit suite, the integration suite on
 both connectors and the `.phpt` tests on Linux, in a container that COPYs the source rather than mounting it, so it cannot leave Linux object

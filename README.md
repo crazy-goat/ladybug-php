@@ -67,34 +67,33 @@ same applies to `Handle`, which is public only because those signatures need a t
 | | ext-ladybug | FFI |
 |---|---|---|
 | Setup | `make ext` | drop in `liblbug` |
-| Row fetching | conversion in C | conversion in PHP, about 5-9x slower |
+| Row fetching | conversion in C | conversion in PHP, about 8-10x slower |
 | Requirements | matching PHP ABI | `ext-ffi`, `ffi.enable` |
 | Priority | 100 | 10 |
 
 In a git checkout, `make bench` runs both backends in one process, so the numbers are
-comparable. Measured with `make bench BENCH_ARGS="--repeat=5"` on an Apple M4 Pro (Mac16,8),
-macOS 27.3, PHP 8.4.28, liblbug 0.24.1:
+comparable. Each cell is the median of three runs of
+`make bench BENCH_ARGS="--repeat=7 --scale=4"` (20,000 rows, 8,000 inserts, 4,000 queries) on an
+Apple M4 Pro (Mac16,8), macOS 27.3, PHP 8.4.28, liblbug 0.24.1:
 
 | scenario | unit | ext | ffi | ratio |
 |---|---|---|---|---|
-| fetch scalars | rows/s | 1,673,780 | 306,046 | 5.5x |
-| iterate scalars | rows/s | 1,892,655 | 346,351 | 5.5x |
-| fetch nodes | nodes/s | 905,169 | 102,928 | 8.8x |
-| fetch temporal | rows/s | 2,349,624 | 345,603 | 6.8x |
-| insert prepared | inserts/s | 133,335 | 110,524 | 1.2x |
-| tiny queries | queries/s | 49,298 | 40,002 | 1.2x |
+| fetch scalars | rows/s | 3,511,878 | 371,299 | 9.5x |
+| iterate scalars | rows/s | 3,250,425 | 370,426 | 8.8x |
+| fetch nodes | nodes/s | 988,466 | 114,752 | 8.6x |
+| fetch temporal | rows/s | 2,823,712 | 347,216 | 8.1x |
+| insert prepared | inserts/s | 143,086 | 113,567 | 1.3x |
+| tiny queries | queries/s | 50,152 | 41,002 | 1.2x |
 
 The `fetch` rows build an array of all rows with `fetchAll()`. `iterate scalars` runs the query of
 `fetch scalars`, but only counts the rows in a `foreach`.
 
-Read the numbers as orders of magnitude, not as exact values. The table is one of three runs, the
-one with the lowest system load. In another run, the extension's two scalar rows were about two
-times higher.
+Between the three runs, the highest and lowest value of a cell differed by at most 11 % of the
+median, except for the extension's `fetch scalars` (19 %).
 
 Which says something more useful than "the extension is faster": the large gap is in value
-conversion, and it is widest for nodes, where each row has an internal id, a label and properties.
-Writes and tiny queries are mostly liblbug's own work, so a write-heavy workload gains little
-from compiling the extension.
+conversion, on every path that reads rows. Writes and tiny queries are mostly liblbug's own work,
+so a write-heavy workload gains little from compiling the extension.
 
 Selection order:
 

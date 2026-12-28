@@ -99,6 +99,7 @@ requirement the package refuses to run without — see
   `liblbug*` files before it unpacks, and it prints their names. It stops without a change when
   one of these names is a directory. It stops with an error when it cannot move a file into
   `lib/`. (#82)
+- `make ext-clean` removes all generated files also when `distclean` fails. (#92)
 
 ## [0.8.0] - 2026-12-27
 

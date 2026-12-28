@@ -74,6 +74,43 @@ final class MakefileTest extends TestCase
         self::assertFileDoesNotExist($this->root . '/ext/.build-mode');
     }
 
+    public function testExtCleanRemovesEveryGeneratedFileWhenDistcleanFails(): void
+    {
+        mkdir($this->root . '/ext/tests');
+        $generated = [];
+        foreach (file(__DIR__ . '/../../ext/.gitignore', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $pattern) {
+            if (str_starts_with($pattern, '#')) {
+                continue;
+            }
+
+            $path = 'ext/' . str_replace('*', 'x', rtrim($pattern, '/'));
+            if (str_ends_with($pattern, '/')) {
+                mkdir($this->root . '/' . $path);
+                $path .= '/x';
+            }
+
+            file_put_contents($this->root . '/' . $path, 'generated');
+            $generated[] = $path;
+        }
+
+        file_put_contents($this->root . '/ext/Makefile', "distclean:\n\t@false\n");
+        $sources = ['ext/config.m4', 'ext/ladybug.c', 'ext/tests/001-load.phpt'];
+        foreach ($sources as $file) {
+            file_put_contents($this->root . '/' . $file, 'source');
+        }
+
+        [$status, $output] = $this->make('ext-clean');
+
+        self::assertSame(0, $status, $output);
+        foreach ($generated as $file) {
+            self::assertFileDoesNotExist($this->root . '/' . $file);
+        }
+
+        foreach ($sources as $file) {
+            self::assertFileExists($this->root . '/' . $file);
+        }
+    }
+
     public function testTheInstallReproRunsWithoutABuildDirectory(): void
     {
         [$status, $output] = $this->make('docker-repro-install');

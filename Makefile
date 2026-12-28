@@ -72,8 +72,17 @@ ext-test:
 	@test -f ext/run-tests.php || cp "$$($(PHP)-config --include-dir)/../../lib/php/build/run-tests.php" ext/run-tests.php
 	cd ext && TEST_PHP_EXECUTABLE=$$(which $(PHP)) $(PHP) run-tests.php -d extension=$(EXT_SO) tests/
 
+# Everything that ext/.gitignore lists. distclean needs a complete Makefile and can fail, so
+# the removal does not depend on it. tests/*.phpt are sources.
+EXT_GENERATED := .libs build modules autom4te.cache .build-mode \
+	config.h config.h.in config.log config.status config.nice config.guess config.sub \
+	configure configure.ac aclocal.m4 libtool ltmain.sh install-sh missing mkinstalldirs \
+	Makefile Makefile.fragments Makefile.global Makefile.objects run-tests.php acinclude.m4 \
+	*.lo *.la *.o *.so *.dep *~ \
+	tests/*.diff tests/*.out tests/*.exp tests/*.log tests/*.php tests/*.sh tests/*.mem tests/*~
+
 ext-clean:
-	cd ext && ($(MAKE) -s distclean 2>/dev/null || true) && rm -rf modules .libs build configure autom4te.cache
+	cd ext && ($(MAKE) -s distclean 2>/dev/null || true) && rm -rf $(EXT_GENERATED)
 
 # Downloads the shared liblbug for this platform into lib/.
 liblbug:

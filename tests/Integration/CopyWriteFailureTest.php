@@ -43,6 +43,15 @@ final class CopyWriteFailureTest extends IntegrationTestCase
         );
     }
 
+    public function testACutLargeRowAfterSmallRowsStopsTheCopy(): void
+    {
+        // The small rows are written in full. The large row is written apart from them.
+        self::assertSame(
+            self::REFUSED,
+            $this->runChild('[["a", 1], ["b", 2], [str_repeat("x", 70000), 3]]'),
+        );
+    }
+
     private function runChild(string $rows, bool $throws = true): string
     {
         $code = <<<'PHP'

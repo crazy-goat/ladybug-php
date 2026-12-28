@@ -104,9 +104,16 @@ final class CsvSpool
             ));
         }
 
-        $this->buffer .= $line . "\n";
-        if (\strlen($this->buffer) >= self::BLOCK) {
+        // A large line is written as it is: a copy in the buffer costs its size in memory once more.
+        if (\strlen($line) >= self::BLOCK) {
             $this->flush();
+            $this->write($line);
+            $this->write("\n");
+        } else {
+            $this->buffer .= $line . "\n";
+            if (\strlen($this->buffer) >= self::BLOCK) {
+                $this->flush();
+            }
         }
 
         ++$this->rows;
@@ -163,6 +170,11 @@ final class CsvSpool
         }
 
         $this->buffer = '';
+        $this->write($data);
+    }
+
+    private function write(string $data): void
+    {
         // A short write is not false, and liblbug can load a cut last line as a smaller number.
         if (Silence::call(fn(): int|false => fwrite($this->handle, $data)) !== \strlen($data)) {
             throw new InvalidArgumentException(

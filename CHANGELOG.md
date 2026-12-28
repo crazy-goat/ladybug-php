@@ -21,6 +21,7 @@ promise.
   code that catches it for this case must change. Direct `Connector` calls do not change. (#279)
 - **Breaking:** `ConnectorFactory::register()` now throws an `InvalidArgumentException` for a class
   that does not implement `Connector`. Before, it threw a `ConnectorException`. (#284)
+- `copyInto()` writes a row of 64 KiB or more without one more copy of it in memory. (#285)
 - README now states what a 1.x minor release can change, such as the liblbug series and the PHP
   versions. It no longer says that `ARRAY` and `UNION` will get a new mapping. (#278)
 

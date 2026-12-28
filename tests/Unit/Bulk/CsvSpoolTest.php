@@ -248,6 +248,40 @@ final class CsvSpoolTest extends TestCase
         self::assertSame($expected, file_get_contents($spool->path));
     }
 
+    public function testALargeRowBetweenSmallRowsKeepsItsPlace(): void
+    {
+        $large = str_repeat('x', 100_000);
+        $spool = CsvSpool::create();
+        $this->spool = $spool;
+        foreach (['first', $large, 'last'] as $value) {
+            $spool->writeRow([$value]);
+        }
+        $spool->close();
+
+        self::assertSame("\"first\"\n\"{$large}\"\n\"last\"\n", file_get_contents($spool->path));
+    }
+
+    public function testALargeRowAfterSmallRowsNeedsNoMoreMemoryThanALargeRowAlone(): void
+    {
+        $large = str_repeat('x', 8 << 20);
+        $peak = function (int $smallRows) use ($large): int {
+            $this->spool?->discard();
+            $spool = CsvSpool::create();
+            $this->spool = $spool;
+            $before = memory_get_usage();
+            memory_reset_peak_usage();
+            for ($i = 0; $i < $smallRows; ++$i) {
+                $spool->writeRow(['small']);
+            }
+            $spool->writeRow([$large]);
+
+            return memory_get_peak_usage() - $before;
+        };
+
+        // The margin is for the buffer of small rows, far below one more copy of the large row.
+        self::assertLessThan($peak(0) + (1 << 20), $peak(100));
+    }
+
     /** @param list<mixed> $values */
     private function write(array $values): string
     {

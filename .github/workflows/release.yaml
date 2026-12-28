@@ -89,6 +89,7 @@ jobs:
       - name: Build with --enable-ladybug-static
         run: make ext-static
 
+      # No LADYBUG_REQUIRE_VERIFIED: an extension server outage only warns, it does not block a release.
       - name: Verify the binary
         run: bash tools/verify-static-so.sh
         env:

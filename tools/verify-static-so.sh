@@ -3,6 +3,9 @@
 #
 #   bash tools/verify-static-so.sh [path/to/ladybug.so]
 #
+# LADYBUG_REQUIRE_VERIFIED=1 makes a NOT VERIFIED result a failure (CI sets it on pull requests).
+# LADYBUG_VERIFY_RETRY_DELAY is the pause in seconds between INSTALL attempts (default 10).
+#
 # Run this inside the environment that breaks: a Linux process with intl loaded, so the system
 # libstdc++ is already mapped when liblbug initialises. `make docker-static` builds exactly
 # that image and calls this; CI calls it on every code change and the release workflow calls it
@@ -127,23 +130,33 @@ fi
 # INSTALL is reached through the library when there is one, and the artefact is only checked
 # for loadability when this runs against a bare .so outside a checkout.
 if [ -f vendor/autoload.php ]; then
-    # Fed on stdin. Only INSTALL may end without a verdict, when no HTTP response came back (75).
-    # Any other failure, and every failure of LOAD, is what this check is here to catch.
+    # Fed on stdin. Only INSTALL may end without a verdict (75), when three attempts got no HTTP
+    # response or a 5xx. Any other failure, and every failure of LOAD, is what this check catches.
     php -d extension="$(cd "$(dirname "$SO")" && pwd)/$(basename "$SO")" <<'PHP'
 <?php
 require getcwd() . '/vendor/autoload.php';
 $c = Ladybug\Database::inMemory(new Ladybug\Config(connector: 'ext'))->connect();
+$delay = getenv('LADYBUG_VERIFY_RETRY_DELAY');
+$delay = $delay === false ? 10 : (int) $delay;
+// liblbug's wording for a transport failure, and a server fault. Any other HTTP status is a
+// real answer (wrong URL or version).
+$unavailable = '/Failed to download extension: .*\(ERROR: (Could not establish connection|Connection timed out)\)'
+    . '|HTTP Returns: 5\d\d, Failed to download extension/';
 foreach (['json', 'fts', 'vector'] as $extension) {
-    try {
-        $c->run("INSTALL {$extension}");
-    } catch (Ladybug\Exception\QueryException $e) {
-        // liblbug's wording for a transport failure; an HTTP status is an answer, not this.
-        $offline = '/Failed to download extension: .*\(ERROR: (Could not establish connection|Connection timed out)\)/';
-        if (preg_match($offline, $e->getMessage()) !== 1) {
-            throw $e;
+    for ($attempt = 1; ; $attempt++) {
+        try {
+            $c->run("INSTALL {$extension}");
+            break;
+        } catch (Ladybug\Exception\QueryException $e) {
+            if (preg_match($unavailable, $e->getMessage()) !== 1) {
+                throw $e;
+            }
+            echo $e->getMessage(), "\n";
+            if ($attempt === 3) {
+                exit(75);
+            }
+            sleep($delay);
         }
-        echo $e->getMessage(), "\n";
-        exit(75);
     }
     $c->run("LOAD {$extension}");
 }
@@ -164,8 +177,8 @@ PHP
         fail "died on signal $((status - 128)) — the INSTALL crash is not avoided"
     elif [ "$status" -eq 75 ]; then
         # Offline containers cannot download an extension at all; that is not a linkage fault.
-        printf '  note  could not reach the extension server, no verdict on INSTALL and LOAD\n'
-        unverified='INSTALL/LOAD (extension server unreachable)'
+        printf '  note  the extension server is unavailable, no verdict on INSTALL and LOAD\n'
+        unverified='INSTALL/LOAD (extension server unavailable)'
     else
         fail "INSTALL, LOAD or the JSON round-trip failed (exit $status, see above)"
     fi
@@ -195,6 +208,9 @@ echo
 if [ -n "$unverified" ]; then
     echo "verify-static-so: NOT VERIFIED: $unverified"
     echo "::warning::verify-static-so: NOT VERIFIED: $unverified"
+    if [ "${LADYBUG_REQUIRE_VERIFIED:-}" = "1" ]; then
+        fail "NOT VERIFIED is fatal here (LADYBUG_REQUIRE_VERIFIED=1): $unverified"
+    fi
 fi
 if [ "$failures" -eq 0 ]; then
     if [ -n "$unverified" ]; then

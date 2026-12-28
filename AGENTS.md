@@ -138,7 +138,13 @@ settings the lint used, or it answers a different question.
 ZTS on Linux), `coverage` and `static-link` run only for code changes. CI
 covers Linux only: no job runs on macOS and none runs AddressSanitizer, so both are checked by
 hand on a Mac before a tag ([docs/release-workflow.md](docs/release-workflow.md)).
-`ci-ok` aggregates the results and is the check to require. The `lint` job installs pinned tools and runs only `bin/lint.sh`. Tag pushes (`v*`) run
+`ci-ok` aggregates the results and is the check to require.
+
+`static-link` downloads the `json`, `fts` and `vector` extensions from the LadybugDB extension
+server (`tools/verify-static-so.sh`). On a pull request it fails with `NOT VERIFIED is fatal here`
+when three `INSTALL` attempts get no response or an HTTP 5xx. This is a server outage, not a fault
+in the change: wait for the server, then re-run the failed job. Pushes to `main` and the release
+only warn (`NOT VERIFIED`), so read the warnings before a tag. The `lint` job installs pinned tools and runs only `bin/lint.sh`. Tag pushes (`v*`) run
 `release.yaml`: it builds the extension binaries (PHP 8.2 to 8.6, NTS, on three platforms:
 15 archives) and creates the GitHub Release from the
 `CHANGELOG.md` section.

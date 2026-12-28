@@ -259,6 +259,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    # A stalled extension server must not hold the job for hours.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -296,6 +298,9 @@ jobs:
       - name: Verify the binary
         run: bash tools/verify-static-so.sh
         env:
+          # Fatal on a pull request only: the release needs a green run on main, so an
+          # extension server outage must not turn that run red.
+          LADYBUG_REQUIRE_VERIFIED: ${{ github.event_name == 'pull_request' && '1' || '0' }}
           # The guard in ExtensionTest skips INSTALL under the hazardous conditions, which a
           # static build has to survive.
           LADYBUG_TEST_EXTENSIONS: '1'

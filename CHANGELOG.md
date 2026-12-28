@@ -14,6 +14,11 @@ promise.
 
 ## [Unreleased]
 
+### Documentation
+
+- README lists two known issues of liblbug 0.24.1 that give wrong data without an error: a filter
+  with `OR` can return wrong rows, and two connections can commit the same primary key. (#292)
+
 ## [0.13.1] - 2026-12-28
 
 Supports liblbug 0.24.x. liblbug 0.19.x is refused.

@@ -132,6 +132,28 @@ final class TimeZoneTest extends IntegrationTestCase
         self::assertSame('2024-05-06', $day->format('Y-m-d'));
     }
 
+    public function testADateKeyKeepsTheDayOfTheZoneInACopy(): void
+    {
+        $this->connection->run('CREATE NODE TABLE Day(d DATE, PRIMARY KEY(d))');
+        $this->connection->run("CREATE NODE TABLE `My 'Event`(at TIMESTAMP, PRIMARY KEY(at))");
+        $this->connection->run("CREATE REL TABLE Has(FROM Day TO `My 'Event`, FROM `My 'Event` TO Day, FROM Day TO Day)");
+        $warsaw = new \DateTimeZone('Europe/Warsaw');
+        $day = new \DateTimeImmutable('2024-05-06', $warsaw);
+        $at = new \DateTimeImmutable('2024-05-06', $warsaw);
+        $this->connection->copyInto('Day', [[$day]]);
+        $this->connection->run('CREATE (:`My \'Event` {at: $at})', ['at' => $at]);
+
+        // The pair with a quote in its name cannot be passed, so it is loaded as the only one.
+        $this->connection->run("CREATE REL TABLE Seen(FROM Day TO `My 'Event`)");
+        $this->connection->run("CREATE REL TABLE Seen2(FROM `My 'Event` TO Day)");
+
+        self::assertSame(1, $this->connection->copyInto('Seen', [[$day, $at]]));
+        self::assertSame(1, $this->connection->copyInto('Seen2', [[$at, $day]]));
+        self::assertSame(1, $this->connection->copyInto('Has', [[$day, $day]], from: 'day', to: 'DAY'));
+        // A key as text first: the date in a later row is still seen.
+        self::assertSame(2, $this->connection->copyInto('Has', [['2024-05-06', $day], [$day, $day]], from: 'Day', to: 'Day'));
+    }
+
     public function testADateColumnStillRefusesATimeThatIsNotMidnight(): void
     {
         $this->connection->run('CREATE NODE TABLE Day(id INT64, d DATE, PRIMARY KEY(id))');

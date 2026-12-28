@@ -11,6 +11,16 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Added
+
+- `copyInto()` takes `from:` and `to:`, so it can load a relationship table that has several
+  `FROM`/`TO` pairs. (#221)
+
+### Changed
+
+- `copyInto()` keeps the calendar day of the zone of the value for a `DATE` FROM or TO key, as
+  for a `DATE` column. Before, such a key was converted to UTC. (#221)
+
 ## [0.9.0] - 2026-12-28
 
 Supports liblbug 0.24.x. liblbug 0.19.x is refused.

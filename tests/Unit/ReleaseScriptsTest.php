@@ -100,16 +100,16 @@ final class ReleaseScriptsTest extends TestCase
 
     public function testRefusesAnIncompleteSet(): void
     {
-        unlink($this->directory . '/dist/' . self::archives()[14]);
+        unlink($this->directory . '/dist/' . self::archives()[9]);
 
-        $this->assertRefused($this->publish(), 'missing ' . self::archives()[14]);
+        $this->assertRefused($this->publish(), 'missing ' . self::archives()[9]);
     }
 
     public function testRefusesAnUnexpectedArchive(): void
     {
-        $this->write('dist/ladybug-1.2.2-php8.2-linux-x86_64.tar.gz', 'old');
+        $this->write('dist/ladybug-1.2.3-php8.2-macos-arm64.tar.gz', 'extra');
 
-        $this->assertRefused($this->publish(), 'expected 15 archives, got 16');
+        $this->assertRefused($this->publish(), 'expected 10 archives, got 11');
     }
 
     /**
@@ -249,7 +249,7 @@ final class ReleaseScriptsTest extends TestCase
     {
         $names = [];
         foreach (['8.2', '8.3', '8.4', '8.5', '8.6'] as $php) {
-            foreach (['linux-x86_64', 'linux-aarch64', 'macos-arm64'] as $platform) {
+            foreach (['linux-x86_64', 'linux-aarch64'] as $platform) {
                 $names[] = "ladybug-1.2.3-php{$php}-{$platform}.tar.gz";
             }
         }
@@ -334,7 +334,7 @@ final class ReleaseScriptsTest extends TestCase
     }
 
     /**
-     * The release holds all fifteen archives and a SHA256SUMS that describes exactly them.
+     * The release holds all ten archives and a SHA256SUMS that describes exactly them.
      *
      * @param array{int, string} $result
      */

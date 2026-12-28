@@ -27,7 +27,7 @@ green="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_s
 # The build matrix of release.yaml.
 expected=()
 for php in 8.2 8.3 8.4 8.5 8.6; do
-    for platform in linux-x86_64 linux-aarch64 macos-arm64; do
+    for platform in linux-x86_64 linux-aarch64; do
         expected+=("ladybug-${tag#v}-php${php}-${platform}.tar.gz")
     done
 done

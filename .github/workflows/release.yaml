@@ -35,21 +35,20 @@ jobs:
     name: php ${{ matrix.php }} / ${{ matrix.target.platform }}
     runs-on: ${{ matrix.target.os }}
     strategy:
-      # One broken combination should not cancel the other fourteen: their artifacts stay with the
+      # One broken combination should not cancel the other nine: their artifacts stay with the
       # run, so "Re-run failed jobs" only has to build what is missing. Nothing is published
-      # until all fifteen exist, because a published SHA256SUMS is never replaced.
+      # until all ten exist, because a published SHA256SUMS is never replaced.
       fail-fast: false
       matrix:
         # tools/publish-release.sh requires exactly this set of archives. setup-php installs NTS
         # builds, so no binary is for a ZTS PHP.
         php: ['8.2', '8.3', '8.4', '8.5', '8.6']
         # A dimension rather than `include:` entries — an include that introduces only new keys
-        # is merged into every existing combination, so three of them would leave four builds
+        # is merged into every existing combination, so two of them would leave five builds
         # all claiming to be the last platform in the list.
         target:
           - { os: ubuntu-latest, platform: linux-x86_64 }
           - { os: ubuntu-24.04-arm, platform: linux-aarch64 }
-          - { os: macos-latest, platform: macos-arm64 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

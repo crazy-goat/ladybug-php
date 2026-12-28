@@ -910,7 +910,7 @@ and neither connector guesses.
 |---|---|---|
 | Linux x86_64 | CI, prebuilt binary | CI |
 | Linux aarch64 | prebuilt binary | — |
-| macOS arm64 | prebuilt binary, tested by hand before a release | tested by hand before a release |
+| macOS arm64 | PIE or build from source, tested by hand before a release | tested by hand before a release |
 | macOS x86_64 | should work, never run | should work, never run |
 | Windows | **not supported** | **not supported** |
 
@@ -930,8 +930,9 @@ once per connector on each — plus a job that builds against the static archive
 `tools/verify-static-so.sh` on the result with `intl` loaded. Against liblbug 0.24.1. macOS arm64 is not part
 of CI: the test suite and AddressSanitizer are run by hand on a Mac before a release.
 
-Releases carry a built extension (NTS) for each of PHP 8.2–8.6 on `linux-x86_64`, `linux-aarch64` and
-`macos-arm64`. Every binary is verified before it is attached: the export set is checked against
+Releases carry a built extension (NTS) for each of PHP 8.2–8.6 on `linux-x86_64` and `linux-aarch64`.
+The prebuilt macOS archives end with release 0.11.0. Every binary is
+verified before it is attached: the export set is checked against
 [`ext/ladybug.map`](ext/ladybug.map), both suites run with `intl` loaded — the condition that
 crashes a dynamically linked liblbug — and a clean-room step queries through the extension with
 liblbug moved off the machine entirely.
@@ -1040,7 +1041,7 @@ under a web SAPI, which need `ffi.enable=1`, or this package's `src/` preloaded 
 ### 2. Prebuilt extension binary — no toolchain, full speed
 
 Every [release](https://github.com/crazy-goat/ladybug-php/releases) carries `ladybug.so` for
-PHP 8.2–8.6 on `linux-x86_64`, `linux-aarch64` and `macos-arm64`. The binaries for PHP 8.6 start
+PHP 8.2–8.6 on `linux-x86_64` and `linux-aarch64`. The binaries for PHP 8.6 start
 with release 0.8.0.
 
 The binaries are for non-thread-safe (NTS) PHP only. `php -v` prints `NTS` or `ZTS`. The official
@@ -1063,6 +1064,20 @@ wrong one. `SHA256SUMS` is attached to the same release. liblbug is linked into 
 so nothing else is needed on the machine; they are ~20 MB for that reason, and because [only the
 static linkage avoids the `INSTALL` crash](#ladybugdb-extensions). Debug builds of PHP are not
 covered.
+
+The prebuilt macOS archives (`macos-arm64`) end with release 0.11.0. Releases 0.12.0 and
+0.13.0 have no prebuilt archives at all. macOS stays supported. To
+install the extension on macOS, use [PIE](#pie), or
+[build it from source](#3-from-source):
+
+```bash
+git clone https://github.com/crazy-goat/ladybug-php && cd ladybug-php
+bash tools/fetch-liblbug.sh 0.24.1 --static && make ext-static
+cp ext/modules/ladybug.so "$(php-config --extension-dir)/"
+echo 'extension=ladybug.so' > "$(php-config --ini-dir)/99-ladybug.ini"
+```
+
+The build needs `phpize` and a C toolchain.
 
 ### 3. From source
 

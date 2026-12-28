@@ -11,6 +11,18 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Fixed
+
+- A direct call of `ladybug_database_open()` now throws a `Ladybug\Ext\Exception` for a negative
+  `bufferPoolSize`, `maxThreads`, `maxDbSize` or `checkpointThreshold`. Before, a negative
+  `bufferPoolSize` or `maxThreads` stopped the PHP process. This also applies to a float of -1.0 or
+  less, such as `-INF`, and to a value that PHP converts to a negative integer, such as `'-1'`.
+  The library classes do not change. (#118)
+
+## [0.10.0] - 2026-12-28
+
+Supports liblbug 0.24.x. liblbug 0.19.x is refused.
+
 ### Added
 
 - `copyInto()` takes `from:` and `to:`, so it can load a relationship table that has several
@@ -48,10 +60,6 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
-- A direct call of `ladybug_database_open()` now throws a `Ladybug\Ext\Exception` for a negative
-  `bufferPoolSize`, `maxThreads`, `maxDbSize` or `checkpointThreshold`. Before, a negative
-  `bufferPoolSize` or `maxThreads` stopped the PHP process. This also applies to a value that PHP
-  converts to a negative integer, such as `'-1'`. The library classes do not change. (#118)
 - `new Database()` now throws an `InvalidArgumentException` for a path with a symbolic link loop,
   with more than 32 symbolic links on macOS or 40 on Linux, or with a link target that has a name
   above 255. Before, such a path stopped the PHP process. (#259)
@@ -713,7 +721,8 @@ First release. Two backends behind one API, held to the same integration suite.
 - PHP 8.2-8.5 on Linux and macOS in CI, integration suite once per backend, plus a
   static-linkage job.
 
-[Unreleased]: https://github.com/crazy-goat/ladybug-php/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/crazy-goat/ladybug-php/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/crazy-goat/ladybug-php/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/crazy-goat/ladybug-php/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/crazy-goat/ladybug-php/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/crazy-goat/ladybug-php/compare/v0.6.0...v0.7.0

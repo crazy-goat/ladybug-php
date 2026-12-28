@@ -92,11 +92,16 @@ final class CopyWriteFailureTest extends IntegrationTestCase
         $built = $root . '/ext/modules/ladybug.so';
         $load = $connector === 'ext' && is_file($built) ? ['-d', "extension={$built}"] : [];
 
+        // Without the trap, SIGXFSZ stops the process. The unit of ulimit -f differs between
+        // shells, so the child measures the limit. macOS removes DYLD_INSERT_LIBRARIES from the
+        // environment of /bin/sh, and the child then cannot load an extension built with
+        // AddressSanitizer. So the value goes in as $1, and the shell exports it again.
+        $shell = 'trap "" XFSZ; ulimit -f 8; '
+            . '[ -z "$1" ] || export DYLD_INSERT_LIBRARIES="$1"; shift; exec "$@"';
+
         $process = proc_open(
             [
-                // Without the trap, SIGXFSZ stops the process. The unit of ulimit -f differs
-                // between shells, so the child measures the limit.
-                'sh', '-c', 'trap "" XFSZ; ulimit -f 8; exec "$@"', 'sh',
+                'sh', '-c', $shell, 'sh', (string) getenv('DYLD_INSERT_LIBRARIES'),
                 PHP_BINARY, ...$load,
                 '-d', "sys_temp_dir={$temporary}",
                 '-r', str_replace('ROWS', $rows, $code), '--',

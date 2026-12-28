@@ -483,7 +483,7 @@ static void ladybug_throw_unsupported(zend_string *name, zval *value)
     ladybug_throw(
         ladybug_query_error_ce,
         "Cannot bind $%s: %s%s%s%s is not supported. Use scalars, null, "
-        "DateTimeInterface, Stringable, or pass a Cypher literal.",
+        "DateTimeInterface, DateInterval, Stringable, or pass a Cypher literal.",
         ZSTR_VAL(name),
         type,
         resource_type != NULL ? " (" : "",
@@ -511,6 +511,71 @@ static zend_string *ladybug_format_datetime(zval *value)
     zval_ptr_dtor(&formatted);
 
     return result;
+}
+
+/* Throws the library's TypeException, as the FFI connector does, for an interval. */
+static void ladybug_throw_interval(zend_string *name, const char *reason)
+{
+    zend_string *class_name = zend_string_init(ZEND_STRL("Ladybug\\Exception\\TypeException"), 0);
+    zend_class_entry *ce = zend_lookup_class(class_name);
+
+    zend_string_release(class_name);
+    /* An autoloader may have thrown. */
+    if (!EG(exception)) {
+        ladybug_throw(
+            ce != NULL ? ce : ladybug_exception_ce, "Cannot bind $%s: %s", ZSTR_VAL(name), reason
+        );
+    }
+}
+
+/*
+ * Turns a DateInterval into months, days and microseconds, each with the sign of invert. days,
+ * the total that diff() adds, is not used: y, m and d hold the value. The fields are read from
+ * timelib, so a subclass cannot answer for them.
+ */
+static int ladybug_read_interval(zend_string *name, zval *value, lbug_interval_t *out)
+{
+    const php_interval_obj *object = php_interval_obj_from_obj(Z_OBJ_P(value));
+    const timelib_rel_time *diff;
+    int64_t sign;
+    int64_t months;
+    int64_t days;
+    int64_t hours;
+    int64_t minutes;
+    int64_t micros;
+
+    if (!object->initialized) {
+        ladybug_throw_interval(name, "the DateInterval is not initialised by its constructor.");
+        return FAILURE;
+    }
+    if (object->from_string) {
+        ladybug_throw_interval(name, "a DateInterval from createFromDateString() has no fields.");
+        return FAILURE;
+    }
+
+    diff = object->diff;
+    sign = diff->invert ? -1 : 1;
+
+    if (__builtin_mul_overflow(diff->y, 12, &months) ||
+        __builtin_add_overflow(months, diff->m, &months) ||
+        __builtin_mul_overflow(months, sign, &months) || months < INT32_MIN || months > INT32_MAX ||
+        __builtin_mul_overflow(diff->d, sign, &days) || days < INT32_MIN || days > INT32_MAX ||
+        __builtin_mul_overflow(diff->h, 3600, &hours) ||
+        __builtin_mul_overflow(diff->i, 60, &minutes) ||
+        __builtin_add_overflow(hours, minutes, &micros) ||
+        __builtin_add_overflow(micros, diff->s, &micros) ||
+        __builtin_mul_overflow(micros, 1000000, &micros) ||
+        __builtin_add_overflow(micros, diff->us, &micros) ||
+        __builtin_mul_overflow(micros, sign, &micros)) {
+        ladybug_throw_interval(name, "the DateInterval is out of the range of INTERVAL.");
+        return FAILURE;
+    }
+
+    out->months = (int32_t) months;
+    out->days = (int32_t) days;
+    out->micros = micros;
+
+    return SUCCESS;
 }
 
 static int ladybug_bind_parameter(zval *connection, zval *statement, zend_string *name, zval *value)
@@ -546,6 +611,16 @@ static int ladybug_bind_parameter(zval *connection, zval *statement, zend_string
         case IS_OBJECT: {
             zend_string *text = NULL;
 
+            /* Before Stringable: an interval that is also Stringable is bound as an interval. */
+            if (instanceof_function(Z_OBJCE_P(value), php_date_get_interval_ce())) {
+                lbug_interval_t interval;
+
+                if (ladybug_read_interval(name, value, &interval) != SUCCESS) {
+                    return FAILURE;
+                }
+                state = lbug_prepared_statement_bind_interval(stmt, ZSTR_VAL(name), interval);
+                break;
+            }
             /* DateTimeInterface first: it is not Stringable, and formatting it the same way
              * the FFI connector does keeps the two backends interchangeable. */
             if (instanceof_function(Z_OBJCE_P(value), php_date_get_interface_ce())) {

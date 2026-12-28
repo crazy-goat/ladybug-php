@@ -19,6 +19,12 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- `copyInto()` could store wrong data without an error when the disk of the temporary directory
+  was full, or a file size limit was reached. The write of the temporary file was cut, and
+  `COPY FROM` read the cut last row. A number or a date could load as another value, or a field as
+  `NULL`. All versions from 0.3.0 to 0.10.0 are affected. Check rows that you copied while the
+  disk was full. Now `copyInto()` throws an `InvalidArgumentException` and copies no row. It
+  writes the file in blocks, so it is also faster. (#272)
 - A database path through a directory without search permission throws an
   `InvalidArgumentException`. Before, liblbug stopped the process. (#265)
 - PHP warnings of the library no longer reach the handler of `set_error_handler()`. With

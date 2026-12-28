@@ -40,8 +40,13 @@ final class CsvSpool
 
     private const QUOTE = '"';
 
+    /** A block of this size is written at once: a warning handler for each row costs time. */
+    private const BLOCK = 65536;
+
     /** @var resource */
     private $handle;
+
+    private string $buffer = '';
 
     private int $rows = 0;
 
@@ -99,8 +104,9 @@ final class CsvSpool
             ));
         }
 
-        if (fwrite($this->handle, $line . "\n") === false) {
-            throw new InvalidArgumentException("Could not write to the temporary copy file {$this->path}.");
+        $this->buffer .= $line . "\n";
+        if (\strlen($this->buffer) >= self::BLOCK) {
+            $this->flush();
         }
 
         ++$this->rows;
@@ -132,8 +138,11 @@ final class CsvSpool
         return $this->sawNewline;
     }
 
+    /** Writes the rest of the rows. The file is complete only after this call. */
     public function close(): void
     {
+        $this->flush();
+
         if (\is_resource($this->handle)) {
             fclose($this->handle);
         }
@@ -141,8 +150,25 @@ final class CsvSpool
 
     public function discard(): void
     {
+        $this->buffer = '';
         $this->close();
         Silence::call(fn(): bool => unlink($this->path));
+    }
+
+    private function flush(): void
+    {
+        $data = $this->buffer;
+        if ($data === '') {
+            return;
+        }
+
+        $this->buffer = '';
+        // A short write is not false, and liblbug can load a cut last line as a smaller number.
+        if (Silence::call(fn(): int|false => fwrite($this->handle, $data)) !== \strlen($data)) {
+            throw new InvalidArgumentException(
+                "Could not write to the temporary copy file {$this->path}. The disk can be full.",
+            );
+        }
     }
 
     private function encode(mixed $value, bool $isDate): string

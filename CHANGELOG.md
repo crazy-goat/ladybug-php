@@ -21,7 +21,9 @@ requirement the package refuses to run without — see
   a `ConnectorException`, not a `TypeException`, when it cannot convert a timestamp or a path or
   cannot allocate memory. For direct `Connector` calls, a second `closeDatabase()` of one handle
   now does nothing on FFI, and `execute()` with parameters on a closed connection or database
-  throws a `ConnectorException`, not a `ConnectionException`. (#87)
+  throws a `ConnectorException`, not a `ConnectionException`. On the extension, a result or a
+  statement that is closed after its connection now counts as closed: a later use throws a
+  `ConnectorException`, not a `ConnectionException`. (#87)
 
 ## [0.9.0] - 2026-12-28
 

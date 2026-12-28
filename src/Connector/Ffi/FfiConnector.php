@@ -217,7 +217,7 @@ final readonly class FfiConnector implements Connector
 
             foreach ($parameters as $name => $value) {
                 // $0 and $1 are valid Cypher names, and PHP turns the key '1' into the integer 1.
-                $this->bind($statementHandle, (string) $name, $value);
+                $this->bind($connectionHandle, $statementHandle, (string) $name, $value);
             }
 
             $result = $this->alloc('lbug_query_result');
@@ -236,7 +236,7 @@ final readonly class FfiConnector implements Connector
         $this->close($this->handle($statement, 'statement'));
     }
 
-    private function bind(FfiHandle $statement, string $name, mixed $value): void
+    private function bind(FfiHandle $connection, FfiHandle $statement, string $name, mixed $value): void
     {
         // format() and __toString() are userland and may close a handle: call them before data().
         if ($value instanceof \DateTimeInterface) {
@@ -246,6 +246,7 @@ final readonly class FfiConnector implements Connector
         }
 
         $address = \FFI::addr($statement->data());
+        $connection->data();
 
         $state = match (true) {
             $value === null => $this->bindNull($address, $name),

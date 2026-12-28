@@ -243,6 +243,9 @@ final class ExtConnector implements Connector
     {
         $handle = $this->handle($statement, 'statement');
         if (!$handle->isOpen()) {
+            // Also when only the connection is closed: the handle itself is closed from now on.
+            $handle->markClosed();
+
             return;
         }
 
@@ -333,6 +336,9 @@ final class ExtConnector implements Connector
     {
         $handle = $this->handle($result, 'result');
         if (!$handle->isOpen()) {
+            // Also when only the connection is closed: the handle itself is closed from now on.
+            $handle->markClosed();
+
             return;
         }
 

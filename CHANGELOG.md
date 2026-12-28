@@ -20,6 +20,15 @@ requirement the package refuses to run without — see
 
 ### Changed
 
+- **Breaking:** `Database`, `Connection`, `PreparedStatement` and `QueryResult` cannot be cloned.
+  `clone` throws an `Error`. Before, the clone shared the native handle and closed it for the
+  original. (#256)
+- **Breaking:** `query()` and `run()` now throw a `QueryException` when a later statement of a
+  multi-statement text fails, also outside `transaction()`. Before, they returned without an
+  error outside `transaction()`, except for a syntax error. A syntax error stops the whole text
+  before any statement runs. After other errors, the earlier statements stay applied outside a
+  transaction. A second `nextResultSet()` call on one result now throws a `QueryException`.
+  Before, it returned the set after the next one. (#257)
 - **Breaking:** `Config::with()` now throws an `InvalidArgumentException` for a value of the wrong
   type, with the `TypeError` as the previous exception. Before, the `TypeError` came through, and
   `catch (LadybugException)` did not catch it. Code that catches `TypeError` from `with()` must

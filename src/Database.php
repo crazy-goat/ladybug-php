@@ -63,6 +63,9 @@ final class Database
         $this->handle = $this->connector->openDatabase(PathLimit::forConnector($path), $config);
     }
 
+    /** A clone would share the native handle. */
+    private function __clone() {}
+
     /**
      * An in-memory database, discarded when the process ends. Handy for tests and for
      * one-off graph computations.

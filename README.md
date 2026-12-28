@@ -221,6 +221,8 @@ process too.
 
 ## API
 
+`Database`, `Connection`, `PreparedStatement` and `QueryResult` cannot be cloned.
+
 ### Database
 
 ```php
@@ -473,7 +475,14 @@ $result->close();                          // optional, the destructor also rele
 ```
 
 If one call sends more than one statement, `nextResultSet()` gives the result of the next
-statement. `queryMultiple()` uses it to collect all the results.
+statement. `queryMultiple()` uses it to collect all the results. One result gives its next
+result only once. A second call on it throws a `QueryException`, so call it on the result that
+it returned. After the last statement it returns `null`, also when you call it again.
+
+When a statement fails, `query()`, `run()` and `queryMultiple()` throw a `QueryException`, also
+for a later statement. `cypher` of the exception is the whole text. A syntax error stops the
+whole text before any statement runs. After other errors, the statements before the failed one
+stay applied outside a transaction. `run()` returns the row count of the first statement.
 
 The cursor of a result only moves forward. A second `foreach` over the same result yields no
 rows; call `reset()` first. A `reset()` inside a `foreach` over the same result starts the rows

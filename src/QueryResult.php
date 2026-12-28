@@ -39,6 +39,9 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
 
     private bool $consumed = false;
 
+    /** True once nextResultSet() has returned a result. liblbug cannot return it again. */
+    private bool $advanced = false;
+
     /**
      * The first result of a multi-statement chain, null on that result itself. Its C-side
      * result owns those of all the others, so it is released last. Every successor points
@@ -73,6 +76,9 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
          */
         private readonly ?object $owner = null,  // @phpstan-ignore property.onlyWritten
     ) {}
+
+    /** A clone would share the native handle. */
+    private function __clone() {}
 
     // -- metadata ---------------------------------------------------------------------
 
@@ -343,16 +349,31 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
     }
 
     /**
-     * The next result when several statements were sent in one call, else null.
+     * The next result when several statements were sent in one call, else null. One result
+     * gives its next result only once: call this on the result that it returned.
      *
-     * @throws QueryException      if this result is closed or the next statement failed
+     * @throws QueryException      if this result is closed, if it already returned its next
+     *                             result, or if the next statement failed
      * @throws ConnectionException if the connection of this result is closed
      */
     public function nextResultSet(): ?self
     {
         $this->assertOpen();
+        if ($this->advanced) {
+            throw new QueryException(
+                'nextResultSet() was already called on this result. Call it on the result that it returned.',
+                $this->cypher,
+            );
+        }
+
         $head = $this->head ?? $this;
-        $next = $head->readAhead === [] ? $this->advance($this->handle) : array_shift($head->readAhead);
+        if ($head->readAhead === []) {
+            $next = $this->advance($this->handle);
+        } else {
+            // No liblbug call is left to make, but a closed connection must still be refused.
+            $this->connector->rowCount($this->handle);
+            $next = array_shift($head->readAhead);
+        }
 
         if (!$next instanceof Handle) {
             return null;
@@ -361,6 +382,7 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
         $successor = new self($this->connector, $next, $this->cypher, owner: $this->owner);
         $successor->head = $this->head ?? $this;
         ++$successor->head->unreleasedSuccessors;
+        $this->advanced = true;
 
         return $successor;
     }

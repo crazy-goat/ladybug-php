@@ -11,6 +11,10 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-28
+
+Supports liblbug 0.24.x. liblbug 0.19.x is refused.
+
 ### Changed
 
 - The `@throws` tags of the public API now list the exceptions that each method throws. Static
@@ -18,29 +22,29 @@ requirement the package refuses to run without — see
 - **Breaking:** `Config` now throws an `InvalidArgumentException` for a `bufferPoolSize` above
   8796093022208 (8 TiB) and for `maxThreads` above 4096. Before, a huge `bufferPoolSize` stopped
   the PHP process, and a huge `maxThreads` stopped it on macOS or blocked it on Linux. (#205)
-- `new Database()` now throws an `InvalidArgumentException` for a path that is too long: a file
-  name above 240, a directory name above 255 (UTF-16 units on macOS, bytes on Linux), or a full
-  path above 1008 bytes on macOS and 4080 on Linux. A read-only open has lower limits: a file name
-  of 232, and a full path of 1000 and 4072 bytes. The check uses the path after `~`, the working
-  directory, `.` and `..` are applied. A relative path is also refused when the working directory
-  cannot be read. Before, such a path could stop the PHP process; a too long name in a missing
-  directory gave a `DatabaseException`. (#205)
+- **Breaking:** `new Database()` now throws an `InvalidArgumentException` for a path that is too
+  long: a file name above 240, a directory name above 255 (UTF-16 units on macOS, bytes on
+  Linux), or a full path above 1008 bytes on macOS and 4080 on Linux. A read-only open has lower
+  limits: a file name of 232, and a full path of 1000 and 4072 bytes. The check uses the path
+  after `~`, the working directory, `.` and `..` are applied. A relative path is also refused
+  when the working directory cannot be read. Before, such a path could stop the PHP process; a
+  too long name in a missing directory gave a `DatabaseException`. (#205)
 - **Breaking:** a `DateTimeInterface` parameter and a `DateTimeInterface` value in `copyInto()`
   are converted to UTC before they are written. Before, the zone was dropped and the local time
   was stored as UTC. A `DATE` column in `copyInto()` keeps the calendar day of the zone of the
   value. The FROM and TO keys are converted also when the key is a `DATE`: a midnight date of
   another zone, which worked as such a key before, is now refused or selects another day. Pass
-  midnight in UTC. A `format()` method of a date subclass is no longer called. Values in UTC are stored as
-  before. Data that older versions stored from other zones does not change: rewrite it once, as
-  "Time zones" in the README shows. (#69)
-- A query error inside `transaction()` now fails the whole transaction, also when the callback
-  catches it. Later queries and statement executions on that connection throw a `QueryException`,
-  and `transaction()` rolls back and throws, with the query error as the previous exception.
-  Before, liblbug could already have rolled back, so later writes were committed one by one and
-  a part of the work stayed in the database. This includes a parameter that the library refuses
-  with a `QueryException`, such as an array: before, a caught one still committed. Inside `transaction()`, `query()` and `run()` now
-  also throw the error of a later statement of a `;` chain. A manual `BEGIN TRANSACTION` is not
-  covered. (#224)
+  midnight in UTC. A `format()` method of a date subclass is no longer called. Values in UTC are
+  stored as before. Data that older versions stored from other zones does not change: rewrite it
+  once, as "Time zones" in the README shows. (#69)
+- **Breaking:** a query error inside `transaction()` now fails the whole transaction, also when
+  the callback catches it. Later queries and statement executions on that connection throw a
+  `QueryException`, and `transaction()` rolls back and throws, with the query error as the
+  previous exception. Before, liblbug could already have rolled back, so later writes were
+  committed one by one and a part of the work stayed in the database. This includes a parameter
+  that the library refuses with a `QueryException`, such as an array: before, a caught one still
+  committed. Inside `transaction()`, `query()` and `run()` now also throw the error of a later
+  statement of a `;` chain. A manual `BEGIN TRANSACTION` is not covered. (#224)
 - **Breaking:** on Linux and other systems except macOS, `--enable-ladybug-static` now stops
   `./configure` with an error when the linker refuses `ext/ladybug.map`. Before, it built an
   extension that re-exported the C++ runtime and could crash PHP. (#74)
@@ -73,10 +77,10 @@ requirement the package refuses to run without — see
   or a fetch now waits until that call ends. A later result of a multi-statement query stays
   readable after the first one closes. This removes the known issue of 0.8.0. (#207)
 - A nested `transaction()` on one connection now throws `Nested transaction() calls are not
-  supported on one connection.` before any `BEGIN`, and does not fail the outer transaction. After a
-  failed query in the outer transaction, a nested call throws `This transaction failed.` instead. Before, the
-  caller saw liblbug's `BEGIN` error and the outer work was lost. When `COMMIT` fails,
-  `transaction()` now tries `ROLLBACK` and rethrows the `COMMIT` error. (#71)
+  supported on one connection.` before any `BEGIN`, and does not fail the outer transaction.
+  After a failed query in the outer transaction, a nested call throws `This transaction failed.`
+  instead. Before, the caller saw liblbug's `BEGIN` error and the outer work was lost. When
+  `COMMIT` fails, `transaction()` now tries `ROLLBACK` and rethrows the `COMMIT` error. (#71)
 - The extension binds a parameter value that is a PHP reference, for example after a
   `foreach` by reference. It refused such a value before. Its error for an unsupported value
   now names a resource the way the FFI connector does. (#198)
@@ -657,7 +661,8 @@ First release. Two backends behind one API, held to the same integration suite.
 - PHP 8.2-8.5 on Linux and macOS in CI, integration suite once per backend, plus a
   static-linkage job.
 
-[Unreleased]: https://github.com/crazy-goat/ladybug-php/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/crazy-goat/ladybug-php/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/crazy-goat/ladybug-php/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/crazy-goat/ladybug-php/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/crazy-goat/ladybug-php/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/crazy-goat/ladybug-php/compare/v0.5.0...v0.6.0

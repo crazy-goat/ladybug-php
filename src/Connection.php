@@ -308,7 +308,8 @@ final class Connection
      *
      * Values can be scalars, null, `DateTimeInterface` or `Stringable`. A `Stringable` object
      * is copied as its string. Lists, structs and maps have no CSV spelling. `copyInto()`
-     * rejects them. Use `CREATE` with parameters for those.
+     * rejects them. It also rejects a `DateInterval`, also a `Stringable` subclass of it. Use
+     * `CREATE` with parameters for those. For a `STRING` column, pass the string of the interval.
      *
      * @param iterable<array<string, mixed>|list<mixed>> $rows
      * @param list<string>|null                          $columns overrides the columns to copy
@@ -321,7 +322,7 @@ final class Connection
      *                                  unknown or unwanted FROM/TO pair, or if the temporary file
      *                                  cannot be created or written
      * @throws TypeException            on a value CSV cannot carry (a list, a map, NAN or a string
-     *                                  with a NUL byte), on an empty string for a column that is not
+     *                                  with a NUL byte), on a DateInterval, on an empty string for a column that is not
      *                                  STRING (liblbug would store NULL), and on a row that is a
      *                                  single null or has no value (liblbug would skip it)
      * @throws QueryException           if liblbug refuses a statement, such as for a table that does

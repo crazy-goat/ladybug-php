@@ -11,6 +11,12 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** `copyInto()` now throws a `TypeException` for a `Stringable` subclass of
+  `DateInterval`, such as `CarbonInterval`, also as a FROM or TO key. Before, it copied the
+  string of the object. For a `STRING` column, pass `(string) $interval`. (#267)
+
 ## [0.10.0] - 2026-12-28
 
 Supports liblbug 0.24.x. liblbug 0.19.x is refused.

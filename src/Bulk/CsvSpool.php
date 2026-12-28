@@ -156,6 +156,13 @@ final class CsvSpool
             // A date is checked first: it has a dialect of its own and must never be
             // flattened into text, however it would stringify.
             $value instanceof \DateTimeInterface => $this->temporal($value, $isDate),
+            // Before the text arm: a Stringable subclass, such as CarbonInterval, has a string
+            // for a person, which is not the value of the interval.
+            $value instanceof \DateInterval => throw new TypeException(\sprintf(
+                'Cannot copy a value of type %s. copyInto() does not write an interval; '
+                . 'use CREATE with a parameter instead.',
+                get_debug_type($value),
+            )),
             // Text has exactly one way into the file, whether the caller passed a string or
             // an object that returns one — so whatever string() refuses, an object cannot get
             // past. As two arms these had two sets of rules, and the second one skipped the

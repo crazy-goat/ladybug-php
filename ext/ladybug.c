@@ -670,8 +670,21 @@ static int ladybug_bind_parameter(zval *connection, zval *statement, zend_string
  */
 static bool ladybug_read_unsigned(zend_string *key, zval *value, uint64_t *out)
 {
-    zend_long number = zval_get_long(value);
+    zend_long number;
 
+    ZVAL_DEREF(value);
+    /* Before the conversion: a float below ZEND_LONG_MIN can wrap to a positive integer. */
+    if (Z_TYPE_P(value) == IS_DOUBLE && Z_DVAL_P(value) <= -1.0) {
+        ladybug_throw(
+            ladybug_exception_ce,
+            "The config value \"%s\" cannot be negative, got %g.",
+            ZSTR_VAL(key),
+            Z_DVAL_P(value)
+        );
+        return false;
+    }
+
+    number = zval_get_long(value);
     if (number < 0) {
         ladybug_throw(
             ladybug_exception_ce,

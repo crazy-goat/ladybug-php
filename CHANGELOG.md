@@ -11,6 +11,11 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Added
+
+- `copyInto()` takes `from:` and `to:`, so it can load a relationship table that has several
+  `FROM`/`TO` pairs. (#221)
+
 ### Changed
 
 - **Breaking:** `Config::with()` now throws an `InvalidArgumentException` for a value of the wrong
@@ -24,6 +29,19 @@ requirement the package refuses to run without — see
   throws a `ConnectorException`, not a `ConnectionException`. On the extension, a result or a
   statement that is closed after its connection now counts as closed: a later use throws a
   `ConnectorException`, not a `ConnectionException`. (#87)
+- `copyInto()` keeps the calendar day of the zone of the value for a `DATE` FROM or TO key, as
+  for a `DATE` column. Before, such a key was converted to UTC. (#221)
+- The Composer package and the source archives no longer contain the Docker files, the
+  benchmarks, the PHPStan stubs, `CONTRIBUTING.md`, `.clang-tidy`, `ext/.gitignore` and the
+  development scripts in `tools/`. The `Makefile` and `tools/fetch-liblbug.sh` stay. (#89)
+
+### Fixed
+
+- The extension no longer has undefined behaviour in C when it reads the INT128 minimum. The
+  returned string does not change. (#102)
+- `make ext-clean` removes all generated files also when `distclean` fails. (#92)
+- `make test-asan` says that the extension is not built when there is no `.so` file. Before, it
+  said that the file is not instrumented. (#93)
 
 ## [0.9.0] - 2026-12-28
 

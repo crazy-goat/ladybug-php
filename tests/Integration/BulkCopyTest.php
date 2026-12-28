@@ -483,18 +483,6 @@ final class BulkCopyTest extends IntegrationTestCase
         $this->connection->copyInto('nope', [['a']]);
     }
 
-    public function testARelTableWithSeveralPairsKeepsTheDatabaseError(): void
-    {
-        $this->connection->run('CREATE NODE TABLE A(id INT64, PRIMARY KEY(id))');
-        $this->connection->run('CREATE NODE TABLE B(id INT64, PRIMARY KEY(id))');
-        $this->connection->run('CREATE REL TABLE Multi(FROM A TO B, FROM B TO A, w INT64)');
-
-        $this->expectException(QueryException::class);
-        $this->expectExceptionMessage('multiple FROM and TO pairs');
-
-        $this->connection->copyInto('Multi', [[1, 1, 1]]);
-    }
-
     public function testATableCreatedInTheSameTransactionIsChecked(): void
     {
         $this->connection->transaction(static function (Connection $connection): void {
@@ -903,6 +891,110 @@ final class BulkCopyTest extends IntegrationTestCase
         self::assertStringNotContainsString('ladybug-copy-', $output);
         self::assertSame(1, substr_count($output, 'uo te'), 'only the line of sys_get_temp_dir()');
         self::assertTrue(rmdir($directory));
+    }
+
+    /**
+     * @return iterable<string, array{list<string>|null}>
+     */
+    public static function columnLists(): iterable
+    {
+        yield 'every column' => [null];
+        yield 'a column list' => [['w']];
+    }
+
+    /**
+     * @param list<string>|null $columns
+     */
+    #[DataProvider('columnLists')]
+    public function testACopyGoesIntoTheNamedPairOfARelTable(?array $columns): void
+    {
+        $this->createPairs();
+
+        self::assertSame(1, $this->connection->copyInto('R', [['a', 'b', 1]], $columns, 'A', 'B'));
+        // liblbug ignores the letter case of the pair.
+        self::assertSame(1, $this->connection->copyInto('r', [['a', 'c', 2]], $columns, 'a', 'order'));
+        self::assertSame(1, $this->connection->copyInto('R', [['c', 'a', 3]], $columns, 'Order', 'My A'));
+
+        $rows = $this->connection->query(
+            'MATCH (x)-[r:R]->(y) RETURN label(x), label(y), r.w ORDER BY r.w',
+        )->fetchAllNumeric();
+        self::assertSame([['A', 'B', 1], ['A', 'Order', 2], ['Order', 'My A', 3]], $rows);
+    }
+
+    public function testATableWithOnePairTakesItOrNone(): void
+    {
+        $this->createPairs();
+        $this->connection->run('CREATE REL TABLE One(FROM A TO B)');
+
+        self::assertSame(1, $this->connection->copyInto('One', [['a', 'b']]));
+        self::assertSame(1, $this->connection->copyInto('One', [['a', 'b']], from: 'a', to: 'B'));
+    }
+
+    /**
+     * @return iterable<string, array{string, ?string, ?string, string}>
+     */
+    public static function wrongPairs(): iterable
+    {
+        $pairs = ' Pairs: A to B, A to Order, Order to My A.';
+
+        yield 'no pair' => ['R', null, null, 'Table "R" has several FROM/TO pairs. Pass from: and to:.' . $pairs];
+        yield 'unknown pair' => ['R', 'B', 'A', 'Table "R" has no pair B to A.' . $pairs];
+        yield 'from alone' => ['R', 'A', null, 'Pass both from: and to:, or neither.'];
+        yield 'to alone' => ['R', null, 'B', 'Pass both from: and to:, or neither.'];
+        yield 'node table' => ['A', 'A', 'B', 'Table "A" is a node table. Do not pass from: and to:.'];
+        yield 'quote' => ['R', "A'", 'B', 'Not a usable table name'];
+        yield 'empty' => ['R', 'A', '', 'Not a usable table name'];
+    }
+
+    #[DataProvider('wrongPairs')]
+    public function testAWrongPairIsRefusedAndTheTransactionGoesOn(
+        string $table,
+        ?string $from,
+        ?string $to,
+        string $message,
+    ): void {
+        $this->createPairs();
+
+        $this->connection->transaction(function (Connection $connection) use ($table, $from, $to, $message): void {
+            try {
+                $connection->copyInto($table, [['a', 'b', 1]], from: $from, to: $to);
+                self::fail('The pair was not refused.');
+            } catch (InvalidArgumentException $e) {
+                self::assertStringContainsString($message, $e->getMessage());
+            }
+
+            $connection->copyInto('R', [['a', 'b', 1]], from: 'A', to: 'B');
+        });
+
+        self::assertSame(1, $this->connection->query('MATCH ()-[r:R]->() RETURN count(r)')->fetchOne());
+    }
+
+    public function testAWrongKeyInAPairFailsTheTransaction(): void
+    {
+        $this->createPairs();
+
+        try {
+            $this->connection->transaction(function (Connection $connection): void {
+                $connection->copyInto('R', [['a', 'b', 1]], from: 'A', to: 'B');
+                try {
+                    $connection->copyInto('R', [['a', 'nobody', 2]], from: 'A', to: 'B');
+                } catch (QueryException) {
+                }
+            });
+            self::fail('The transaction did not fail.');
+        } catch (QueryException) {
+        }
+
+        self::assertSame(0, $this->connection->query('MATCH ()-[r:R]->() RETURN count(r)')->fetchOne());
+    }
+
+    private function createPairs(): void
+    {
+        foreach (['A', 'B', '`Order`', '`My A`'] as $table) {
+            $this->connection->run("CREATE NODE TABLE {$table}(id STRING, PRIMARY KEY(id))");
+        }
+        $this->connection->run('CREATE REL TABLE R(FROM A TO B, FROM A TO `Order`, FROM `Order` TO `My A`, w INT64)');
+        $this->connection->run("CREATE (:A {id: 'a'}), (:B {id: 'b'}), (:`Order` {id: 'c'}), (:`My A` {id: 'a'})");
     }
 
     private function createPeople(): void

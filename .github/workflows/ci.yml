@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+  # Never use pull_request_target here: these jobs build and run the code of the pull request.
   pull_request:
     branches: [main]
   workflow_dispatch:

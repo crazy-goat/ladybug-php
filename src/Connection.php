@@ -292,8 +292,12 @@ final class Connection
      * table, and a row must have one value per column (without `$columns`: per column that is
      * not SERIAL), plus the two keys for a REL table.
      *
-     * A `DateTimeInterface` is converted to UTC. For a DATE column it is not: the day in its own
-     * zone is copied, and the time must be midnight there. The FROM and TO keys are converted.
+     * A `DateTimeInterface` is converted to UTC. For a DATE column or a DATE FROM or TO key it is
+     * not: the day in its own zone is copied, and the time must be midnight there.
+     *
+     * A REL table with several FROM/TO pairs needs `$from` and `$to`, the node table names of one
+     * pair. For a REL table, its pairs are read once per call. A `DateTimeInterface` key also
+     * reads the columns of the two node tables.
      *
      * Values can be scalars, null, `DateTimeInterface` or `Stringable`. A `Stringable` object
      * is copied as its string. Lists, structs and maps have no CSV spelling. `copyInto()`
@@ -301,11 +305,14 @@ final class Connection
      *
      * @param iterable<array<string, mixed>|list<mixed>> $rows
      * @param list<string>|null                          $columns overrides the columns to copy
+     * @param string|null                                $from    node table of the FROM keys
+     * @param string|null                                $to      node table of the TO keys
      *
      * @throws ConnectionException      if the connection is closed
      * @throws InvalidArgumentException on an unusable or unknown table or column name, a row whose
-     *                                  shape does not match the columns or the table, or if the
-     *                                  temporary file cannot be created or written
+     *                                  shape does not match the columns or the table, a missing,
+     *                                  unknown or unwanted FROM/TO pair, or if the temporary file
+     *                                  cannot be created or written
      * @throws TypeException            on a value CSV cannot carry (a list, a map, NAN or a string
      *                                  with a NUL byte), on an empty string for a column that is not
      *                                  STRING (liblbug would store NULL), and on a row that is a
@@ -316,12 +323,26 @@ final class Connection
      * @throws \Throwable               whatever the iteration of $rows, or __toString() of a row value,
      *                                  throws
      */
-    public function copyInto(string $table, iterable $rows, ?array $columns = null): int
-    {
+    public function copyInto(
+        string $table,
+        iterable $rows,
+        ?array $columns = null,
+        ?string $from = null,
+        ?string $to = null,
+    ): int {
         $this->assertOpen();
         $this->assertIdentifier($table, 'table');
         foreach ($columns ?? [] as $column) {
             $this->assertIdentifier($column, 'column');
+        }
+
+        if (($from === null) !== ($to === null)) {
+            throw new InvalidArgumentException('Pass both from: and to:, or neither.');
+        }
+
+        if ($from !== null && $to !== null) {
+            $this->assertIdentifier($from, 'table');
+            $this->assertIdentifier($to, 'table');
         }
 
         // An empty list names no column, so it is the same as none.
@@ -336,6 +357,8 @@ final class Connection
             $width = 0;
             $properties = [];
             $dateFields = [];
+            // The pair of a REL table, until a date key makes its key types matter.
+            $pair = null;
             foreach ($rows as $row) {
                 $number = $spool->rows() + 1;
                 // The first row settles the shape and the column list, so every later row is
@@ -349,6 +372,14 @@ final class Connection
                     // Read before the first value is written: it depends on the column type.
                     $properties = $this->propertiesOf($table);
                     $dateFields = $this->dateFields($properties, $columns);
+                    if ($this->keyCount($properties) !== 0) {
+                        $pair = $this->pairOf($table, $from, $to);
+                    } elseif ($from !== null) {
+                        throw new InvalidArgumentException(\sprintf(
+                            'Table "%s" is a node table. Do not pass from: and to:.',
+                            $table,
+                        ));
+                    }
                 } elseif ($this->isKeyed($row, $number) !== $keyed) {
                     throw new InvalidArgumentException(\sprintf(
                         'Row %d is %s, but the first row is %s. Every row must have the same shape.',
@@ -365,10 +396,17 @@ final class Connection
                     ));
                 }
 
-                $spool->writeRow(
-                    $keyed ? $this->orderRow($row, $columns ?? [], $number) : array_values($row),
-                    $dateFields,
-                );
+                $values = $keyed ? $this->orderRow($row, $columns ?? [], $number) : array_values($row);
+                // Keyed rows cannot carry the keys of a REL table, so only positions have them.
+                if ($pair !== null && !$keyed
+                    && (($values[0] ?? null) instanceof \DateTimeInterface
+                        || ($values[1] ?? null) instanceof \DateTimeInterface)
+                ) {
+                    $dateFields += $this->dateKeys($pair);
+                    $pair = null;
+                }
+
+                $spool->writeRow($values, $dateFields);
             }
 
             $spool->close();
@@ -386,7 +424,7 @@ final class Connection
                 $spool->emptyStrings(),
             );
 
-            return $this->copyFromFile($table, $columns ?? [], $spool);
+            return $this->copyFromFile($table, $columns ?? [], $spool, $from, $to);
         } finally {
             $spool->discard();
         }
@@ -406,6 +444,72 @@ final class Connection
         } finally {
             $result->close();
         }
+    }
+
+    /**
+     * The pair of a REL table that the rows go into: the one that is named, or else the only one.
+     * liblbug ignores the letter case of the two names, so this does too.
+     *
+     * @return array<string, string> the show_connection() row of the pair
+     */
+    private function pairOf(string $table, ?string $from, ?string $to): array
+    {
+        $result = $this->query(\sprintf("CALL show_connection('%s') RETURN *", $table));
+        try {
+            /** @var list<array<string, string>> $pairs */
+            $pairs = $result->fetchAll();
+        } finally {
+            $result->close();
+        }
+
+        if ($from === null || $to === null) {
+            if (\count($pairs) === 1) {
+                return $pairs[0];
+            }
+
+            $problem = 'several FROM/TO pairs. Pass from: and to:.';
+        } else {
+            foreach ($pairs as $pair) {
+                if (strcasecmp($pair['source table name'], $from) === 0
+                    && strcasecmp($pair['destination table name'], $to) === 0
+                ) {
+                    return $pair;
+                }
+            }
+
+            $problem = \sprintf('no pair %s to %s.', $from, $to);
+        }
+
+        throw new InvalidArgumentException(\sprintf(
+            'Table "%s" has %s Pairs: %s.',
+            $table,
+            $problem,
+            implode(', ', array_map(
+                static fn(array $pair): string => $pair['source table name'] . ' to ' . $pair['destination table name'],
+                $pairs,
+            )),
+        ));
+    }
+
+    /**
+     * @param array<string, string> $pair a show_connection() row
+     *
+     * @return array<int, true> the positions of the FROM and TO keys that are a DATE
+     */
+    private function dateKeys(array $pair): array
+    {
+        $types = [];
+        $fields = [];
+        foreach (['source', 'destination'] as $position => $end) {
+            $table = $pair[$end . ' table name'];
+            // The name comes from the catalog, so assertIdentifier() has not seen it.
+            $types[$table] ??= array_column($this->propertiesOf(addcslashes($table, "'\\")), 'type', 'name');
+            if (($types[$table][$pair[$end . ' table primary key']] ?? null) === 'DATE') {
+                $fields[$position] = true;
+            }
+        }
+
+        return $fields;
     }
 
     /**
@@ -542,8 +646,13 @@ final class Connection
     /**
      * @param list<string> $columns
      */
-    private function copyFromFile(string $table, array $columns, CsvSpool $spool): int
-    {
+    private function copyFromFile(
+        string $table,
+        array $columns,
+        CsvSpool $spool,
+        ?string $from,
+        ?string $to,
+    ): int {
         // Quoted, so that a reserved word or a space is a name too; assertIdentifier() refuses
         // a backtick, so a name cannot end the quoting.
         $target = \sprintf('`%s`', $table);
@@ -557,6 +666,11 @@ final class Connection
         $options = ["file_format='csv'", CsvSpool::DIALECT];
         if ($spool->needsSerialRead()) {
             $options[] = 'parallel=false';
+        }
+
+        // assertIdentifier() refuses a quote and a backslash in both names.
+        if ($from !== null) {
+            $options[] = \sprintf("from='%s', to='%s'", $from, $to);
         }
 
         // The temporary directory is the caller's choice, so the path can hold what ends or

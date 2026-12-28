@@ -23,8 +23,13 @@ final class OpenLimitTest extends IntegrationTestCase
 
     private string $directory;
 
+    private const DENIED = 'a directory in the path has no search permission.';
+
     /** @var list<string> */
     private array $links = [];
+
+    /** @var list<string> */
+    private array $locked = [];
 
     protected function setUp(): void
     {
@@ -36,6 +41,12 @@ final class OpenLimitTest extends IntegrationTestCase
 
     protected function tearDown(): void
     {
+        // First: nothing below such a directory can be removed.
+        foreach ($this->locked as $directory) {
+            chmod($directory, 0o700);
+        }
+        $this->locked = [];
+
         // Before the parent: the directory iterator of PHP 8.2 and 8.3 cannot remove a link loop.
         foreach ($this->links as $link) {
             unlink($link);
@@ -263,9 +274,8 @@ final class OpenLimitTest extends IntegrationTestCase
         $refused = $this->openInChild($directory . '/self', errorHandler: $handler);
         self::assertStringContainsString(\sprintf(self::LOOP, self::linkLimit()), $refused);
         self::assertStringEndsWith($untouched, $refused);
-        // Each name of these paths is outside open_basedir, so PHP warns for it. /proc stays inside:
-        // the FFI library loader reads it on Linux.
-        $basedir = \dirname(__DIR__, 2) . PATH_SEPARATOR . '/proc';
+        // Each name of these paths is outside open_basedir, so PHP warns for it.
+        $basedir = \dirname(__DIR__, 2);
         foreach (['/db', '/link'] as $name) {
             self::assertSame(
                 'opened' . $untouched,
@@ -285,6 +295,101 @@ final class OpenLimitTest extends IntegrationTestCase
         self::assertSame('opened', $this->openInChild($directory . '/long'));
         self::assertStringContainsString($message, $this->openInChild($directory . '/longer'));
         self::assertStringContainsString($message, $this->openInChild($directory . '/longer/db'));
+    }
+
+    /** liblbug stops the process when it cannot look up a name. */
+    #[TestWith([0o000])]
+    #[TestWith([0o444])]
+    #[TestWith([0o666])]
+    public function testAPathThroughADirectoryWithoutSearchPermissionIsRefused(int $mode): void
+    {
+        $directory = $this->limitsDirectory();
+        mkdir($directory . '/locked/sub', 0o777, true);
+        self::assertSame('opened', $this->openInChild($directory . '/locked/db'));
+        $this->lock($directory . '/locked', $mode);
+
+        foreach (['db', 'new', 'sub/db', 'sub/', 'missing/db'] as $name) {
+            self::assertStringContainsString(self::DENIED, $this->openInChild($directory . '/locked/' . $name), $name);
+        }
+        self::assertStringContainsString(self::DENIED, $this->openInChild($directory . '/locked/db', readOnly: true));
+        self::assertStringContainsString(self::DENIED, $this->openInChild('locked/db', $directory));
+        self::assertStringContainsString(self::DENIED, $this->openInChild('~/db', home: $directory . '/locked'));
+    }
+
+    public function testALinkThroughADirectoryWithoutSearchPermissionIsRefused(): void
+    {
+        $directory = $this->limitsDirectory();
+        mkdir($directory . '/locked/in', 0o777, true);
+        mkdir($directory . '/ok');
+        $this->link($directory . '/locked/in/db', $directory . '/absolute');
+        $this->link('locked/in/db', $directory . '/relative');
+        $this->link('locked/in', $directory . '/directory');
+        $this->link('locked/in/../../ok/db', $directory . '/through');
+        $this->link($directory . '/ok/db', $directory . '/locked/out');
+        $this->lock($directory . '/locked', 0o666);
+
+        foreach (['absolute', 'relative', 'directory/db', 'through', 'locked/out'] as $name) {
+            self::assertStringContainsString(self::DENIED, $this->openInChild($directory . '/' . $name), $name);
+        }
+        // The kernel looks up "." and ".." of a link target in the directory before it.
+        $this->link('locked/../ok/db', $directory . '/parent');
+        $this->link('locked/./../ok/db', $directory . '/current');
+        $this->link('locked/..', $directory . '/up');
+        $this->link('locked/.', $directory . '/itself');
+
+        foreach (['parent', 'current', 'up/ok/db', 'itself'] as $name) {
+            self::assertStringContainsString(self::DENIED, $this->openInChild($directory . '/' . $name), $name);
+        }
+        // liblbug removes "locked/.." from the text, so it does not look into "locked".
+        self::assertSame('opened', $this->openInChild($directory . '/locked/../ok/db'));
+    }
+
+    public function testDotsInALinkTargetNeedOnlySearchPermission(): void
+    {
+        $directory = $this->limitsDirectory();
+        mkdir($directory . '/locked');
+        mkdir($directory . '/ok');
+        $this->link('locked/../ok/db', $directory . '/parent');
+        $this->link('locked/./../ok/db', $directory . '/current');
+        $this->lock($directory . '/locked', 0o111);
+
+        self::assertSame('opened', $this->openInChild($directory . '/parent'));
+        self::assertSame('opened', $this->openInChild($directory . '/current'));
+    }
+
+    /** Search permission is enough: the check must not ask for more. */
+    #[TestWith([0o111])]
+    #[TestWith([0o100])]
+    #[TestWith([0o500])]
+    public function testADirectoryThatIsOnlySearchableStillOpens(int $mode): void
+    {
+        $directory = $this->limitsDirectory();
+        mkdir($directory . '/locked/sub', 0o777, true);
+        self::assertSame('opened', $this->openInChild($directory . '/locked/db'));
+        self::assertSame('opened', $this->openInChild($directory . '/locked/sub/db'));
+        $this->lock($directory . '/locked', $mode);
+
+        self::assertSame('opened', $this->openInChild($directory . '/locked/db'));
+        self::assertSame('opened', $this->openInChild($directory . '/locked/db', readOnly: true));
+        self::assertSame('opened', $this->openInChild($directory . '/locked/sub/db'));
+        self::assertSame('opened', $this->openInChild('locked/db', $directory));
+    }
+
+    public function testMacOsOpensALinkThatCannotBeRead(): void
+    {
+        if (\PHP_OS_FAMILY !== 'Darwin') {
+            self::markTestSkipped('Linux has no permissions on a symbolic link.');
+        }
+
+        $directory = $this->limitsDirectory();
+        mkdir($directory . '/locked');
+        $this->link('new', $directory . '/unreadable');
+        $this->link('locked/db', $directory . '/denied');
+        exec('chmod -h 000 ' . escapeshellarg($directory . '/unreadable') . ' ' . escapeshellarg($directory . '/denied'));
+        $this->lock($directory . '/locked', 0o666);
+
+        self::assertSame('opened', $this->openInChild($directory . '/unreadable'));
+        self::assertStringContainsString(self::DENIED, $this->openInChild($directory . '/denied'));
     }
 
     /**
@@ -405,6 +510,18 @@ final class OpenLimitTest extends IntegrationTestCase
         self::assertSame(0, $status['exitcode'], $output);
 
         return $output;
+    }
+
+    private function lock(string $directory, int $mode): void
+    {
+        $this->locked[] = $directory;
+        chmod($directory, 0o000);
+        clearstatcache();
+        // Not file_exists("$directory/."): a ZTS PHP removes the dot and sees the directory.
+        if (is_executable($directory)) {
+            self::markTestSkipped('This user can search every directory.');
+        }
+        chmod($directory, $mode);
     }
 
     private static function linkLimit(): int

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ladybug\Connector\Ffi;
 
 use Ladybug\Exception\ConnectorException;
+use Ladybug\Silence;
 
 /**
  * Finds liblbug on disk.
@@ -78,7 +79,7 @@ final class LibraryLocator
                 // is_file() is false for a symlink that points outside it. Without case,
                 // as on APFS. Skip the name whenever we cannot look.
                 $plantable = PHP_OS_FAMILY === 'Darwin' && ($explicit ?? '') === '' && (string) getenv('LADYBUG_LIBRARY') === ''
-                    && (($cwd = getcwd()) === false || ($names = @scandir($cwd)) === false
+                    && (($cwd = getcwd()) === false || ($names = Silence::call(static fn(): array|false => scandir($cwd))) === false
                         || preg_grep('/^' . preg_quote($path, '/') . '$/i', $names) !== []);
                 if (!$plantable && (!FfiConnector::ffiIsUsable() || LibraryLoader::canLoad($path))) {
                     return $path;
@@ -87,7 +88,8 @@ final class LibraryLocator
                 continue;
             }
 
-            if (is_file($path)) {
+            // Quietly: open_basedir makes is_file() warn.
+            if (Silence::call(static fn(): bool => is_file($path))) {
                 return $path;
             }
         }

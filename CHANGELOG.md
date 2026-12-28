@@ -19,6 +19,11 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- A database path through a directory without search permission throws an
+  `InvalidArgumentException`. Before, liblbug stopped the process. (#265)
+- PHP warnings of the library no longer reach the handler of `set_error_handler()`. With
+  `open_basedir` set and a handler that throws, `new Database()`, `LibraryLocator::find()` and
+  `ConnectorFactory::diagnostics()` threw an `ErrorException`. (#266)
 - A direct call of `ladybug_database_open()` now throws a `Ladybug\Ext\Exception` for a negative
   `bufferPoolSize`, `maxThreads`, `maxDbSize` or `checkpointThreshold`. Before, a negative
   `bufferPoolSize` or `maxThreads` stopped the PHP process. This also applies to a float of -1.0 or

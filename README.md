@@ -283,6 +283,11 @@ loop at a file that liblbug puts next to the database (`<database>.wal`, `.shado
 With `open_basedir` set, PHP does not let the library read a link loop or a too long chain of
 links, so these also stop the process.
 
+The same exception comes for a path through a directory that the process cannot search (for
+example mode 0666 or 0000), also behind a symbolic link. liblbug would stop the process. The
+check is for the user that opens the file, so root is not refused. With `open_basedir` set, the
+library cannot see a directory outside the allowed paths, and such a path still stops the process.
+
 A relative path starts at the working directory that `getcwd()` returns, also after `chdir()` on a
 thread safe (ZTS) PHP. There, the library puts that directory before the path that it gives to
 liblbug; `Database::$path` stays as you passed it. A path inside a Cypher statement, for example
@@ -301,6 +306,8 @@ Do not open a database file from a source that you do not trust.
 **PHP's `open_basedir` does not limit liblbug.** liblbug opens the files itself. Thus the
 database path and the paths in Cypher, for example in `COPY`, can point outside of
 `open_basedir`, with either connector. Do not build them from untrusted input.
+The library also looks at paths outside `open_basedir`, for example to find liblbug. It does not
+pass the PHP warnings of these checks to your error handler.
 
 **Open the database after `pcntl_fork()`, in the process that uses it.** liblbug starts threads,
 and a forked child gets only the thread that called `fork`. If a database is open at the fork,

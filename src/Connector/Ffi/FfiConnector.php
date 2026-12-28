@@ -554,8 +554,9 @@ final readonly class FfiConnector implements Connector
     /**
      * Turns a freshly produced lbug_query_result into a handle, converting a failed
      * result into a QueryException and freeing it before the throw.
+     *
+     * @param array<array-key, mixed> $parameters
      */
-    /** @param array<array-key, mixed> $parameters */
     private function checkedResult(CData $result, ?FfiHandle $parent, ?string $cypher, array $parameters = []): FfiHandle
     {
         if (!$this->ffi->lbug_query_result_is_success(\FFI::addr($result))) {

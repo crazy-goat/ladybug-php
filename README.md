@@ -281,6 +281,10 @@ is also the largest size that the database can then grow to.
 how much memory a query uses. A damaged or hostile file can use all the memory of the process.
 Do not open a database file from a source that you do not trust.
 
+**PHP's `open_basedir` does not limit liblbug.** liblbug opens the files itself. Thus the
+database path and the paths in Cypher, for example in `COPY`, can point outside of
+`open_basedir`, with either connector. Do not build them from untrusted input.
+
 **Open the database after `pcntl_fork()`, in the process that uses it.** liblbug starts threads,
 and a forked child gets only the thread that called `fork`. If a database is open at the fork,
 with either connector:
@@ -312,6 +316,23 @@ $connection->interrupt();
 ```
 
 A negative value for `setMaxThreads()` or `setQueryTimeout()` throws a `ConnectorException`.
+
+`query()` without parameters uses liblbug's direct path; with parameters it prepares and
+caches the statement, so a loop over bound values re-plans nothing. Each execution sees only
+the parameters passed to it: leaving out one that an earlier call bound fails with
+`Parameter … not found.`, as on a fresh statement (the statement is then prepared again).
+
+Two things worth knowing about parameters: bound values are never parsed as Cypher (that
+is the point), and a parameter cannot be named after a Cypher keyword — `$when` fails in
+the parser before binding happens.
+
+Numeric names work too: a list such as `[5, 7]` binds `$0` and `$1`. A name that the query
+does not declare is ignored.
+
+The cache never hands out a dead statement. A statement you `close()` is prepared again on the
+next `prepare()` or `query()` with the same text. When the 65th statement pushes the oldest out
+of the cache, that one is not closed: whoever still holds it (or a result from it) can keep
+using it, and it is freed when nothing refers to it any more, or when the connection closes.
 
 ### Transactions
 
@@ -354,16 +375,6 @@ anything, or to an error on another connection.
 The protection covers `transaction()` only. After a manual `BEGIN TRANSACTION`, a failed query
 can roll the transaction back, and later writes are then committed one by one. For the same
 reason, do not send `BEGIN`, `COMMIT` or `ROLLBACK` inside `transaction()`.
-
-`query()` without parameters uses liblbug's direct path; with parameters it prepares and
-caches the statement, so a loop over bound values re-plans nothing. Each execution sees only
-the parameters passed to it: leaving out one that an earlier call bound fails with
-`Parameter … not found.`, as on a fresh statement (the statement is then prepared again).
-
-The cache never hands out a dead statement. A statement you `close()` is prepared again on the
-next `prepare()` or `query()` with the same text. When the 65th statement pushes the oldest out
-of the cache, that one is not closed: whoever still holds it (or a result from it) can keep
-using it, and it is freed when nothing refers to it any more, or when the connection closes.
 
 ### NUL bytes
 
@@ -577,6 +588,19 @@ $connection->query('RETURN cast(cast([1, 2, 3] AS INT64[3]) AS INT64[]) AS l')->
 Cast to a `LIST` in Cypher when you want structure. This is a liblbug limitation, not a
 design choice — it will become a real mapping when the C API can read those types.
 
+`Node` and `Rel` expose properties three ways, so the call site can read however suits:
+
+```php
+$node->properties['name'];   // the array
+$node->name;                 // property access
+$node['name'];               // array access
+$node->get('name', 'default');
+```
+
+`isset()` and `??` use the PHP rule: a property with a `null` value counts as not set, and
+`get()` returns the default for it. To test that a property exists, use
+`array_key_exists('name', $node->properties)`.
+
 A `Path` (from `MATCH p = (a)-[:Knows*1..3]->(b)`) carries the same fully converted `Node` and
 `Rel` objects every other query returns:
 
@@ -675,22 +699,6 @@ Two things worth knowing:
   none of these symbols, so this is a Linux packaging difference rather than a design choice.
 
   The tests detect the hazardous combination and skip; `LADYBUG_TEST_EXTENSIONS=1` overrides.
-
-`Node` and `Rel` expose properties three ways, so the call site can read however suits:
-
-```php
-$node->properties['name'];   // the array
-$node->name;                 // property access
-$node['name'];               // array access
-$node->get('name', 'default');
-```
-
-Two things worth knowing about parameters: bound values are never parsed as Cypher (that
-is the point), and a parameter cannot be named after a Cypher keyword — `$when` fails in
-the parser before binding happens.
-
-Numeric names work too: a list such as `[5, 7]` binds `$0` and `$1`. A name that the query
-does not declare is ignored.
 
 ## Development
 

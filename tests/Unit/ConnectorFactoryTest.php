@@ -9,8 +9,11 @@ use Ladybug\Connector\ConnectorFactory;
 use Ladybug\Connector\Ext\ExtConnector;
 use Ladybug\Connector\Ffi\FfiConnector;
 use Ladybug\Connector\Ffi\LibraryLocator;
+use Ladybug\Database;
 use Ladybug\Exception\ConnectorException;
+use Ladybug\Exception\IncompatibleLibraryException;
 use Ladybug\Tests\Fake\FakeConnector;
+use Ladybug\Tests\Fake\IncompatibleConnector;
 use Ladybug\Tests\Fake\ProbeSpyConnector;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -298,6 +301,44 @@ final class ConnectorFactoryTest extends TestCase
 
         self::assertSame($first, $second, 'liblbug should be dlopened once per process');
         self::assertSame(1, FakeConnector::$constructed);
+    }
+
+    public function testAnExplicitChoiceKeepsTheIncompatibleLibraryClass(): void
+    {
+        ConnectorFactory::register('fake', IncompatibleConnector::class);
+
+        try {
+            Database::inMemory(new Config(connector: 'fake'));
+            self::fail('an unsupported liblbug must fail');
+        } catch (IncompatibleLibraryException $e) {
+            self::assertStringStartsWith('Connector "fake" was requested explicitly but is not usable', $e->getMessage());
+            self::assertStringContainsString(IncompatibleConnector::MESSAGE, $e->getMessage());
+            self::assertInstanceOf(IncompatibleLibraryException::class, $e->getPrevious());
+        }
+    }
+
+    public function testAutomaticSelectionKeepsTheIncompatibleLibraryWhenNothingWorks(): void
+    {
+        ConnectorFactory::register('ext', IncompatibleConnector::class);
+        ConnectorFactory::register('ffi', IncompatibleConnector::class);
+
+        try {
+            ConnectorFactory::create();
+            self::fail('no connector works');
+        } catch (IncompatibleLibraryException $e) {
+            self::assertStringStartsWith('No LadybugDB connector is available.', $e->getMessage());
+            self::assertStringContainsString(IncompatibleConnector::MESSAGE, $e->getMessage());
+            self::assertInstanceOf(IncompatibleLibraryException::class, $e->getPrevious());
+        }
+    }
+
+    public function testAutomaticSelectionFallsBackFromAnIncompatibleLibrary(): void
+    {
+        FakeConnector::$priorityValue = 8000;
+        ConnectorFactory::register('incompatible', IncompatibleConnector::class);
+        ConnectorFactory::register('fake', FakeConnector::class);
+
+        self::assertSame('fake', ConnectorFactory::create()->id());
     }
 
     public function testResetForgetsCustomRegistrations(): void

@@ -10,6 +10,7 @@ use Ladybug\Connector\Ffi\FfiConnector;
 use Ladybug\Connector\Ffi\LibraryLoader;
 use Ladybug\Connector\Ffi\LibraryLocator;
 use Ladybug\Exception\ConnectorException;
+use Ladybug\Exception\IncompatibleLibraryException;
 
 /**
  * Picks a connector. In order of precedence:
@@ -58,9 +59,10 @@ final class ConnectorFactory
      * Connectors are stateless with respect to databases, so one instance per backend is
      * reused for the lifetime of the process — this also means liblbug is dlopen'ed once.
      *
-     * @throws ConnectorException if the requested connector is unknown or unusable, or none is available.
-     *                            IncompatibleLibraryException is not thrown from here: it is the
-     *                            previous exception when a requested connector refuses liblbug.
+     * @throws IncompatibleLibraryException if no connector can be used and one of those tried refuses
+     *                                      the version of liblbug
+     * @throws ConnectorException           if the requested connector is unknown or unusable, or none
+     *                                      is available
      */
     public static function create(?Config $config = null): Connector
     {
@@ -82,6 +84,7 @@ final class ConnectorFactory
         }
 
         $errors = [];
+        $incompatible = null;
         foreach (self::candidateIds() as $id) {
             try {
                 return self::instantiate($id, $config);
@@ -89,12 +92,17 @@ final class ConnectorFactory
                 // A candidate can still fail to construct (e.g. a library that is present
                 // but unloadable). Fall through to the next one.
                 $errors[$id] = $e->getMessage();
+                if ($e instanceof IncompatibleLibraryException) {
+                    $incompatible ??= $e;
+                }
             }
         }
 
-        throw new ConnectorException(
-            "No LadybugDB connector is available.\n" . self::diagnosticsText($config, $errors),
-        );
+        $message = "No LadybugDB connector is available.\n" . self::diagnosticsText($config, $errors);
+
+        throw $incompatible instanceof IncompatibleLibraryException
+            ? new IncompatibleLibraryException($message, previous: $incompatible)
+            : new ConnectorException($message);
     }
 
     private static function requestedId(?Config $config): ?string
@@ -136,7 +144,10 @@ final class ConnectorFactory
         } catch (ConnectorException $e) {
             $failure ??= "Connector \"{$id}\" was requested explicitly but is not usable";
 
-            throw new ConnectorException(
+            // An application can catch the subclass, so the wrapper keeps it.
+            $wrapper = $e instanceof IncompatibleLibraryException ? $e::class : ConnectorException::class;
+
+            throw new $wrapper(
                 // The reason is in the line of this backend, so it is not repeated here.
                 "{$failure}:\n" . self::diagnosticsText($config, [$id => $e->getMessage()]),
                 $e->getCode(),

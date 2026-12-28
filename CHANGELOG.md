@@ -39,6 +39,8 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- `new Database()` now throws an `IncompatibleLibraryException` when the version of liblbug is
+  why no connector works. Before, it threw a plain `ConnectorException`. (#258)
 - The extension no longer has undefined behaviour in C when it reads the INT128 minimum. The
   returned string does not change. (#102)
 - `make ext-clean` removes all generated files also when `distclean` fails. (#92)

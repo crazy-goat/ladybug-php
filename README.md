@@ -36,7 +36,7 @@ Ladybug\Database, Connection, QueryResult      ergonomics — the API you write 
 Ladybug\Connector\ConnectorFactory             selection — which backend, and why
 Ladybug\Connector\Connector (interface)        1:1 with the liblbug C API, handle-based
    ├── Connector\Ext\ExtConnector              native extension (ext-ladybug)
-   └── Connector\Ffi\FfiConnector              FFI over liblbug.so / .dylib / .dll
+   └── Connector\Ffi\FfiConnector              FFI over liblbug.so / .dylib / lbug_shared.dll
 ```
 
 The low-level interface is one PHP method per meaningful C call, passing opaque `Handle`
@@ -1029,6 +1029,6 @@ pie install crazy-goat/ladybug-ext --enable-ladybug-static --with-liblbug="$PWD/
 It still compiles, so it needs the toolchain and liblbug on disk like option 3 — what it saves is
 knowing phpize, configure and where the INI goes. `make mirror-ext` builds that package here.
 
-## Licence
+## License
 
 MIT, matching LadybugDB.

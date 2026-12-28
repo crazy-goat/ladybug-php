@@ -148,8 +148,7 @@ liblbug's bundled C++ runtime and can crash PHP. Use a linker that accepts
     fi
     AC_MSG_RESULT([$LBUG_LIB_DIR])
 
-    dnl Absolute so the extension resolves liblbug without LD_LIBRARY_PATH; this is the
-    dnl same trap the Homebrew elephc formula falls into with symlinked Cellar paths.
+    dnl Absolute, so that the extension finds liblbug without LD_LIBRARY_PATH.
     LBUG_LIB_DIR=`cd "$LBUG_LIB_DIR" && pwd`
     PHP_ADD_LIBRARY_WITH_PATH([lbug], [$LBUG_LIB_DIR], [LADYBUG_SHARED_LIBADD])
     LDFLAGS="$LDFLAGS -Wl,-rpath,$LBUG_LIB_DIR"

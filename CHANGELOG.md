@@ -11,6 +11,12 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** `copyInto()` now throws a `TypeException` for a `Stringable` subclass of
+  `DateInterval`, such as `CarbonInterval`, also as a FROM or TO key. Before, it copied the
+  string of the object. For a `STRING` column, pass `(string) $interval`. (#267)
+
 ### Fixed
 
 - A direct call of `ladybug_database_open()` now throws a `Ladybug\Ext\Exception` for a negative

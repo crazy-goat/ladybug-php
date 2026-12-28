@@ -7,8 +7,9 @@ namespace Ladybug;
 use Ladybug\Exception\InvalidArgumentException;
 
 /**
- * Refuses a database path that the file system cannot follow: a path that is too long, or one with
- * too many symbolic links, such as a link loop. liblbug 0.24.1 does not return an error for it: a
+ * Refuses a database path that the file system cannot follow: a path that is too long, one with
+ * too many symbolic links, such as a link loop, or one through a directory without search
+ * permission. liblbug 0.24.1 does not return an error for it: a
  * C++ exception leaves its C API and the process stops.
  *
  * macOS counts a name in UTF-16 units and Linux counts it in bytes. Both count the whole path
@@ -33,7 +34,8 @@ final class PathLimit
     /**
      * @throws InvalidArgumentException if a name in the path or in a link target, or the whole
      *                                  path, is too long, if the path has too many symbolic
-     *                                  links, or if a relative path has no working directory
+     *                                  links, if a directory has no search permission, or if a
+     *                                  relative path has no working directory
      */
     public static function check(string $path, bool $readOnly): void
     {
@@ -73,7 +75,7 @@ final class PathLimit
             do {
                 $directory = substr($directory, 0, (int) strrpos($directory, '/'));
                 // Quietly: open_basedir makes realpath() warn, and the open then decides.
-                $real = $directory === '' ? false : self::quietly(static fn(): string|false => realpath($directory));
+                $real = $directory === '' ? false : Silence::call(static fn(): string|false => realpath($directory));
             } while ($real === false && $directory !== '');
 
             if ($real !== false) {
@@ -90,7 +92,10 @@ final class PathLimit
         }
 
         // One handler for the whole walk: readlink() warns for each name that is not a link.
-        self::quietly(static fn() => self::checkLinks($full));
+        $warning = '';
+        Silence::call(static function () use ($full, &$warning): void {
+            self::checkLinks($full, $warning);
+        }, $warning);
     }
 
     /**
@@ -159,8 +164,14 @@ final class PathLimit
     /**
      * Follows the symbolic links of the path as the kernel does, and stops at the limit that the
      * kernel has for one path. A target that does not exist is not an error: liblbug creates it.
+     *
+     * readlink() also tells that the kernel cannot look up a name, with the effective user of the
+     * process. is_executable() asks access(), which uses the real user and can refuse a path that
+     * opens.
+     *
+     * @param string $warning the last warning, which the caller's handler writes here
      */
-    private static function checkLinks(string $full): void
+    private static function checkLinks(string $full, string &$warning): void
     {
         $limit = \PHP_OS_FAMILY === 'Darwin' ? 32 : 40;
         $links = 0;
@@ -171,11 +182,19 @@ final class PathLimit
         while ($names !== []) {
             $name = array_pop($names);
 
-            if ($name === '' || $name === '.') {
+            if ($name === '') {
                 continue;
             }
-            if ($name === '..') {
-                $done = substr($done, 0, (int) strrpos($done, '/'));
+            // Only a link target has these. The kernel looks them up in the directory, so it
+            // needs search permission there, which a name inside tells.
+            if ($name === '.' || $name === '..') {
+                $inside = $done . '/x';
+                if (readlink($inside) === false && self::isDenied($warning, $done, self::deniedText()) && linkinfo($inside) === -1) {
+                    throw self::unsearchable();
+                }
+                if ($name === '..') {
+                    $done = substr($done, 0, (int) strrpos($done, '/'));
+                }
                 continue;
             }
 
@@ -191,10 +210,19 @@ final class PathLimit
             }
 
             // Also false outside open_basedir: the open then decides.
-            $target = readlink($done . '/' . $name);
+            $path = $done . '/' . $name;
+            $target = readlink($path);
 
             if ($target === false) {
-                $done .= '/' . $name;
+                // macOS can also deny the read of a link that it still follows: then linkinfo()
+                // works, and only a name behind the link tells whether the target can be reached.
+                if (self::isDenied($warning, $done, self::deniedText())
+                    && (linkinfo($path) === -1 || (readlink($path . '/x') === false && self::isDenied($warning, $path, self::deniedText())))
+                ) {
+                    throw self::unsearchable();
+                }
+
+                $done = $path;
                 continue;
             }
             if (++$links > $limit) {
@@ -210,26 +238,40 @@ final class PathLimit
         }
     }
 
-    /**
-     * Calls $call without its warnings. "@" is not enough: PHP still calls the handler of
-     * set_error_handler(), which can throw. A handler that returns true also keeps
-     * error_get_last() as it was.
-     *
-     * @template T
-     *
-     * @param \Closure(): T $call
-     *
-     * @return T
-     */
-    private static function quietly(\Closure $call): mixed
+    private static function unsearchable(): InvalidArgumentException
     {
-        set_error_handler(static fn(): bool => true);
+        return new InvalidArgumentException(
+            'Cannot open the database: a directory in the path has no search permission.',
+        );
+    }
 
-        try {
-            return $call();
-        } finally {
-            restore_error_handler();
+    /** The text of EACCES in the locale of the process, or null without ext-posix. */
+    private static function deniedText(): ?string
+    {
+        return \function_exists('posix_strerror') ? posix_strerror(13) : null;
+    }
+
+    /**
+     * Whether the warning of a failed lookup in $directory says EACCES. setlocale() can translate
+     * the text, and only ext-posix gives the translation. Without it, a text that is not one of the
+     * usual English ones makes access() answer. access() uses the real user, so it comes last.
+     *
+     * @param ?string $translated the result of deniedText()
+     *
+     * @phpstan-impure the file system can change between two calls
+     */
+    private static function isDenied(string $warning, string $directory, ?string $translated): bool
+    {
+        if (str_ends_with($warning, 'Permission denied')) {
+            return true;
         }
+
+        if ($translated !== null) {
+            return str_ends_with($warning, $translated);
+        }
+
+        return preg_match('/(Invalid argument|No such file or directory|Not a directory)$/D', $warning) !== 1
+            && is_dir($directory) && !is_executable($directory);
     }
 
     private static function nameLength(string $name): int

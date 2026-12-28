@@ -6,6 +6,7 @@ namespace Ladybug\Connector\Ffi;
 
 use FFI\Exception;
 use Ladybug\Exception\ConnectorException;
+use Ladybug\Silence;
 
 /**
  * The one place that loads liblbug into the process, so that the availability probe and the
@@ -35,7 +36,7 @@ final class LibraryLoader
         // Not after the '' probe of canLoad(), which succeeds for any shared library. A bare name
         // stays as it is: the loader does not look for it where realpath() does.
         if ($code !== '') {
-            self::$opened ??= str_contains($path, '/') ? (realpath($path) ?: $path) : $path;
+            self::$opened ??= str_contains($path, '/') ? (Silence::call(static fn(): string|false => realpath($path)) ?: $path) : $path;
         }
 
         return $ffi;
@@ -88,7 +89,7 @@ final class LibraryLoader
 
         $loaded = self::$opened;
         if ($loaded === null) {
-            $maps = @file_get_contents('/proc/self/maps');
+            $maps = Silence::call(static fn(): string|false => file_get_contents('/proc/self/maps'));
             if (!\is_string($maps) || preg_match('~/.*/liblbug[^/\n]*\.so[^/\n]*$~m', $maps, $match) !== 1) {
                 return null;
             }
@@ -97,7 +98,7 @@ final class LibraryLoader
         }
 
         // A path that is no ELF file cannot become a second copy: let FFI say what is wrong with it.
-        if (str_contains($path, '/') && @file_get_contents($path, length: 4) !== "\x7fELF") {
+        if (str_contains($path, '/') && Silence::call(static fn(): string|false => file_get_contents($path, length: 4)) !== "\x7fELF") {
             return null;
         }
 
@@ -165,7 +166,7 @@ final class LibraryLoader
 
         // A libstdc++ arriving after liblbug is harmless; only one already mapped splits the
         // registry. Skipping the work in the common case keeps this out of everyone's way.
-        $maps = @file_get_contents('/proc/self/maps');
+        $maps = Silence::call(static fn(): string|false => file_get_contents('/proc/self/maps'));
         if (!\is_string($maps) || !str_contains($maps, 'libstdc++')) {
             return;
         }

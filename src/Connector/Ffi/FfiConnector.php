@@ -16,6 +16,7 @@ use Ladybug\Exception\ConnectorException;
 use Ladybug\Exception\DatabaseException;
 use Ladybug\Exception\IncompatibleLibraryException;
 use Ladybug\Exception\QueryException;
+use Ladybug\Exception\TypeException;
 use Ladybug\Type\DataType;
 
 /**
@@ -241,6 +242,9 @@ final readonly class FfiConnector implements Connector
         // format() and __toString() are userland and may close a handle: call them before data().
         if ($value instanceof \DateTimeInterface) {
             $value = $value->format('Y-m-d H:i:s.u');
+        } elseif ($value instanceof \DateInterval) {
+            // Before Stringable: an interval that is also Stringable is bound as an interval.
+            $value = $this->intervalStruct($name, $value);
         } elseif ($value instanceof \Stringable) {
             $value = (string) $value;
         }
@@ -254,8 +258,9 @@ final readonly class FfiConnector implements Connector
             \is_int($value) => $this->ffi->lbug_prepared_statement_bind_int64($address, $name, $value),
             \is_float($value) => $this->ffi->lbug_prepared_statement_bind_double($address, $name, $value),
             \is_string($value) => $this->ffi->lbug_prepared_statement_bind_string($address, $name, $value),
+            $value instanceof CData => $this->ffi->lbug_prepared_statement_bind_interval($address, $name, $value),
             default => throw new QueryException(\sprintf(
-                'Cannot bind $%s: %s is not supported. Use scalars, null, DateTimeInterface, Stringable, or pass a Cypher literal.',
+                'Cannot bind $%s: %s is not supported. Use scalars, null, DateTimeInterface, DateInterval, Stringable, or pass a Cypher literal.',
                 $name,
                 get_debug_type($value),
             )),
@@ -264,6 +269,51 @@ final readonly class FfiConnector implements Connector
         if ($state !== self::OK) {
             throw new QueryException("Could not bind parameter \$$name. Is it declared in the query?");
         }
+    }
+
+    /**
+     * The months, days and microseconds of an interval, each with the sign of `invert`. `days`,
+     * the total that diff() adds, is not used: y, m and d hold the value.
+     *
+     * The base methods of DateInterval are called, so that a subclass cannot answer for them.
+     */
+    private function intervalStruct(string $name, \DateInterval $value): CData
+    {
+        static $serialize = new \ReflectionMethod(\DateInterval::class, '__serialize');
+        static $format = new \ReflectionMethod(\DateInterval::class, 'format');
+
+        try {
+            /** @var array{from_string: bool, y: int, m: int, d: int, h: int, i: int, s: int, invert: int} $fields */
+            $fields = $serialize->invoke($value);
+        } catch (\Error $e) {
+            throw new TypeException("Cannot bind \$$name: the DateInterval is not initialised by its constructor.", 0, $e);
+        }
+
+        if ($fields['from_string']) {
+            throw new TypeException("Cannot bind \$$name: a DateInterval from createFromDateString() has no fields.");
+        }
+
+        $sign = $fields['invert'] !== 0 ? -1 : 1;
+        $months = $sign * ($fields['y'] * 12 + $fields['m']);
+        $days = $sign * $fields['d'];
+        // %f is the exact count of microseconds; the float property f is not.
+        $micros = $sign * (($fields['h'] * 3600 + $fields['i'] * 60 + $fields['s']) * 1_000_000
+            + (int) $format->invoke($value, '%f'));
+
+        // An integer that overflows becomes a float.
+        if (!\is_int($months) || $months < -2147483648 || $months > 2147483647
+            || !\is_int($days) || $days < -2147483648 || $days > 2147483647
+            || !\is_int($micros)
+        ) {
+            throw new TypeException("Cannot bind \$$name: the DateInterval is out of the range of INTERVAL.");
+        }
+
+        $interval = $this->alloc('lbug_interval_t');
+        $interval->months = $months;
+        $interval->days = $days;
+        $interval->micros = $micros;
+
+        return $interval;
     }
 
     /**

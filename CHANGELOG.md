@@ -15,6 +15,8 @@ requirement the package refuses to run without — see
 
 - `copyInto()` takes `from:` and `to:`, so it can load a relationship table that has several
   `FROM`/`TO` pairs. (#221)
+- A `DateInterval` can be a query parameter. It binds an `INTERVAL`, so a value that was read
+  writes back unchanged. (#222)
 
 ### Changed
 

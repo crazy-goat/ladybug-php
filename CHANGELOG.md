@@ -9,6 +9,9 @@ Each release also states the `liblbug` versions it supports, because that is a r
 requirement the package refuses to run without — see
 [`LibraryVersion`](src/Connector/LibraryVersion.php).
 
+[What counts as public API](README.md#what-counts-as-public-api) says what the version numbers
+promise.
+
 ## [Unreleased]
 
 ### Changed
@@ -16,6 +19,8 @@ requirement the package refuses to run without — see
 - **Breaking:** `Connection::setMaxThreads()` and `Connection::setQueryTimeout()` now throw an
   `InvalidArgumentException` for a negative value. Before, they threw a `ConnectorException`, so
   code that catches it for this case must change. Direct `Connector` calls do not change. (#279)
+- README now states what a 1.x minor release can change, such as the liblbug series and the PHP
+  versions. It no longer says that `ARRAY` and `UNION` will get a new mapping. (#278)
 - **Breaking:** `copyInto()` now throws a `TypeException` for a `Stringable` subclass of
   `DateInterval`, such as `CarbonInterval`, also as a FROM or TO key. Before, it copied the
   string of the object. For a `STRING` column, pass `(string) $interval`. (#267)

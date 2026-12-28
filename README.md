@@ -631,7 +631,7 @@ $connection->query('RETURN cast(cast([1, 2, 3] AS INT64[3]) AS INT64[]) AS l')->
 ```
 
 Cast to a `LIST` in Cypher when you want structure. This is a liblbug limitation, not a
-design choice — it will become a real mapping when the C API can read those types.
+design choice.
 
 `Node` and `Rel` expose properties three ways, so the call site can read however suits:
 
@@ -940,8 +940,8 @@ Four details that are easy to get wrong:
 
 - **Implementing `Connector` or `Handle` is not covered**, though calling them is. The reasoning
   is under [Layers](#layers).
-- **Exception classes are not `final`**, on purpose, so an application can narrow one further.
-  Everything else in `src/` is final and the test above enforces it.
+- **Exception classes are not `final`**, except `IncompatibleLibraryException`, so an application
+  can narrow one further. All other classes in `src/` are final.
 - **`QueryException::$parameters` holds the values that were bound**, which in production is real
   data. `__toString()` prints the Cypher but never the parameters, so an uncaught exception or a
   log line does not leak them — but `var_dump()` and anything that serialises the object will.
@@ -951,6 +951,27 @@ Four details that are easy to get wrong:
 The `ladybug_*` functions the extension registers are not API either. They are the ABI between
 the extension and `ExtConnector`, versioned by `ExtConnector::ABI_VERSION`; write against the
 PHP classes.
+
+### What a minor release can change
+
+These rules describe 1.x. They do not limit 0.x: until 1.0.0, a minor release can change the API.
+
+- **liblbug series.** A minor release can move to a new series and drop the old one. The upgrade
+  of the database file can be one-way. A patch release does not change the series. To stay on one
+  series, require `~1.N.0`, not `^1.0` (before 1.0.0, `~0.N.0`).
+- **PHP versions.** A minor release can drop a PHP version after its end of life. PHP 8.2 reaches
+  end of life on 2026-12-31, but 1.0.0 keeps it.
+- **`ARRAY` and `UNION`** values stay `string` in 1.x. A different mapping needs an option or 2.0.
+- **`DataType`** can get new cases. Give each `match` over it a `default` arm.
+- **The extension.** A release can need a new `ladybug.so`. A minor release can change
+  `ExtConnector::ABI_VERSION`, and the CHANGELOG then says so. An extension with a different ABI
+  version counts as not available.
+- **Environment variables.** `LADYBUG_CONNECTOR`, `LADYBUG_LIBRARY`, `LADYBUG_ALLOW_ANY_LIBRARY`
+  and `LADYBUG_NO_PRELOAD` are public API.
+- **Exception messages** are not public API. Catch the class and do not compare the text.
+- **`Node` and `Rel`.** `->id`, `->label` and `->properties`, and on a `Rel` also `->src` and
+  `->dst`, are the graph values. To read a user property with one of these names, use `['id']`
+  or `get('id')`.
 
 ## Installing
 

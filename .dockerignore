@@ -37,6 +37,10 @@
 # Local files inside the allowed directories.
 **/.env*
 **/auth.json
+**/id_rsa*
+**/id_ed25519*
+**/*.pem
+**/*.key
 **/.DS_Store
 **/.claude
 **/ai-docs

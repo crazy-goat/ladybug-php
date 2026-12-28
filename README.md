@@ -71,7 +71,7 @@ same applies to `Handle`, which is public only because those signatures need a t
 | Requirements | matching PHP ABI | `ext-ffi`, `ffi.enable` |
 | Priority | 100 | 10 |
 
-`make bench` runs both backends in one process, so the numbers are comparable. On an M4 Pro,
+In a git checkout, `make bench` runs both backends in one process, so the numbers are comparable. On an M4 Pro,
 liblbug 0.19.1, PHP 8.5:
 
 | scenario | unit | ext | ffi | ratio |

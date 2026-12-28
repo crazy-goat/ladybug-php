@@ -180,12 +180,27 @@ final class IntervalParameterTest extends IntegrationTestCase
         }
     }
 
-    public function testCopyIntoRefusesAnInterval(): void
+    /** @return iterable<string, array{\DateInterval}> */
+    public static function copiedIntervals(): iterable
+    {
+        yield 'plain' => [new \DateInterval('P1D')];
+
+        yield 'subclass that is Stringable' => [new class ('P1D') extends \DateInterval implements \Stringable {
+            public function __toString(): string
+            {
+                return '1 day';
+            }
+        }];
+    }
+
+    #[DataProvider('copiedIntervals')]
+    public function testCopyIntoRefusesAnInterval(\DateInterval $interval): void
     {
         $this->connection->run('CREATE NODE TABLE Task(id INT64, took INTERVAL, PRIMARY KEY(id))');
 
         $this->expectException(TypeException::class);
-        $this->connection->copyInto('Task', [[1, new \DateInterval('P1D')]]);
+        $this->expectExceptionMessage('use CREATE with a parameter');
+        $this->connection->copyInto('Task', [[1, $interval]]);
     }
 
     /** @param array<string, int> $fields */

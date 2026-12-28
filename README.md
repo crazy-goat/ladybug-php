@@ -454,7 +454,11 @@ string; `null` stays `NULL`. Some limits remain:
 - **A string with a NUL byte is refused.** liblbug cuts a string at the NUL when it returns it.
 - **Only scalars, `null`, `DateTimeInterface` and `Stringable`.** `copyInto()` copies a
   `Stringable` object as its string. PHP arrays have no CSV spelling and are refused; use `CREATE`
-  with parameters for lists, structs and maps. It also refuses a plain `DateInterval`.
+  with parameters for lists, structs and maps. It also refuses a `DateInterval`, also a
+  `Stringable` subclass such as `CarbonInterval`, as a value and as a FROM or TO key. Use `CREATE`
+  with a parameter for an `INTERVAL`. For a `STRING` column, pass `(string) $interval` only for a
+  `Stringable` interval, such as `CarbonInterval`. For a plain `DateInterval`, pass
+  `$interval->format(...)`.
 
 ### QueryResult
 
@@ -834,6 +838,7 @@ also when you run no write query, and 0.19 cannot open it after that. A read-onl
 
 | ladybug-php | liblbug | notes |
 |---|---|---|
+| 0.10.x | 0.24.x | verified against 0.24.1 |
 | 0.9.x | 0.24.x | verified against 0.24.1 |
 | 0.8.x | 0.24.x | verified against 0.24.1 |
 | 0.7.x | 0.24.x | verified against 0.24.1 |
@@ -963,7 +968,7 @@ Docker image `php:8.6-cli` is ZTS and cannot load them. On a ZTS PHP, do one of 
 - build from source (option 3)
 
 ```bash
-V=0.9.0; PHP=$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')
+V=0.10.0; PHP=$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')
 curl -sLO "https://github.com/crazy-goat/ladybug-php/releases/download/v$V/ladybug-$V-php$PHP-linux-x86_64.tar.gz"
 tar xzf "ladybug-$V-php$PHP-linux-x86_64.tar.gz"
 cp "ladybug-$V-php$PHP-linux-x86_64/ladybug.so" "$(php-config --extension-dir)/"
@@ -1015,7 +1020,7 @@ You do not need a checkout of this repository. Run these commands in an empty di
 ```bash
 # Download the script of this release, read it, then run it.
 curl -fsSL --create-dirs -o tools/fetch-liblbug.sh \
-  https://raw.githubusercontent.com/crazy-goat/ladybug-php/v0.9.0/tools/fetch-liblbug.sh
+  https://raw.githubusercontent.com/crazy-goat/ladybug-php/v0.10.0/tools/fetch-liblbug.sh
 less tools/fetch-liblbug.sh
 bash tools/fetch-liblbug.sh 0.24.1 --static   # unpacks into ./lib
 pie install crazy-goat/ladybug-ext --enable-ladybug-static --with-liblbug="$PWD/lib"

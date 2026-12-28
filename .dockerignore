@@ -1,3 +1,49 @@
+# An allow list: a local file that is not named here (.env, auth.json, notes, tool caches,
+# dist/) must never enter the image. A new top-level file that the tests need goes here.
+*
+!.clang-format
+!.clang-tidy
+!.dockerignore
+!.gitattributes
+!.github
+!.gitignore
+!.hadolint.yaml
+!.php-cs-fixer.dist.php
+!AGENTS.md
+!CHANGELOG.md
+!CONTRIBUTING.md
+!Dockerfile
+!LICENSE
+!Makefile
+!README.md
+!benchmarks
+!bin
+!composer.json
+!docs
+!examples
+!ext
+!phpstan.neon
+!phpunit.xml
+!rector.php
+!src
+!stubs
+!tests
+!tools
+
+# The unit suite reads the workflows.
+.github/*
+!.github/workflows
+
+# Local files inside the allowed directories.
+**/.env*
+**/auth.json
+**/.DS_Store
+**/.claude
+**/ai-docs
+**/.phpunit.cache
+**/.phpunit.result.cache
+**/.php-cs-fixer.cache
+
 # Host build artefacts must never enter the image. ext/ accumulates generated files that
 # carry absolute host paths (config.status, Makefile.objects, libtool), so this is an
 # allowlist rather than a list of things to exclude — a blocklist was already incomplete
@@ -16,17 +62,3 @@ ext/*
 ext/tests/*
 !ext/tests/*.phpt
 !ext/.gitignore
-
-lib/
-vendor/
-build/
-composer.lock
-.git/
-# The unit suite reads the workflows.
-.github/*
-!.github/workflows
-
-# Worktree process files (bin/worktree.sh).
-.env.worktree
-findings.md
-review.md

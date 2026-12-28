@@ -1538,7 +1538,7 @@ PHP_MINFO_FUNCTION(ladybug)
     php_info_print_table_start();
     php_info_print_table_row(2, "ladybug support", "enabled");
     php_info_print_table_row(2, "extension version", PHP_LADYBUG_VERSION);
-    php_info_print_table_row(2, "ABI version", "1");
+    php_info_print_table_row(2, "ABI version", ZEND_TOSTR(LADYBUG_ABI_VERSION));
     {
         char *version = lbug_get_version();
 

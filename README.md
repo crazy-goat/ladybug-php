@@ -456,7 +456,9 @@ string; `null` stays `NULL`. Some limits remain:
   `Stringable` object as its string. PHP arrays have no CSV spelling and are refused; use `CREATE`
   with parameters for lists, structs and maps. It also refuses a `DateInterval`, also a
   `Stringable` subclass such as `CarbonInterval`, as a value and as a FROM or TO key. Use `CREATE`
-  with a parameter for an `INTERVAL`. For a `STRING` column, pass `(string) $interval`.
+  with a parameter for an `INTERVAL`. For a `STRING` column, pass `(string) $interval` only for a
+  `Stringable` interval, such as `CarbonInterval`. For a plain `DateInterval`, pass
+  `$interval->format(...)`.
 
 ### QueryResult
 

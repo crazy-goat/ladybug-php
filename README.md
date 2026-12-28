@@ -894,6 +894,7 @@ also when you run no write query, and 0.19 cannot open it after that. A read-onl
 
 | ladybug-php | liblbug | notes |
 |---|---|---|
+| 1.0.x | 0.24.x | verified against 0.24.1 |
 | 0.14.x | 0.24.x | verified against 0.24.1 |
 | 0.13.x | 0.24.x | verified against 0.24.1 |
 | 0.12.x | 0.24.x | verified against 0.24.1 |
@@ -999,7 +1000,7 @@ Out of scope, deliberately: user-defined functions (`create_function` in the Pyt
 
 ## What counts as public API
 
-From 1.0.0 this package follows SemVer, so it is worth being precise about what the promise
+This package follows SemVer, so it is worth being precise about what the promise
 covers. The authority is not this list but
 [`tests/Unit/ApiSurfaceTest`](tests/Unit/ApiSurfaceTest.php): every class under `src/` has to be
 classified there as public or internal, and a new one fails the suite until someone decides
@@ -1009,8 +1010,10 @@ Public: `Database`, `Connection`, `PreparedStatement`, `QueryResult`, `Config`, 
 `Ladybug\Type\` and `Ladybug\Exception\`, plus `ConnectorFactory`, `LibraryVersion`,
 `LibraryLocator`, `ExtConnector`, `FfiConnector` and the `Connector` / `Handle` interfaces.
 
-Internal, marked `@internal` and free to change in any release: `Cdef`, `ValueReader`,
-`ExtHandle`, `FfiHandle`, `CsvSpool`.
+All other classes in `src/` are internal. They are marked `@internal` and can change in any
+release. A method or a constructor marked `@internal` is also not public API, in a public
+class too. Examples are the constructors of `Connection`, `PreparedStatement` and
+`QueryResult`. Get these objects from `Database`, `Connection` and `PreparedStatement`.
 
 Four details that are easy to get wrong:
 
@@ -1030,7 +1033,7 @@ PHP classes.
 
 ### What a minor release can change
 
-These rules describe 1.x. They do not limit 0.x: until 1.0.0, a minor release can change the API.
+These rules describe 1.x. Releases before 1.0.0 could change the API in a minor version.
 
 - **liblbug series.** A minor release can move to a new series and drop the old one. The upgrade
   of the database file can be one-way. A patch release does not change the series. To stay on one
@@ -1104,7 +1107,7 @@ Docker image `php:8.6-cli` is ZTS and cannot load them. On a ZTS PHP, do one of 
 - build from source (option 3)
 
 ```bash
-V=0.14.0; PHP=$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')
+V=1.0.0; PHP=$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')
 curl -sLO "https://github.com/crazy-goat/ladybug-php/releases/download/v$V/ladybug-$V-php$PHP-linux-x86_64.tar.gz"
 tar xzf "ladybug-$V-php$PHP-linux-x86_64.tar.gz"
 cp "ladybug-$V-php$PHP-linux-x86_64/ladybug.so" "$(php-config --extension-dir)/"
@@ -1170,7 +1173,7 @@ You do not need a checkout of this repository. Run these commands in an empty di
 ```bash
 # Download the script of this release, read it, then run it.
 curl -fsSL --create-dirs -o tools/fetch-liblbug.sh \
-  https://raw.githubusercontent.com/crazy-goat/ladybug-php/v0.14.0/tools/fetch-liblbug.sh
+  https://raw.githubusercontent.com/crazy-goat/ladybug-php/v1.0.0/tools/fetch-liblbug.sh
 less tools/fetch-liblbug.sh
 bash tools/fetch-liblbug.sh 0.24.1 --static   # unpacks into ./lib
 pie install crazy-goat/ladybug-ext --enable-ladybug-static --with-liblbug="$PWD/lib"

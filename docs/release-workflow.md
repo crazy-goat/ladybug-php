@@ -26,11 +26,11 @@ gh api repos/{owner}/{repo}/milestones --jq '.[] | select(.title=="vX.Y.Z") | {t
 | New, backward compatible features | minor (`1.2.3` → `1.3.0`) |
 | Breaking changes | major (`1.2.3` → `2.0.0`) |
 
-From `1.0.0`, [What a minor release can change](../README.md#what-a-minor-release-can-change)
+[What a minor release can change](../README.md#what-a-minor-release-can-change)
 lists changes that do not need a major release.
 
-Before `1.0.0`, breaking changes bump the minor version. The milestone title
-already holds the planned version. Change the milestone title if the plan changed.
+The milestone title already holds the planned version. Change the milestone title if the
+plan changed.
 
 ## 3. Prepare the CHANGELOG (pull request)
 

@@ -21,6 +21,14 @@ promise.
   code that catches it for this case must change. Direct `Connector` calls do not change. (#279)
 - README now states what a 1.x minor release can change, such as the liblbug series and the PHP
   versions. It no longer says that `ARRAY` and `UNION` will get a new mapping. (#278)
+### Fixed
+
+- `copyInto()` could store wrong data without an error when the disk of the temporary directory
+  was full, or a file size limit was reached. The write of the temporary file was cut, and
+  `COPY FROM` read the cut last row. A number or a date could load as another value, or a field as
+  `NULL`. All versions from 0.3.0 to 0.11.0 are affected. Check rows that you copied while the
+  disk was full. Now `copyInto()` throws an `InvalidArgumentException` and copies no row. It
+  writes the file in blocks, so it is also faster. (#272)
 
 ## [0.11.0] - 2026-12-28
 

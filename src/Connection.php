@@ -820,8 +820,9 @@ final class Connection
     /**
      * @param int $threads 0 lets liblbug decide
      *
-     * @throws ConnectionException if the connection is closed
-     * @throws ConnectorException  if the count is negative or liblbug refuses it
+     * @throws ConnectionException      if the connection is closed
+     * @throws InvalidArgumentException if the count is negative
+     * @throws ConnectorException       if liblbug refuses it
      */
     public function setMaxThreads(int $threads): self
     {
@@ -833,8 +834,9 @@ final class Connection
     }
 
     /**
-     * @throws ConnectionException if the connection is closed
-     * @throws ConnectorException  if the timeout is negative or liblbug refuses it
+     * @throws ConnectionException      if the connection is closed
+     * @throws InvalidArgumentException if the timeout is negative
+     * @throws ConnectorException       if liblbug refuses it
      */
     public function setQueryTimeout(int $timeoutMs): self
     {
@@ -892,7 +894,7 @@ final class Connection
     private static function assertNotNegative(string $setting, int $value): void
     {
         if ($value < 0) {
-            throw new ConnectorException("The {$setting} cannot be negative, got {$value}.");
+            throw new InvalidArgumentException("The {$setting} cannot be negative, got {$value}.");
         }
     }
 

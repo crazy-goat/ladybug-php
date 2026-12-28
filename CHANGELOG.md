@@ -11,6 +11,11 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Fixed
+
+- A database path through a directory without search permission throws an
+  `InvalidArgumentException`. Before, liblbug stopped the process. (#265)
+
 ## [0.10.0] - 2026-12-28
 
 Supports liblbug 0.24.x. liblbug 0.19.x is refused.

@@ -18,6 +18,17 @@ requirement the package refuses to run without — see
 
 ### Changed
 
+- **Breaking:** `Config::with()` now throws an `InvalidArgumentException` for a value of the wrong
+  type, with the `TypeError` as the previous exception. Before, the `TypeError` came through, and
+  `catch (LadybugException)` did not catch it. Code that catches `TypeError` from `with()` must
+  change. The constructor still throws a `TypeError`. (#86)
+- **Breaking:** the two connectors now throw the same exception classes. The FFI connector throws
+  a `ConnectorException`, not a `TypeException`, when it cannot convert a timestamp or a path or
+  cannot allocate memory. For direct `Connector` calls, a second `closeDatabase()` of one handle
+  now does nothing on FFI, and `execute()` with parameters on a closed connection or database
+  throws a `ConnectorException`, not a `ConnectionException`. On the extension, a result or a
+  statement that is closed after its connection now counts as closed: a later use throws a
+  `ConnectorException`, not a `ConnectionException`. (#87)
 - `copyInto()` keeps the calendar day of the zone of the value for a `DATE` FROM or TO key, as
   for a `DATE` column. Before, such a key was converted to UTC. (#221)
 - The Composer package and the source archives no longer contain the Docker files, the

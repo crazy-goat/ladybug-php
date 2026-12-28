@@ -10,7 +10,6 @@ use Ladybug\Exception\ConnectionException;
 use Ladybug\Exception\ConnectorException;
 use Ladybug\Exception\LadybugException;
 use Ladybug\Exception\QueryException;
-use Ladybug\Exception\TypeException;
 use Ladybug\Type\DataType;
 
 /**
@@ -149,7 +148,6 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
      * @throws QueryException      if this result is closed or the next row cannot be read
      * @throws ConnectionException if the connection of this result is closed
      * @throws ConnectorException  if a value cannot be converted to PHP
-     * @throws TypeException       (FFI) on a timestamp or a path that cannot be converted
      */
     public function fetchRow(): ?array
     {
@@ -169,7 +167,6 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
      * @throws QueryException      if this result is closed or the next row cannot be read
      * @throws ConnectionException if the connection of this result is closed
      * @throws ConnectorException  if a value cannot be converted to PHP
-     * @throws TypeException       (FFI) on a timestamp or a path that cannot be converted
      */
     public function fetchNumeric(): ?array
     {
@@ -190,7 +187,6 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
      * @throws QueryException      if this result is closed or the next row cannot be read
      * @throws ConnectionException if the connection of this result is closed
      * @throws ConnectorException  if a value cannot be converted to PHP
-     * @throws TypeException       (FFI) on a timestamp or a path that cannot be converted
      */
     public function fetchOne(): mixed
     {
@@ -203,7 +199,6 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
      * @throws QueryException      if this result is closed or the next row cannot be read
      * @throws ConnectionException if the connection of this result is closed
      * @throws ConnectorException  if a value cannot be converted to PHP
-     * @throws TypeException       (FFI) on a timestamp or a path that cannot be converted
      */
     public function fetchAll(): array
     {
@@ -224,7 +219,6 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
      * @throws QueryException      if this result is closed or the next row cannot be read
      * @throws ConnectionException if the connection of this result is closed
      * @throws ConnectorException  if a value cannot be converted to PHP
-     * @throws TypeException       (FFI) on a timestamp or a path that cannot be converted
      */
     public function fetchAllNumeric(): array
     {
@@ -247,7 +241,6 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
      *                             not have
      * @throws ConnectionException if the connection of this result is closed
      * @throws ConnectorException  if a value cannot be converted to PHP
-     * @throws TypeException       (FFI) on a timestamp or a path that cannot be converted
      */
     public function fetchColumn(int|string $column = 0): array
     {
@@ -278,7 +271,6 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
      *                             have, or on a key that is not an int or a string
      * @throws ConnectionException if the connection of this result is closed
      * @throws ConnectorException  if a value cannot be converted to PHP
-     * @throws TypeException       (FFI) on a timestamp or a path that cannot be converted
      */
     public function fetchAllKeyedBy(int|string $column): array
     {
@@ -319,7 +311,6 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
      * @throws QueryException      during the iteration, as for fetchNumeric()
      * @throws ConnectionException if the connection of this result is closed
      * @throws ConnectorException  if a value cannot be converted to PHP
-     * @throws TypeException       (FFI) on a timestamp or a path that cannot be converted
      */
     public function getIterator(): \Generator
     {
@@ -410,7 +401,6 @@ final class QueryResult implements \IteratorAggregate, \Countable, \Stringable
      * @throws QueryException      as for fetchNumeric() and count()
      * @throws ConnectionException if the connection of this result is closed
      * @throws ConnectorException  if a value cannot be converted to PHP
-     * @throws TypeException       (FFI) on a timestamp or a path that cannot be converted
      */
     public function __toString(): string
     {

@@ -8,7 +8,6 @@ use Ladybug\Config;
 use Ladybug\Exception\ConnectorException;
 use Ladybug\Exception\DatabaseException;
 use Ladybug\Exception\QueryException;
-use Ladybug\Exception\TypeException;
 use Ladybug\Type\DataType;
 
 /**
@@ -134,7 +133,6 @@ interface Connector
      *
      * @throws QueryException     if the next row cannot be read
      * @throws ConnectorException if a value cannot be converted to PHP
-     * @throws TypeException      (FFI) on a timestamp or a path that cannot be converted
      */
     public function fetch(Handle $result): ?array;
 

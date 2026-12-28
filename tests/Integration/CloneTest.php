@@ -33,7 +33,9 @@ final class CloneTest extends IntegrationTestCase
             $copy = (static fn(object $object): object => clone $object)($original);
             self::fail('clone made a ' . $copy::class);
         } catch (\Error $e) {
-            self::assertStringStartsWith('Call to private ' . $original::class . '::__clone()', $e->getMessage());
+            // PHP 8.5 added the word "method": "Call to private method X::__clone()".
+            self::assertStringStartsWith('Call to private ', $e->getMessage());
+            self::assertStringContainsString($original::class . '::__clone()', $e->getMessage());
         }
 
         gc_collect_cycles();

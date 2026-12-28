@@ -11,6 +11,22 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** `copyInto()` now throws a `TypeException` for a `Stringable` subclass of
+  `DateInterval`, such as `CarbonInterval`, also as a FROM or TO key. Before, it copied the
+  string of the object. For a `STRING` column, pass `(string) $interval`. (#267)
+
+### Fixed
+
+- A direct call of `ladybug_database_open()` now throws a `Ladybug\Ext\Exception` for a negative
+  `bufferPoolSize`, `maxThreads`, `maxDbSize` or `checkpointThreshold`. Before, a negative
+  `bufferPoolSize` or `maxThreads` stopped the PHP process. This also applies to a float of -1.0 or
+  less, such as `-INF`, and to a value that PHP converts to a negative integer, such as `'-1'`.
+  The library classes do not change. (#118)
+- The `ladybug-ext` mirror has a `.gitignore`, so a build in a clone of it leaves
+  `git status` clean. (#109)
+
 ## [0.10.0] - 2026-12-28
 
 Supports liblbug 0.24.x. liblbug 0.19.x is refused.
@@ -455,7 +471,7 @@ now written down, and enforced by a test rather than by good intentions.
 - A **compatibility matrix** — which liblbug series each release accepts, and why a liblbug minor
   release requires a release here — and a **platform table** stating that Windows is unsupported
   rather than merely untested.
-- `tests/Unit/ConfigTest`, which had no unit coverage of its own.
+- `tests/Unit/ConfigTest` for `Config`, which had no unit coverage of its own.
 
 ### Changed
 

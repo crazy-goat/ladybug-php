@@ -664,6 +664,28 @@ static int ladybug_bind_parameter(zval *connection, zval *statement, zend_string
     return SUCCESS;
 }
 
+/*
+ * Reads a size or count of the system config. liblbug takes these as uint64_t, so a negative
+ * number would wrap to a huge one, which can stop the process.
+ */
+static bool ladybug_read_unsigned(zend_string *key, zval *value, uint64_t *out)
+{
+    zend_long number = zval_get_long(value);
+
+    if (number < 0) {
+        ladybug_throw(
+            ladybug_exception_ce,
+            "The config value \"%s\" cannot be negative, got " ZEND_LONG_FMT ".",
+            ZSTR_VAL(key),
+            number
+        );
+        return false;
+    }
+    *out = (uint64_t) number;
+
+    return true;
+}
+
 /* -- functions ----------------------------------------------------------------------- */
 
 ZEND_FUNCTION(ladybug_abi_version)
@@ -710,19 +732,27 @@ ZEND_FUNCTION(ladybug_database_open)
                 continue;
             }
             if (zend_string_equals_literal(key, "bufferPoolSize")) {
-                system_config.buffer_pool_size = (uint64_t) zval_get_long(value);
+                if (!ladybug_read_unsigned(key, value, &system_config.buffer_pool_size)) {
+                    RETURN_THROWS();
+                }
             } else if (zend_string_equals_literal(key, "maxThreads")) {
-                system_config.max_num_threads = (uint64_t) zval_get_long(value);
+                if (!ladybug_read_unsigned(key, value, &system_config.max_num_threads)) {
+                    RETURN_THROWS();
+                }
             } else if (zend_string_equals_literal(key, "compression")) {
                 system_config.enable_compression = zend_is_true(value);
             } else if (zend_string_equals_literal(key, "readOnly")) {
                 system_config.read_only = zend_is_true(value);
             } else if (zend_string_equals_literal(key, "maxDbSize")) {
-                system_config.max_db_size = (uint64_t) zval_get_long(value);
+                if (!ladybug_read_unsigned(key, value, &system_config.max_db_size)) {
+                    RETURN_THROWS();
+                }
             } else if (zend_string_equals_literal(key, "autoCheckpoint")) {
                 system_config.auto_checkpoint = zend_is_true(value);
             } else if (zend_string_equals_literal(key, "checkpointThreshold")) {
-                system_config.checkpoint_threshold = (uint64_t) zval_get_long(value);
+                if (!ladybug_read_unsigned(key, value, &system_config.checkpoint_threshold)) {
+                    RETURN_THROWS();
+                }
             } else {
                 ladybug_throw(
                     ladybug_exception_ce, "Unknown configuration key \"%s\".", ZSTR_VAL(key)

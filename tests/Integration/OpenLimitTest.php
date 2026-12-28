@@ -29,6 +29,17 @@ final class OpenLimitTest extends IntegrationTestCase
         $this->directory = (string) realpath(\dirname($this->databasePath()));
     }
 
+    protected function tearDown(): void
+    {
+        // Not with PHP: the directory iterator of PHP 8.3 on macOS cuts a name after 255 bytes, and
+        // 240 characters need up to 720.
+        if (isset($this->directory)) {
+            exec('rm -rf ' . escapeshellarg($this->directory . '/limits'));
+        }
+
+        parent::tearDown();
+    }
+
     #[TestWith(['a'])]
     #[TestWith(['é'])]
     #[TestWith(['€'])]

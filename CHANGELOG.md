@@ -2,8 +2,8 @@
 
 All notable changes to this project are documented here, following
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). This package uses
-[Semantic Versioning](https://semver.org/) from 1.0.0 onwards; until then, minor versions
-may change the API.
+[Semantic Versioning](https://semver.org/) from 1.0.0 onwards. Releases before 1.0.0 could
+change the API in a minor version.
 
 Each release also states the `liblbug` versions it supports, because that is a runtime
 requirement the package refuses to run without — see
@@ -13,6 +13,31 @@ requirement the package refuses to run without — see
 promise.
 
 ## [Unreleased]
+
+## [1.0.0] - 2026-12-28
+
+Supports liblbug 0.24.x. liblbug 0.19.x is refused.
+
+This release has the same code as 0.14.0. Only the version number and the documentation
+changed.
+
+From this release, the package follows Semantic Versioning. The public API is the classes
+that [What counts as public API](README.md#what-counts-as-public-api) names, without their
+members marked `@internal`. In 1.x, a change that breaks this API needs a new major version.
+
+The promise does not cover these items:
+
+- your own implementations of `Connector` or `Handle`
+- classes and members marked `@internal`, and the `ladybug_*` functions of the extension
+- exception messages
+- the shape of values from an `ANY` graph
+
+A minor release can also move to a new liblbug series, drop a PHP version after its end of
+life, or need a new `ladybug.so`. To stay on one liblbug series, require `~1.N.0`. See
+[What a minor release can change](README.md#what-a-minor-release-can-change).
+
+liblbug 0.24.1 has two known bugs that give wrong data without an error. See
+[Known issues of liblbug 0.24.1](README.md#known-issues-of-liblbug-0241).
 
 ## [0.14.0] - 2026-12-28
 
@@ -805,7 +830,8 @@ First release. Two backends behind one API, held to the same integration suite.
 - PHP 8.2-8.5 on Linux and macOS in CI, integration suite once per backend, plus a
   static-linkage job.
 
-[Unreleased]: https://github.com/crazy-goat/ladybug-php/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/crazy-goat/ladybug-php/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/crazy-goat/ladybug-php/compare/v0.14.0...v1.0.0
 [0.14.0]: https://github.com/crazy-goat/ladybug-php/compare/v0.13.1...v0.14.0
 [0.13.1]: https://github.com/crazy-goat/ladybug-php/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/crazy-goat/ladybug-php/compare/v0.12.0...v0.13.0

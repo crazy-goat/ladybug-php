@@ -82,6 +82,7 @@ final class Cdef
             lbug_state lbug_prepared_statement_bind_bool(lbug_prepared_statement* prepared_statement, const char* param_name, bool value);
             lbug_state lbug_prepared_statement_bind_int64(lbug_prepared_statement* prepared_statement, const char* param_name, int64_t value);
             lbug_state lbug_prepared_statement_bind_double(lbug_prepared_statement* prepared_statement, const char* param_name, double value);
+            lbug_state lbug_prepared_statement_bind_interval(lbug_prepared_statement* prepared_statement, const char* param_name, lbug_interval_t value);
             lbug_state lbug_prepared_statement_bind_string(lbug_prepared_statement* prepared_statement, const char* param_name, const char* value);
             lbug_state lbug_prepared_statement_bind_value(lbug_prepared_statement* prepared_statement, const char* param_name, lbug_value* value);
 

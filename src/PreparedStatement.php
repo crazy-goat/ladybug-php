@@ -51,7 +51,9 @@ final class PreparedStatement
      *                                  refuses the execution, if a parameter has a type that cannot be
      *                                  bound, or if the transaction() of its connection failed
      * @throws InvalidArgumentException on a parameter name with a NUL byte
-     * @throws TypeException            on a string or Stringable value with a NUL byte
+     * @throws TypeException            on a string or Stringable value with a NUL byte, and on a
+     *                                  DateInterval from createFromDateString(), not initialised by
+     *                                  its constructor, or out of the range of INTERVAL
      */
     public function execute(array $parameters = []): QueryResult
     {
@@ -105,6 +107,7 @@ final class PreparedStatement
 
     /**
      * Turns the values into what the connector binds. A date is converted to UTC.
+     * A DateInterval stays as it is: the connector binds it.
      *
      * liblbug takes names and strings as C strings and would cut them at the first NUL, so
      * that is refused here, for both connectors. A Stringable is converted here too, so that
@@ -126,7 +129,7 @@ final class PreparedStatement
             // A date that is also Stringable is bound as a date, not as its string.
             if ($value instanceof \DateTimeInterface) {
                 $parameters[$name] = Utc::of($value);
-            } elseif ($value instanceof \Stringable) {
+            } elseif ($value instanceof \Stringable && !$value instanceof \DateInterval) {
                 $parameters[$name] = $value = (string) $value;
             }
 

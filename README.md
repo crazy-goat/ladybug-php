@@ -795,7 +795,7 @@ So the runtime version is verified before the first call that passes a struct:
 
 | | check | on mismatch |
 |---|---|---|
-| FFI | `FfiConnector::__construct` | `IncompatibleLibraryException`; `new Database()` throws a `ConnectorException` |
+| FFI | `FfiConnector::__construct` | `IncompatibleLibraryException`, also from `new Database()` |
 | extension | `MINIT` | module refuses to load |
 
 Supported releases are declared in

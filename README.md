@@ -71,7 +71,8 @@ same applies to `Handle`, which is public only because those signatures need a t
 | Requirements | matching PHP ABI | `ext-ffi`, `ffi.enable` |
 | Priority | 100 | 10 |
 
-In a git checkout, `make bench` runs both backends in one process, so the numbers are comparable. On an M4 Pro,
+In a git checkout, `make bench` runs both backends in one process, so the numbers are
+comparable. On an M4 Pro,
 liblbug 0.19.1, PHP 8.5:
 
 | scenario | unit | ext | ffi | ratio |
@@ -261,14 +262,15 @@ liblbug stops the process for it:
 The full path is the path after `~`, the working directory, `.` and `..` are applied. On macOS,
 the path with the symbolic links of its directory resolved also counts. There, the library can
 refuse a path that liblbug would open: a path near the limit with a relative symbolic link.
+A relative path needs a working directory that PHP can read. A file name above 232 opens
+read-write and writes, but `CHECKPOINT` fails with an error. A file system with shorter names
+than these has no check.
+
 A relative path starts at the working directory that `getcwd()` returns, also after `chdir()` on a
 thread safe (ZTS) PHP. There, the library puts that directory before the path that it gives to
 liblbug; `Database::$path` stays as you passed it. A path inside a Cypher statement, for example
 in `COPY ... FROM`, is different: on a ZTS PHP it starts at the directory of the process, which
 `chdir()` does not move. Use an absolute path there.
-
-A relative path needs a working directory that PHP can read. A file name above 232 opens read-write and writes, but
-`CHECKPOINT` fails with an error. A file system with shorter names than these has no check.
 
 Each open database reserves 8 TB of address space, so one process can hold only about 15 open
 databases on Linux x86_64 and macOS; the next open fails with `Mmap for size 8796093022208 failed`.
@@ -790,6 +792,7 @@ also when you run no write query, and 0.19 cannot open it after that. A read-onl
 
 | ladybug-php | liblbug | notes |
 |---|---|---|
+| 0.9.x | 0.24.x | verified against 0.24.1 |
 | 0.8.x | 0.24.x | verified against 0.24.1 |
 | 0.7.x | 0.24.x | verified against 0.24.1 |
 | 0.6.x | 0.19.x | verified against 0.19.1 |
@@ -918,7 +921,7 @@ Docker image `php:8.6-cli` is ZTS and cannot load them. On a ZTS PHP, do one of 
 - build from source (option 3)
 
 ```bash
-V=0.8.0; PHP=$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')
+V=0.9.0; PHP=$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')
 curl -sLO "https://github.com/crazy-goat/ladybug-php/releases/download/v$V/ladybug-$V-php$PHP-linux-x86_64.tar.gz"
 tar xzf "ladybug-$V-php$PHP-linux-x86_64.tar.gz"
 cp "ladybug-$V-php$PHP-linux-x86_64/ladybug.so" "$(php-config --extension-dir)/"
@@ -970,7 +973,7 @@ You do not need a checkout of this repository. Run these commands in an empty di
 ```bash
 # Download the script of this release, read it, then run it.
 curl -fsSL --create-dirs -o tools/fetch-liblbug.sh \
-  https://raw.githubusercontent.com/crazy-goat/ladybug-php/v0.8.0/tools/fetch-liblbug.sh
+  https://raw.githubusercontent.com/crazy-goat/ladybug-php/v0.9.0/tools/fetch-liblbug.sh
 less tools/fetch-liblbug.sh
 bash tools/fetch-liblbug.sh 0.24.1 --static   # unpacks into ./lib
 pie install crazy-goat/ladybug-ext --enable-ladybug-static --with-liblbug="$PWD/lib"

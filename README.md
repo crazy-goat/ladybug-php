@@ -360,6 +360,13 @@ caches the statement, so a loop over bound values re-plans nothing. Each executi
 the parameters passed to it: leaving out one that an earlier call bound fails with
 `Parameter … not found.`, as on a fresh statement (the statement is then prepared again).
 
+Two things worth knowing about parameters: bound values are never parsed as Cypher (that
+is the point), and a parameter cannot be named after a Cypher keyword — `$when` fails in
+the parser before binding happens.
+
+Numeric names work too: a list such as `[5, 7]` binds `$0` and `$1`. A name that the query
+does not declare is ignored.
+
 The cache never hands out a dead statement. A statement you `close()` is prepared again on the
 next `prepare()` or `query()` with the same text. When the 65th statement pushes the oldest out
 of the cache, that one is not closed: whoever still holds it (or a result from it) can keep
@@ -577,6 +584,15 @@ $connection->query('RETURN cast(cast([1, 2, 3] AS INT64[3]) AS INT64[]) AS l')->
 Cast to a `LIST` in Cypher when you want structure. This is a liblbug limitation, not a
 design choice — it will become a real mapping when the C API can read those types.
 
+`Node` and `Rel` expose properties three ways, so the call site can read however suits:
+
+```php
+$node->properties['name'];   // the array
+$node->name;                 // property access
+$node['name'];               // array access
+$node->get('name', 'default');
+```
+
 A `Path` (from `MATCH p = (a)-[:Knows*1..3]->(b)`) carries the same fully converted `Node` and
 `Rel` objects every other query returns:
 
@@ -675,22 +691,6 @@ Two things worth knowing:
   none of these symbols, so this is a Linux packaging difference rather than a design choice.
 
   The tests detect the hazardous combination and skip; `LADYBUG_TEST_EXTENSIONS=1` overrides.
-
-`Node` and `Rel` expose properties three ways, so the call site can read however suits:
-
-```php
-$node->properties['name'];   // the array
-$node->name;                 // property access
-$node['name'];               // array access
-$node->get('name', 'default');
-```
-
-Two things worth knowing about parameters: bound values are never parsed as Cypher (that
-is the point), and a parameter cannot be named after a Cypher keyword — `$when` fails in
-the parser before binding happens.
-
-Numeric names work too: a list such as `[5, 7]` binds `$0` and `$1`. A name that the query
-does not declare is ignored.
 
 ## Development
 

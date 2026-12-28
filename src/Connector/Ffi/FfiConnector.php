@@ -111,9 +111,7 @@ final readonly class FfiConnector implements Connector
 
     public function closeDatabase(Handle $database): void
     {
-        $handle = $this->handle($database, 'database');
-        $handle->data(); // refuses a second close
-        $this->close($handle);
+        $this->close($this->handle($database, 'database'));
     }
 
     // -- connection -------------------------------------------------------------------
@@ -213,6 +211,10 @@ final readonly class FfiConnector implements Connector
 
         // The statement may belong to another database than the connection, so both are held.
         return $this->held($connectionHandle, function () use ($parameters, $statementHandle, $connectionHandle): Handle {
+            // Refused here, in the order of the extension: else bind() reports the statement first.
+            $connectionHandle->data();
+            $statementHandle->data();
+
             foreach ($parameters as $name => $value) {
                 // $0 and $1 are valid Cypher names, and PHP turns the key '1' into the integer 1.
                 $this->bind($statementHandle, (string) $name, $value);

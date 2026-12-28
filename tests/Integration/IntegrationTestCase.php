@@ -50,10 +50,7 @@ abstract class IntegrationTestCase extends TestCase
     protected function tearDown(): void
     {
         foreach ($this->rawDatabases as [$connector, $database]) {
-            // The FFI connector refuses a second close, and some tests close it themselves.
-            if ($database->isOpen()) {
-                $connector->closeDatabase($database);
-            }
+            $connector->closeDatabase($database);
         }
         $this->rawDatabases = [];
 

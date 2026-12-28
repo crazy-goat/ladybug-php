@@ -349,6 +349,78 @@ final class LifecycleTest extends IntegrationTestCase
         $result->fetchOne();
     }
 
+    /** The public API ignores a second close, so only the connector can reach this. */
+    public function testASecondCloseOfADatabaseHandleDoesNothing(): void
+    {
+        $connector = $this->database->connector();
+        $database = $this->openRawDatabase($connector);
+
+        $connector->closeDatabase($database);
+        $connector->closeDatabase($database);
+
+        self::assertFalse($database->isOpen());
+    }
+
+    /** @return iterable<string, array{string, array<string, int>}> */
+    public static function executeAfterAClose(): iterable
+    {
+        foreach (['closeConnection', 'closeDatabase', 'closeStatement'] as $close) {
+            yield "{$close}, no parameters" => [$close, []];
+            yield "{$close}, a parameter" => [$close, ['n' => 1]];
+        }
+    }
+
+    /** @param array<string, int> $parameters */
+    #[DataProvider('executeAfterAClose')]
+    public function testExecuteAfterACloseThrowsAConnectorException(string $close, array $parameters): void
+    {
+        $connector = $this->database->connector();
+        $database = $this->openRawDatabase($connector);
+        $connection = $connector->connect($database);
+        $statement = $connector->prepare($connection, $parameters === [] ? 'RETURN 1' : 'RETURN $n');
+        $connector->{$close}(match ($close) {
+            'closeConnection' => $connection,
+            'closeDatabase' => $database,
+            default => $statement,
+        });
+
+        $this->expectException(ConnectorException::class);
+        $connector->execute($connection, $statement, $parameters);
+    }
+
+    /**
+     * PreparedStatement converts a Stringable first, so only the connector can reach this.
+     *
+     * @param class-string<\Throwable> $exception
+     */
+    #[TestWith(['closeConnection', ConnectionException::class])]
+    #[TestWith(['closeDatabase', ConnectionException::class])]
+    #[TestWith(['closeStatement', ConnectorException::class])]
+    public function testAStringableParameterThatClosesAHandle(string $close, string $exception): void
+    {
+        $connector = $this->database->connector();
+        $database = $this->openRawDatabase($connector);
+        $connection = $connector->connect($database);
+        $statement = $connector->prepare($connection, 'RETURN $n');
+        $value = new class (static fn() => $connector->{$close}(match ($close) {
+            'closeConnection' => $connection,
+            'closeDatabase' => $database,
+            default => $statement,
+        })) implements \Stringable {
+            public function __construct(private readonly \Closure $close) {}
+
+            public function __toString(): string
+            {
+                ($this->close)();
+
+                return 'x';
+            }
+        };
+
+        $this->expectException($exception);
+        $connector->execute($connection, $statement, ['n' => $value]);
+    }
+
     public function testExtFetchRejectsClosedForeignAndWrongHandles(): void
     {
         $connector = $this->database->connector();

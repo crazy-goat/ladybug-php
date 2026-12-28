@@ -17,6 +17,11 @@ requirement the package refuses to run without — see
   type, with the `TypeError` as the previous exception. Before, the `TypeError` came through, and
   `catch (LadybugException)` did not catch it. Code that catches `TypeError` from `with()` must
   change. The constructor still throws a `TypeError`. (#86)
+- **Breaking:** the two connectors now throw the same exception classes. The FFI connector throws
+  a `ConnectorException`, not a `TypeException`, when it cannot convert a timestamp or a path or
+  cannot allocate memory. For direct `Connector` calls, a second `closeDatabase()` of one handle
+  now does nothing on FFI, and `execute()` with parameters on a closed connection or database
+  throws a `ConnectorException`, not a `ConnectionException`. (#87)
 
 ## [0.9.0] - 2026-12-28
 

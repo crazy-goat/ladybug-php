@@ -7,7 +7,6 @@ namespace Ladybug\Connector\Ffi;
 use FFI;
 use FFI\CData;
 use Ladybug\Exception\ConnectorException;
-use Ladybug\Exception\TypeException;
 use Ladybug\Type\DataType;
 use Ladybug\Type\InternalId;
 use Ladybug\Type\Node;
@@ -50,7 +49,7 @@ final class ValueReader
      * ARRAY columns are exactly this case: liblbug's list accessors reject them, and the
      * unchecked version silently returned [].
      *
-     * ConnectorException, not TypeException, to match what the extension's errors map to —
+     * ConnectorException, to match what the extension's errors map to —
      * the same failure has to be catchable the same way on both backends.
      *
      * @throws ConnectorException
@@ -69,7 +68,7 @@ final class ValueReader
     {
         $data = $this->ffi->new($type);
         if ($data === null) {
-            throw new TypeException("Could not allocate a {$type} for liblbug.");
+            throw new ConnectorException("Could not allocate a {$type} for liblbug.");
         }
 
         return $data;
@@ -312,7 +311,7 @@ final class ValueReader
 
         $timestamp = \DateTimeImmutable::createFromFormat('U.u', \sprintf('%d.%06d', $seconds, $micros), $this->utc);
         if ($timestamp === false) {
-            throw new TypeException(\sprintf('Could not convert the timestamp value %d to a DateTimeImmutable.', $raw));
+            throw new ConnectorException(\sprintf('Could not convert the timestamp value %d to a DateTimeImmutable.', $raw));
         }
 
         // createFromFormat('U.u') yields a +00:00 offset zone; name it UTC instead so
@@ -519,7 +518,7 @@ final class ValueReader
     {
         $members = $fields[$key] ?? null;
         if (!\is_array($members)) {
-            throw new TypeException(\sprintf(
+            throw new ConnectorException(\sprintf(
                 'A RECURSIVE_REL value has no %s list (fields: %s). liblbug returned a path shape this client does not know.',
                 $key,
                 implode(', ', array_keys($fields)) ?: 'none',
@@ -529,7 +528,7 @@ final class ValueReader
         $typed = [];
         foreach ($members as $member) {
             if (!$member instanceof $expected) {
-                throw new TypeException(\sprintf(
+                throw new ConnectorException(\sprintf(
                     'A RECURSIVE_REL %s entry is %s, expected %s.',
                     $key,
                     get_debug_type($member),

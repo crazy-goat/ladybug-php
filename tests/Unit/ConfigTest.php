@@ -105,6 +105,20 @@ final class ConfigTest extends TestCase
         }
     }
 
+    #[TestWith(['readOnly', 'yes'])]
+    #[TestWith(['maxThreads', '4'])]
+    public function testWithRejectsAValueOfTheWrongType(string $field, string $value): void
+    {
+        try {
+            (new Config())->with(...[$field => $value]);
+            self::fail("A string should not be accepted for {$field}");
+        } catch (InvalidArgumentException $e) {
+            self::assertStringStartsWith('Config::with(): ', $e->getMessage());
+            self::assertStringContainsString('$' . $field, $e->getMessage());
+            self::assertInstanceOf(\TypeError::class, $e->getPrevious());
+        }
+    }
+
     public function testReadOnlyIsAShorthandForTheConstructor(): void
     {
         self::assertTrue(Config::readOnly()->readOnly);

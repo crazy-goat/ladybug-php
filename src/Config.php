@@ -87,7 +87,7 @@ final readonly class Config
      * @param mixed ...$overrides keyed by constructor parameter name
      *
      * @throws InvalidArgumentException if a name is not a field of this class, or if a size or count
-     *                                  is negative or above its limit
+     *                                  is negative or above its limit, or if a value has the wrong type
      */
     public function with(mixed ...$overrides): self
     {
@@ -124,6 +124,10 @@ final readonly class Config
                 ));
         }
 
-        return new self(...[...$current, ...$overrides]);
+        try {
+            return new self(...[...$current, ...$overrides]);
+        } catch (\TypeError $e) { // @phpstan-ignore catch.neverThrown (the engine checks the types of mixed values)
+            throw new InvalidArgumentException('Config::with(): ' . $e->getMessage(), previous: $e);
+        }
     }
 }

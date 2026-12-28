@@ -11,6 +11,13 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** `Config::with()` now throws an `InvalidArgumentException` for a value of the wrong
+  type, with the `TypeError` as the previous exception. Before, the `TypeError` came through, and
+  `catch (LadybugException)` did not catch it. Code that catches `TypeError` from `with()` must
+  change. The constructor still throws a `TypeError`. (#86)
+
 ## [0.9.0] - 2026-12-28
 
 Supports liblbug 0.24.x. liblbug 0.19.x is refused.

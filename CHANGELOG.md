@@ -11,10 +11,19 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Changed
+
+- The Composer package and the source archives no longer contain the Docker files, the
+  benchmarks, the PHPStan stubs, `CONTRIBUTING.md`, `.clang-tidy`, `ext/.gitignore` and the
+  development scripts in `tools/`. The `Makefile` and `tools/fetch-liblbug.sh` stay. (#89)
+
 ### Fixed
 
 - The extension no longer has undefined behaviour in C when it reads the INT128 minimum. The
   returned string does not change. (#102)
+- `make ext-clean` removes all generated files also when `distclean` fails. (#92)
+- `make test-asan` says that the extension is not built when there is no `.so` file. Before, it
+  said that the file is not instrumented. (#93)
 
 ## [0.9.0] - 2026-12-28
 

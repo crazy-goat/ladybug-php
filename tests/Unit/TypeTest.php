@@ -52,6 +52,27 @@ final class TypeTest extends TestCase
         self::assertSame('1:2', (string) new InternalId(1, 2));
     }
 
+    public function testNodeJsonKeysHoldTheGraphValues(): void
+    {
+        $node = new Node(new InternalId(0, 1), 'Person', ['_label' => 'u', '_id' => 'u', '_src' => 'u']);
+
+        self::assertSame(
+            '{"_id":{"tableId":0,"offset":1},"_label":"Person","_src":"u"}',
+            json_encode($node, JSON_THROW_ON_ERROR),
+        );
+    }
+
+    public function testRelJsonKeysHoldTheGraphValues(): void
+    {
+        $properties = ['_dst' => 'u', '_src' => 'u', '_label' => 'u', '_id' => 'u', '_ID' => 'u'];
+        $rel = new Rel(null, 'Knows', new InternalId(0, 1), new InternalId(0, 2), $properties);
+
+        self::assertSame(
+            '{"_id":null,"_label":"Knows","_src":{"tableId":0,"offset":1},"_dst":{"tableId":0,"offset":2},"_ID":"u"}',
+            json_encode($rel, JSON_THROW_ON_ERROR),
+        );
+    }
+
     public function testNodePropertiesAreReachableThreeWays(): void
     {
         $node = new Node(new InternalId(0, 1), 'Person', ['name' => 'Ada', 'age' => 36]);

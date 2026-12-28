@@ -81,7 +81,12 @@ final readonly class Node implements \ArrayAccess, \IteratorAggregate, \JsonSeri
         return new \ArrayIterator($this->properties);
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * The keys `_id`, `_label` come first and hold the graph values. A property with such a
+     * name is not in the result. Read it from `$properties`.
+     *
+     * @return array<string, mixed>
+     */
     public function jsonSerialize(): array
     {
         return ['_id' => $this->id, '_label' => $this->label] + $this->properties;

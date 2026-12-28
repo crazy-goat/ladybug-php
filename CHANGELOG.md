@@ -14,10 +14,6 @@ promise.
 
 ## [Unreleased]
 
-## [0.11.0] - 2026-12-28
-
-Supports liblbug 0.24.x. liblbug 0.19.x is refused.
-
 ### Changed
 
 - **Breaking:** `Connection::setMaxThreads()` and `Connection::setQueryTimeout()` now throw an
@@ -25,6 +21,13 @@ Supports liblbug 0.24.x. liblbug 0.19.x is refused.
   code that catches it for this case must change. Direct `Connector` calls do not change. (#279)
 - README now states what a 1.x minor release can change, such as the liblbug series and the PHP
   versions. It no longer says that `ARRAY` and `UNION` will get a new mapping. (#278)
+
+## [0.11.0] - 2026-12-28
+
+Supports liblbug 0.24.x. liblbug 0.19.x is refused.
+
+### Changed
+
 - **Breaking:** `copyInto()` now throws a `TypeException` for a `Stringable` subclass of
   `DateInterval`, such as `CarbonInterval`, also as a FROM or TO key. Before, it copied the
   string of the object. For a `STRING` column, pass `(string) $interval`. (#267)

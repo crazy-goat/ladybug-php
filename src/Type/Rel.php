@@ -81,7 +81,12 @@ final readonly class Rel implements \ArrayAccess, \IteratorAggregate, \JsonSeria
         return new \ArrayIterator($this->properties);
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * The keys `_id`, `_label`, `_src`, `_dst` come first and hold the graph values. A property with such a
+     * name is not in the result. Read it from `$properties`.
+     *
+     * @return array<string, mixed>
+     */
     public function jsonSerialize(): array
     {
         return [

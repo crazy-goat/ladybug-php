@@ -959,11 +959,21 @@ These rules describe 1.x. They do not limit 0.x: until 1.0.0, a minor release ca
 
 - **liblbug series.** A minor release can move to a new series and drop the old one. The upgrade
   of the database file can be one-way. A patch release does not change the series. To stay on one
-  series, require `~1.N.0`, not `^1.0` (before 1.0.0, `~0.N.0`).
+  series, require `~1.N.0`, not `^1.0`.
+  Composer does not pin an extension that you install separately, so pin it too. With PIE, install
+  `"crazy-goat/ladybug-ext:~1.N.0"`. With a prebuilt binary, download a `v1.N.x` release. If you
+  build from source, build a `v1.N.x` release.
 - **PHP versions.** A minor release can drop a PHP version after its end of life. PHP 8.2 reaches
   end of life on 2026-12-31, but 1.0.0 keeps it.
 - **`ARRAY` and `UNION`** values stay `string` in 1.x. A different mapping needs an option or 2.0.
 - **`DataType`** can get new cases. Give each `match` over it a `default` arm.
+- **Types without a case.** For such a type, `columnTypes()` reports `DataType::Unknown`, and the
+  value is a `string` with the text that liblbug makes. This string is a fallback, not a mapping.
+  A minor release can add a case for the type. `columnTypes()` then reports the new case, and the
+  value can have another PHP type. A patch release does not do this. The CHANGELOG names each such
+  change. A type that has a case keeps its PHP type in 1.x.
+- **`ANY` graphs** (`CREATE GRAPH g ANY`). liblbug decides the shape of their nodes and rels, such
+  as the `data` property. This shape is not public API, and a minor release can change it.
 - **The extension.** A release can need a new `ladybug.so`. A minor release can change
   `ExtConnector::ABI_VERSION`, and the CHANGELOG then says so. An extension with a different ABI
   version counts as not available.
@@ -973,6 +983,10 @@ These rules describe 1.x. They do not limit 0.x: until 1.0.0, a minor release ca
 - **`Node` and `Rel`.** `->id`, `->label` and `->properties`, and on a `Rel` also `->src` and
   `->dst`, are the graph values. To read a user property with one of these names, use `['id']`
   or `get('id')`.
+- **JSON of `Node` and `Rel`.** `json_encode()` of a `Node` gives `_id`, `_label` and then the
+  properties. A `Rel` gives `_id`, `_label`, `_src`, `_dst` and then the properties. These keys
+  hold the graph values. A user property with the same lowercase name is not in the JSON. Only
+  `ALTER TABLE` can create such a property. Read it from `->properties`.
 
 ## Installing
 

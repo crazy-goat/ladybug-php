@@ -438,8 +438,9 @@ final class ValueReader
      * Cypher MAP keys are arbitrary values. When they all fit PHP array keys we return an
      * associative array; otherwise a list of ['key' => …, 'value' => …] pairs, so no
      * entry is ever lost to key coercion.
+     *
+     * @return array<array-key, mixed>|list<array{key: mixed, value: mixed}>
      */
-    /** @return array<array-key, mixed>|list<array{key: mixed, value: mixed}> */
     private function map(CData $value): array
     {
         $out = $this->out('uint64_t');

@@ -241,6 +241,37 @@ final class OpenLimitTest extends IntegrationTestCase
 
         self::assertSame('opened', $this->openInChild($directory . '/dangling'));
         self::assertFileExists($directory . '/new');
+
+        // liblbug does not make a directory, and returns an error.
+        $this->link('missing/new', $directory . '/nowhere');
+        self::assertStringContainsString('Could not open the database', $this->openInChild($directory . '/nowhere'));
+    }
+
+    /** "@" does not keep a warning from the handler of set_error_handler(). */
+    #[TestWith(['throws'])]
+    #[TestWith(['counts'])]
+    #[TestWith(['none'])]
+    public function testTheCheckLeavesTheErrorStateOfTheCallerAlone(string $handler): void
+    {
+        $directory = $this->limitsDirectory();
+        $this->link('new', $directory . '/link');
+        $this->link('self', $directory . '/self');
+        $untouched = ' calls=0 last=before handler=kept';
+
+        self::assertSame('opened' . $untouched, $this->openInChild($directory . '/db', errorHandler: $handler));
+        self::assertSame('opened' . $untouched, $this->openInChild($directory . '/link', errorHandler: $handler));
+        $refused = $this->openInChild($directory . '/self', errorHandler: $handler);
+        self::assertStringContainsString(\sprintf(self::LOOP, self::linkLimit()), $refused);
+        self::assertStringEndsWith($untouched, $refused);
+        // Each name of these paths is outside open_basedir, so PHP warns for it. /proc stays inside:
+        // the FFI library loader reads it on Linux.
+        $basedir = \dirname(__DIR__, 2) . PATH_SEPARATOR . '/proc';
+        foreach (['/db', '/link'] as $name) {
+            self::assertSame(
+                'opened' . $untouched,
+                $this->openInChild($directory . $name, errorHandler: $handler, openBasedir: $basedir),
+            );
+        }
     }
 
     public function testALongNameInALinkTargetIsRefused(): void
@@ -282,6 +313,10 @@ final class OpenLimitTest extends IntegrationTestCase
      *
      * @param array<string, int> $config
      *
+     * With $errorHandler, the answer also says what the open did to the errors of the caller: how
+     * often it called the handler, the message of error_get_last() and whether the handler of the
+     * caller is still active. "none" sets no handler.
+     *
      * @return string "opened", or the message of the library's exception
      */
     private function openInChild(
@@ -291,14 +326,29 @@ final class OpenLimitTest extends IntegrationTestCase
         array $config = [],
         bool $readOnly = false,
         bool $removeCwd = false,
+        ?string $errorHandler = null,
+        ?string $openBasedir = null,
     ): string {
         $code = <<<'PHP'
             require $argv[1];
-            [$path, $config, $connector, $readOnly, $removeCwd] = json_decode($argv[2], true);
+            [$path, $config, $connector, $readOnly, $removeCwd, $errorHandler] = json_decode($argv[2], true);
             // Loaded before the working directory goes away.
             class_exists(Ladybug\Database::class);
             if ($removeCwd) {
                 rmdir(getcwd());
+            }
+            $calls = 0;
+            $handler = null;
+            if ($errorHandler !== null) {
+                @trigger_error('before');
+                if ($errorHandler !== 'none') {
+                    $handler = static function (int $level, string $message) use (&$calls, $errorHandler): bool {
+                        ++$calls;
+
+                        return $errorHandler === 'throws' ? throw new ErrorException($message) : true;
+                    };
+                    set_error_handler($handler);
+                }
             }
             try {
                 $database = new Ladybug\Database($path, new Ladybug\Config(...$config, readOnly: $readOnly, connector: $connector));
@@ -307,6 +357,10 @@ final class OpenLimitTest extends IntegrationTestCase
                 echo 'opened';
             } catch (Ladybug\Exception\LadybugException $e) {
                 echo $e->getMessage();
+            }
+            if ($errorHandler !== null) {
+                $kept = set_error_handler(null) === $handler ? 'kept' : 'lost';
+                echo " calls={$calls} last=", error_get_last()['message'] ?? '', " handler={$kept}";
             }
             PHP;
 
@@ -318,6 +372,9 @@ final class OpenLimitTest extends IntegrationTestCase
         $connector = self::connectorUnderTest()->id();
         $built = \dirname(__DIR__, 2) . '/ext/modules/ladybug.so';
         $load = $connector === 'ext' && is_file($built) ? ['-d', "extension={$built}"] : [];
+        if ($openBasedir !== null) {
+            array_push($load, '-d', "open_basedir={$openBasedir}");
+        }
         $log = $this->directory . '/child.log';
         file_put_contents($log, '');
 
@@ -325,7 +382,7 @@ final class OpenLimitTest extends IntegrationTestCase
             [
                 PHP_BINARY, ...$load, '-r', $code, '--',
                 \dirname(__DIR__, 2) . '/vendor/autoload.php',
-                json_encode([$path, $config, $connector, $readOnly, $removeCwd], JSON_THROW_ON_ERROR),
+                json_encode([$path, $config, $connector, $readOnly, $removeCwd, $errorHandler], JSON_THROW_ON_ERROR),
             ],
             [1 => ['file', $log, 'a'], 2 => ['file', $log, 'a']],
             $pipes,

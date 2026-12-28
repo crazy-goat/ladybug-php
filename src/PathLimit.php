@@ -72,8 +72,8 @@ final class PathLimit
             $directory = $full;
             do {
                 $directory = substr($directory, 0, (int) strrpos($directory, '/'));
-                // Silenced: open_basedir makes realpath() warn, and the open then decides.
-                $real = $directory === '' ? false : @realpath($directory);
+                // Quietly: open_basedir makes realpath() warn, and the open then decides.
+                $real = $directory === '' ? false : self::quietly(static fn(): string|false => realpath($directory));
             } while ($real === false && $directory !== '');
 
             if ($real !== false) {
@@ -89,7 +89,8 @@ final class PathLimit
             ));
         }
 
-        self::checkLinks($full);
+        // One handler for the whole walk: readlink() warns for each name that is not a link.
+        self::quietly(static fn() => self::checkLinks($full));
     }
 
     /**
@@ -189,9 +190,8 @@ final class PathLimit
                 ));
             }
 
-            // Silenced: it warns for each name that is not a link, and also outside open_basedir,
-            // where the open then decides.
-            $target = @readlink($done . '/' . $name);
+            // Also false outside open_basedir: the open then decides.
+            $target = readlink($done . '/' . $name);
 
             if ($target === false) {
                 $done .= '/' . $name;
@@ -207,6 +207,28 @@ final class PathLimit
                 $done = '';
             }
             array_push($names, ...array_reverse(explode('/', $target)));
+        }
+    }
+
+    /**
+     * Calls $call without its warnings. "@" is not enough: PHP still calls the handler of
+     * set_error_handler(), which can throw. A handler that returns true also keeps
+     * error_get_last() as it was.
+     *
+     * @template T
+     *
+     * @param \Closure(): T $call
+     *
+     * @return T
+     */
+    private static function quietly(\Closure $call): mixed
+    {
+        set_error_handler(static fn(): bool => true);
+
+        try {
+            return $call();
+        } finally {
+            restore_error_handler();
         }
     }
 

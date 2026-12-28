@@ -109,13 +109,14 @@ static void ladybug_int128_to_zval(lbug_int128_t value, zval *out)
     /* 128-bit two's complement, little-endian halves. */
     unsigned __int128 magnitude;
     bool negative = value.high < 0;
-    char buffer[41];
+    /* 41 bytes are necessary: the sign, 39 digits and the NUL. */
+    char buffer[48];
     int position = (int) sizeof(buffer) - 1;
 
     if (negative) {
-        /* Negate across the pair without overflowing either half. */
+        /* Negate as unsigned: the signed negation of the INT128 minimum is undefined. */
         unsigned __int128 combined = ((unsigned __int128) (uint64_t) value.high << 64U) | value.low;
-        magnitude = (unsigned __int128) (-(__int128) combined);
+        magnitude = (unsigned __int128) 0 - combined;
     } else {
         magnitude = ((unsigned __int128) (uint64_t) value.high << 64U) | value.low;
     }

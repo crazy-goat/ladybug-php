@@ -49,6 +49,8 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- The extension no longer has undefined behaviour in C when it reads the INT128 minimum. The
+  returned string does not change. (#102)
 - On a thread safe (ZTS) PHP, a relative database path now starts at the working directory that
   `chdir()` set. Before, it started at the directory of the process. A working directory that is
   gone is refused there, as on NTS. Paths inside Cypher, for example in `COPY ... FROM`, still

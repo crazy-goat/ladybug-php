@@ -29,8 +29,8 @@ requirement the package refuses to run without — see
   cannot allocate memory. For direct `Connector` calls, a second `closeDatabase()` of one handle
   now does nothing on FFI, and `execute()` with parameters on a closed connection or database
   throws a `ConnectorException`, not a `ConnectionException`. On the extension, a result or a
-  statement that is closed after its connection now counts as closed: a later use throws a
-  `ConnectorException`, not a `ConnectionException`. (#87)
+  statement that is closed after its connection or its database now counts as closed: a later use
+  throws a `ConnectorException`, not a `ConnectionException`. (#87)
 - `copyInto()` keeps the calendar day of the zone of the value for a `DATE` FROM or TO key, as
   for a `DATE` column. Before, such a key was converted to UTC. (#221)
 - The Composer package and the source archives no longer contain the Docker files, the

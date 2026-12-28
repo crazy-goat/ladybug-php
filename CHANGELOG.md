@@ -11,6 +11,11 @@ requirement the package refuses to run without — see
 
 ## [Unreleased]
 
+### Fixed
+
+- The `ladybug-ext` mirror has a `.gitignore`, so a build in a clone of it leaves
+  `git status` clean. (#109)
+
 ## [0.10.0] - 2026-12-28
 
 Supports liblbug 0.24.x. liblbug 0.19.x is refused.

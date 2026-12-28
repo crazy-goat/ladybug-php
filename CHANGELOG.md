@@ -13,6 +13,8 @@ requirement the package refuses to run without — see
 
 ### Changed
 
+- The `@throws` tags of the public API now list the exceptions that each method throws. Static
+  analysis can therefore report other `catch` blocks as dead, or stop reporting them. (#67)
 - **Breaking:** `Config` now throws an `InvalidArgumentException` for a `bufferPoolSize` above
   8796093022208 (8 TiB) and for `maxThreads` above 4096. Before, a huge `bufferPoolSize` stopped
   the PHP process, and a huge `maxThreads` stopped it on macOS or blocked it on Linux. (#205)

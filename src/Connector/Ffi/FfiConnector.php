@@ -14,6 +14,7 @@ use Ladybug\Connector\LibraryVersion;
 use Ladybug\Connector\OpenFailure;
 use Ladybug\Exception\ConnectorException;
 use Ladybug\Exception\DatabaseException;
+use Ladybug\Exception\IncompatibleLibraryException;
 use Ladybug\Exception\QueryException;
 use Ladybug\Type\DataType;
 
@@ -30,6 +31,10 @@ final readonly class FfiConnector implements Connector
 
     private ValueReader $reader;
 
+    /**
+     * @throws ConnectorException           if ext-ffi is missing, or liblbug is not found or does not load
+     * @throws IncompatibleLibraryException if the version of liblbug is not supported
+     */
     public function __construct(?string $libraryPath = null)
     {
         if (!\extension_loaded('FFI')) {

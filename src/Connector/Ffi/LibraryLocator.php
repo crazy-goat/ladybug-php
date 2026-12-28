@@ -95,6 +95,9 @@ final class LibraryLocator
         return null;
     }
 
+    /**
+     * @throws ConnectorException if liblbug is not found or must not be loaded
+     */
     public static function findOrFail(?string $explicit = null): string
     {
         $path = self::find($explicit);

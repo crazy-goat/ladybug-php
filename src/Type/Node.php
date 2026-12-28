@@ -23,6 +23,9 @@ final readonly class Node implements \ArrayAccess, \IteratorAggregate, \JsonSeri
         public array $properties = [],
     ) {}
 
+    /**
+     * @throws InvalidArgumentException if the node has no such property
+     */
     public function __get(string $name): mixed
     {
         if (!\array_key_exists($name, $this->properties)) {
@@ -49,16 +52,25 @@ final readonly class Node implements \ArrayAccess, \IteratorAggregate, \JsonSeri
         return isset($this->properties[$offset]);
     }
 
+    /**
+     * @throws InvalidArgumentException if the node has no such property
+     */
     public function offsetGet(mixed $offset): mixed
     {
         return $this->__get((string) $offset);
     }
 
+    /**
+     * @throws InvalidArgumentException always: query results are immutable
+     */
     public function offsetSet(mixed $offset, mixed $value): void
     {
         throw new InvalidArgumentException('Query results are immutable.');
     }
 
+    /**
+     * @throws InvalidArgumentException always: query results are immutable
+     */
     public function offsetUnset(mixed $offset): void
     {
         throw new InvalidArgumentException('Query results are immutable.');

@@ -19,6 +19,8 @@ requirement the package refuses to run without — see
 
 ### Fixed
 
+- The extension no longer has undefined behaviour in C when it reads the INT128 minimum. The
+  returned string does not change. (#102)
 - `make ext-clean` removes all generated files also when `distclean` fails. (#92)
 - `make test-asan` says that the extension is not built when there is no `.so` file. Before, it
   said that the file is not instrumented. (#93)

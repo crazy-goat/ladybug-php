@@ -182,11 +182,19 @@ final class PathLimit
         while ($names !== []) {
             $name = array_pop($names);
 
-            if ($name === '' || $name === '.') {
+            if ($name === '') {
                 continue;
             }
-            if ($name === '..') {
-                $done = substr($done, 0, (int) strrpos($done, '/'));
+            // Only a link target has these. The kernel looks them up in the directory, so it
+            // needs search permission there, which a name inside tells.
+            if ($name === '.' || $name === '..') {
+                $inside = $done . '/x';
+                if (readlink($inside) === false && self::isDenied($warning, $done, self::deniedText()) && linkinfo($inside) === -1) {
+                    throw self::unsearchable();
+                }
+                if ($name === '..') {
+                    $done = substr($done, 0, (int) strrpos($done, '/'));
+                }
                 continue;
             }
 
@@ -208,12 +216,10 @@ final class PathLimit
             if ($target === false) {
                 // macOS can also deny the read of a link that it still follows: then linkinfo()
                 // works, and only a name behind the link tells whether the target can be reached.
-                if (self::isDenied($warning)
-                    && (linkinfo($path) === -1 || (readlink($path . '/x') === false && self::isDenied($warning)))
+                if (self::isDenied($warning, $done, self::deniedText())
+                    && (linkinfo($path) === -1 || (readlink($path . '/x') === false && self::isDenied($warning, $path, self::deniedText())))
                 ) {
-                    throw new InvalidArgumentException(
-                        'Cannot open the database: a directory in the path has no search permission.',
-                    );
+                    throw self::unsearchable();
                 }
 
                 $done = $path;
@@ -232,15 +238,40 @@ final class PathLimit
         }
     }
 
-    /**
-     * Whether a warning ends with the text of EACCES, which setlocale() can translate.
-     *
-     * @phpstan-impure the error handler changes the warning between two calls
-     */
-    private static function isDenied(string $warning): bool
+    private static function unsearchable(): InvalidArgumentException
     {
-        return str_ends_with($warning, 'Permission denied')
-            || (\function_exists('posix_strerror') && str_ends_with($warning, posix_strerror(13)));
+        return new InvalidArgumentException(
+            'Cannot open the database: a directory in the path has no search permission.',
+        );
+    }
+
+    /** The text of EACCES in the locale of the process, or null without ext-posix. */
+    private static function deniedText(): ?string
+    {
+        return \function_exists('posix_strerror') ? posix_strerror(13) : null;
+    }
+
+    /**
+     * Whether the warning of a failed lookup in $directory says EACCES. setlocale() can translate
+     * the text, and only ext-posix gives the translation. Without it, a text that is not one of the
+     * usual English ones makes access() answer. access() uses the real user, so it comes last.
+     *
+     * @param ?string $translated the result of deniedText()
+     *
+     * @phpstan-impure the file system can change between two calls
+     */
+    private static function isDenied(string $warning, string $directory, ?string $translated): bool
+    {
+        if (str_ends_with($warning, 'Permission denied')) {
+            return true;
+        }
+
+        if ($translated !== null) {
+            return str_ends_with($warning, $translated);
+        }
+
+        return preg_match('/(Invalid argument|No such file or directory|Not a directory)$/D', $warning) !== 1
+            && is_dir($directory) && !is_executable($directory);
     }
 
     private static function nameLength(string $name): int

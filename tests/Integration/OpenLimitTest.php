@@ -331,8 +331,30 @@ final class OpenLimitTest extends IntegrationTestCase
         foreach (['absolute', 'relative', 'directory/db', 'through', 'locked/out'] as $name) {
             self::assertStringContainsString(self::DENIED, $this->openInChild($directory . '/' . $name), $name);
         }
+        // The kernel looks up "." and ".." of a link target in the directory before it.
+        $this->link('locked/../ok/db', $directory . '/parent');
+        $this->link('locked/./../ok/db', $directory . '/current');
+        $this->link('locked/..', $directory . '/up');
+        $this->link('locked/.', $directory . '/itself');
+
+        foreach (['parent', 'current', 'up/ok/db', 'itself'] as $name) {
+            self::assertStringContainsString(self::DENIED, $this->openInChild($directory . '/' . $name), $name);
+        }
         // liblbug removes "locked/.." from the text, so it does not look into "locked".
         self::assertSame('opened', $this->openInChild($directory . '/locked/../ok/db'));
+    }
+
+    public function testDotsInALinkTargetNeedOnlySearchPermission(): void
+    {
+        $directory = $this->limitsDirectory();
+        mkdir($directory . '/locked');
+        mkdir($directory . '/ok');
+        $this->link('locked/../ok/db', $directory . '/parent');
+        $this->link('locked/./../ok/db', $directory . '/current');
+        $this->lock($directory . '/locked', 0o111);
+
+        self::assertSame('opened', $this->openInChild($directory . '/parent'));
+        self::assertSame('opened', $this->openInChild($directory . '/current'));
     }
 
     /** Search permission is enough: the check must not ask for more. */
@@ -495,7 +517,8 @@ final class OpenLimitTest extends IntegrationTestCase
         $this->locked[] = $directory;
         chmod($directory, 0o000);
         clearstatcache();
-        if (file_exists($directory . '/.')) {
+        // Not file_exists("$directory/."): a ZTS PHP removes the dot and sees the directory.
+        if (is_executable($directory)) {
             self::markTestSkipped('This user can search every directory.');
         }
         chmod($directory, $mode);

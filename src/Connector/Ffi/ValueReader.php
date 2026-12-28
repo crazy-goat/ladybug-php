@@ -592,7 +592,10 @@ final class ValueReader
             'Could not read the label of a graph value.',
         );
         try {
-            return (string) $this->read($label);
+            $read = $this->read($label);
+
+            // A node of an ANY graph has a list of labels. The first one is what label(n) gives.
+            return (string) (\is_array($read) ? $read[0] ?? '' : $read);
         } finally {
             $this->ffi->lbug_value_destroy(\FFI::addr($label));
         }

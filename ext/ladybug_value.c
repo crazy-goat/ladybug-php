@@ -463,6 +463,19 @@ static int ladybug_label_of(
     if (status != SUCCESS) {
         return FAILURE;
     }
+    /* A node of an ANY graph has a list of labels. The first one is what label(n) gives. */
+    if (Z_TYPE_P(out) == IS_ARRAY) {
+        zval *first = zend_hash_index_find(Z_ARRVAL_P(out), 0);
+        zval label;
+
+        if (first != NULL) {
+            ZVAL_COPY(&label, first);
+        } else {
+            ZVAL_EMPTY_STRING(&label);
+        }
+        zval_ptr_dtor(out);
+        ZVAL_COPY_VALUE(out, &label);
+    }
     if (Z_TYPE_P(out) != IS_STRING) {
         convert_to_string(out);
     }

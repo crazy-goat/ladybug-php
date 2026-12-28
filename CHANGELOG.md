@@ -24,6 +24,8 @@ promise.
 
 ### Fixed
 
+- **Breaking:** a node of an `ANY` graph now has its first label in `Node::$label`. Before, it had
+  the text `Array` and PHP raised a warning. Update the extension too. (#283)
 - `copyInto()` could store wrong data without an error when the disk of the temporary directory
   was full, or a file size limit was reached. The write of the temporary file was cut, and
   `COPY FROM` read the cut last row. A number or a date could load as another value, or a field as

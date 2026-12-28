@@ -46,6 +46,11 @@ final readonly class Config
          * library tried; null or '' means auto-discovery.
          */
         public ?string $libraryPath = null,
+        /**
+         * False allows only one write transaction at a time in the database. liblbug 0.24.1 allows
+         * more by default, and then two can commit the same primary key.
+         */
+        public ?bool $enableMultiWrites = null,
     ) {
         // liblbug takes these as uint64_t, so a negative int would wrap to a huge value.
         foreach ([
@@ -101,6 +106,7 @@ final readonly class Config
             'checkpointThreshold' => $this->checkpointThreshold,
             'connector' => $this->connector,
             'libraryPath' => $this->libraryPath,
+            'enableMultiWrites' => $this->enableMultiWrites,
         ];
 
         foreach (array_keys($overrides) as $name) {

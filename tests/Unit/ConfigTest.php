@@ -119,6 +119,13 @@ final class ConfigTest extends TestCase
         }
     }
 
+    public function testEnableMultiWritesDefaultsToNullAndKeepsFalse(): void
+    {
+        self::assertNull((new Config())->enableMultiWrites);
+        self::assertFalse((new Config())->with(enableMultiWrites: false)->enableMultiWrites);
+        self::assertFalse((new Config(enableMultiWrites: false))->with(readOnly: true)->enableMultiWrites);
+    }
+
     public function testReadOnlyIsAShorthandForTheConstructor(): void
     {
         self::assertTrue(Config::readOnly()->readOnly);

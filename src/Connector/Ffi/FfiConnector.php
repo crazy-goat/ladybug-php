@@ -638,6 +638,7 @@ final readonly class FfiConnector implements Connector
             'max_db_size' => $config->maxDbSize,
             'auto_checkpoint' => $config->autoCheckpoint,
             'checkpoint_threshold' => $config->checkpointThreshold,
+            'enable_multi_writes' => $config->enableMultiWrites,
         ] as $field => $value) {
             if ($value !== null) {
                 $systemConfig->{$field} = $value;

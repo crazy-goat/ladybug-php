@@ -118,12 +118,30 @@ final class ExtConnector implements Connector
             'maxDbSize' => $config->maxDbSize,
             'autoCheckpoint' => $config->autoCheckpoint,
             'checkpointThreshold' => $config->checkpointThreshold,
+            'enableMultiWrites' => $config->enableMultiWrites,
         ], static fn(mixed $value): bool => $value !== null);
 
-        return new ExtHandle('database', $this->guard(
-            static fn(): ExtDatabase => ladybug_database_open($path, $settings),
-            openPath: $path,
-        ));
+        try {
+            $database = $this->guard(
+                static fn(): ExtDatabase => ladybug_database_open($path, $settings),
+                openPath: $path,
+            );
+        } catch (ConnectorException $e) {
+            // An ext-ladybug from before 0.14.0 refuses the key. The ABI is the same, so that
+            // build still works for every other setting.
+            if (!str_contains($e->getMessage(), '"enableMultiWrites"')) {
+                throw $e;
+            }
+
+            throw new ConnectorException(
+                'The loaded ext-ladybug is too old for Config::$enableMultiWrites. Update the extension, '
+                . 'or use the FFI connector.',
+                0,
+                $e,
+            );
+        }
+
+        return new ExtHandle('database', $database);
     }
 
     public function closeDatabase(Handle $database): void

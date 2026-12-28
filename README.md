@@ -236,6 +236,7 @@ $database = new Database('/path/graph.lbdb', new Config(
     bufferPoolSize: 512 * 1024 * 1024,
     maxThreads: 4,
     readOnly: false,
+    enableMultiWrites: false,
 ));
 
 $database = Database::inMemory();          // discarded when the process ends
@@ -250,6 +251,13 @@ Every `Config` field defaults to `null`, meaning "leave liblbug's own default al
 only what you set is overwritten. A negative size or thread count throws an
 `InvalidArgumentException`, and so does a `bufferPoolSize` above 8796093022208 (8 TiB) or a
 `maxThreads` above 4096.
+
+`enableMultiWrites: false` allows only one write transaction at a time in the database. A second
+writer does not wait: its `BEGIN TRANSACTION` or write fails at once with a `QueryException`
+(`Only one write transaction at a time is allowed in the system.`). Read-only transactions and
+reads still work. liblbug 0.24.1 allows more writers by default, see
+[Known issues](#known-issues-of-liblbug-0241). The ext connector needs ext-ladybug 0.14.0 or
+later for this field. An older build refuses it with a `ConnectorException`; other fields work.
 
 These limits do not cover all machines. At open, liblbug 0.24.1 takes about 1/512 of
 `bufferPoolSize` as memory and starts `maxThreads` threads. When the system cannot give that,
@@ -400,6 +408,9 @@ anything, or to an error on another connection.
 The protection covers `transaction()` only. After a manual `BEGIN TRANSACTION`, a failed query
 can roll the transaction back, and later writes are then committed one by one. For the same
 reason, do not send `BEGIN`, `COMMIT` or `ROLLBACK` inside `transaction()`.
+
+Write transactions on two connections of one database can commit the same primary key two times:
+see [Known issues of liblbug 0.24.1](#known-issues-of-liblbug-0241).
 
 ### NUL bytes
 
@@ -903,6 +914,46 @@ struct read at the wrong offsets.
 
 This table is the whole compatibility story: liblbug is pre-1.0, we track one series at a time,
 and neither connector guesses.
+
+### Known issues of liblbug 0.24.1
+
+Both bugs give wrong data without an error. Both happen with both connectors.
+
+**A filter with `OR` can return wrong rows**
+([LadybugDB#2049](https://github.com/LadybugDB/ladybug/issues/2049)). One row comes two times and
+another is missing, so the number of rows looks right. `DELETE` leaves rows that it must delete.
+The upstream report says that liblbug 0.23.1 is correct. We saw the bug in these queries:
+
+```cypher
+MATCH (d:Doc) WHERE NOT d.draft AND (d.year = $year OR $year IS NULL) RETURN d.id   // $year = null
+MATCH (u:User)-[:Sees]->(d:Doc) WHERE d.id > 1 AND (d.year > 2020 OR u.admin) RETURN u.id, d.id
+```
+
+The safe way is a query without `OR`. For the first query, leave the year condition out when
+`$year` is `null`. For the second, join two queries with `UNION`, one for each side of the `OR`:
+
+```cypher
+MATCH (u:User)-[r:Sees]->(d:Doc) WHERE d.id > 1 AND d.year > 2020 RETURN u.id, d.id, id(r)
+UNION
+MATCH (u:User)-[r:Sees]->(d:Doc) WHERE d.id > 1 AND u.admin RETURN u.id, d.id, id(r)
+```
+
+`UNION` removes equal rows. So each side of a relationship match must also return `id(r)`: the two
+node keys are not enough when two relationships join the same pair. `UNION` does not help a
+`DELETE` with this filter. Run one `DELETE` for each side, in one transaction. For the first query,
+`(CAST($year AS INT64) IS NULL OR d.year = CAST($year AS INT64))` and
+`coalesce(d.year = $year, $year IS NULL)` also gave correct rows. With the two sides of the `CAST`
+form in the other order, the rows were wrong. A change of the order did not fix the second query.
+These results are for the tested queries only. Compare the rows of your own query.
+
+**Two connections can both commit the same primary key**
+([LadybugDB#2042](https://github.com/LadybugDB/ladybug/issues/2042)). This happens when the write
+transactions of two connections of one database overlap, also when one of the two writes is a
+single query without `BEGIN`. Both rows stay after the database is opened again. Until a fix, open
+the database with `new Config(enableMultiWrites: false)`. The second writer then fails at once
+and only one row stays, also with `copyInto()` and after the database is opened again. Do not
+ignore a failed `BEGIN TRANSACTION`: a later write on that connection runs without a
+transaction. Without the option, do all writes of one database through one `Connection`.
 
 ### Platforms
 

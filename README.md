@@ -92,7 +92,7 @@ Between the three runs, the highest and lowest value of a cell differed by at mo
 median, except for the extension's `fetch scalars` (19 %).
 
 Which says something more useful than "the extension is faster": the large gap is in value
-conversion, on every path that reads rows. Writes and tiny queries are mostly liblbug's own work,
+conversion, on every path that reads many rows. Writes and tiny queries are mostly liblbug's own work,
 so a write-heavy workload gains little from compiling the extension.
 
 Selection order:
